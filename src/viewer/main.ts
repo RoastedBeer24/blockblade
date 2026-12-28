@@ -1,0 +1,71 @@
+// 모델을 게임과 같은 방식(텍스처 그대로, 외곽선)으로 세워 보는 화면. tools/shot.mjs가 이 화면을 찍는다.
+// 한 화면을 여러 칸으로 나눠, 칸마다 방향, 표정, 자세를 달리해 그린다.
+//   __viewer.sheet({ model: "lifir", cols: 3, tiles: [{ yaw: 0 }, { yaw: 90 }, { yaw: 180 }] })
+
+import * as THREE from "three";
+import { loadModel, type Model } from "../render/models";
+
+const sources = import.meta.glob("../art/model/*.gltf", { query: "?raw", import: "default" }) as Record<string, () => Promise<string>>;
+/** 외곽선의 굵기 (미터). 텍스처 한 픽셀 반쯤. */
+const OUTLINE = 0.008;
+
+interface Tile {
+  /** 보는 방향(도). 0은 정면, 90은 인물의 왼쪽에서, 180은 뒤. */
+  yaw?: number;
+  pitch?: number;
+  /** 화면의 세로에 담기는 높이(미터)와 그 가운데의 높이. */
+  span?: number;
+  at?: number;
+  /** 가운데의 좌우 자리 (미터, 화면 기준). */
+  shift?: number;
+  face?: string;
+  /** 숨길 뼈. */
+  hide?: string[];
+  anim?: string;
+  time?: number;
+}
+interface Sheet { model: string; cols: number; tiles: Tile[]; bg?: string; line?: boolean }
+
+const canvas = document.getElementById("view") as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+const cache = new Map<string, Promise<Model>>();
+const open = (name: string) => {
+  let m = cache.get(name);
+  if (!m) cache.set(name, (m = sources[`../art/model/${name}.gltf`]().then((s) => loadModel(s, OUTLINE))));
+  return m;
+};
+
+async function sheet(s: Sheet): Promise<void> {
+  const m = await open(s.model), scene = new THREE.Scene(), W = window.innerWidth, H = window.innerHeight;
+  scene.add(m.scene);
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(W, H);
+  renderer.setScissorTest(true);
+  const rows = Math.ceil(s.tiles.length / s.cols), w = W / s.cols, h = H / rows, mixer = new THREE.AnimationMixer(m.scene);
+  renderer.setClearColor(s.bg ?? "#e9ebee");
+  for (const hull of m.hulls) hull.visible = s.line !== false;
+  s.tiles.forEach((t, i) => {
+    mixer.stopAllAction();
+    for (const [name, bone] of m.bones) bone.visible = !(name.startsWith("face_") && name !== `face_${t.face ?? "neutral"}`) && !t.hide?.includes(name);
+    const clip = t.anim && m.clips.find((c) => c.name === t.anim);
+    if (clip) {
+      mixer.clipAction(clip).play();
+      mixer.setTime(t.time ?? 0);
+    } else for (const bone of m.bones.values()) if (bone.userData.rest) (bone.quaternion.copy(bone.userData.rest.q), bone.position.copy(bone.userData.rest.p));
+    const span = t.span ?? 1.95, at = t.at ?? 0.87, yaw = ((t.yaw ?? 0) * Math.PI) / 180, pitch = ((t.pitch ?? 0) * Math.PI) / 180, dist = 40;
+    // 멀리서 좁은 화각으로 보아 설정화처럼 원근 왜곡이 거의 없다
+    const cam = new THREE.PerspectiveCamera((2 * Math.atan(span / 2 / dist) * 180) / Math.PI, w / h, 1, 200);
+    const side = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(t.shift ?? 0), target = new THREE.Vector3(0, at, 0).add(side);
+    cam.position.set(-Math.sin(yaw) * Math.cos(pitch) * dist, at + Math.sin(pitch) * dist, -Math.cos(yaw) * Math.cos(pitch) * dist).add(side);
+    cam.lookAt(target);
+    const x = (i % s.cols) * w, y = H - (Math.floor(i / s.cols) + 1) * h;
+    renderer.setViewport(x, y, w, h);
+    renderer.setScissor(x, y, w, h);
+    renderer.render(scene, cam);
+  });
+}
+// 동작을 끄면 처음 자세로 돌아가도록 적어 둔다
+const remember = (m: Model) => { for (const b of m.bones.values()) b.userData.rest = { q: b.quaternion.clone(), p: b.position.clone() }; return m; };
+(window as unknown as { __viewer: unknown }).__viewer = { sheet: async (s: Sheet) => (remember(await open(s.model)), sheet(s)) };
+const q = new URLSearchParams(location.search);
+if (q.get("model")) void (window as unknown as { __viewer: { sheet: (s: Sheet) => Promise<void> } }).__viewer.sheet({ model: q.get("model")!, cols: 4, tiles: [{ yaw: 0 }, { yaw: 90 }, { yaw: 180 }, { yaw: 35, pitch: 10 }] });
