@@ -6,8 +6,8 @@ import * as THREE from "three";
 import { loadModel, type Model } from "../render/models";
 
 const sources = import.meta.glob("../art/model/*.gltf", { query: "?raw", import: "default" }) as Record<string, () => Promise<string>>;
-/** 외곽선의 굵기: 모델의 1단위 (게임의 1/32). */
-const OUTLINE = 1 / 32;
+/** 외곽선의 굵기: 모델의 0.7단위. alles는 1단위였는데, 이 게임은 카메라가 더 가까워 조금 가늘게 했다. */
+const OUTLINE = 0.7 / 32;
 
 interface Tile {
   /** 보는 방향(도). 0은 정면, 90은 인물의 왼쪽에서, 180은 뒤. */
@@ -38,13 +38,18 @@ const open = (name: string) => {
 async function sheet(s: Sheet): Promise<void> {
   const m = await open(s.model), scene = new THREE.Scene(), W = window.innerWidth, H = window.innerHeight;
   scene.add(m.scene);
-  // alles와 같은 빛: 푸른 하늘빛과 따뜻한 해. 해는 늘 화면의 왼쪽 위 앞에서 온다
-  const sun = new THREE.DirectionalLight("#ffb07a", 3.3);
-  scene.add(new THREE.HemisphereLight("#8a94d6", "#3a2c3e", 2.1), sun, sun.target);
+  // 푸른 하늘빛과 조금 따뜻한 해. 해는 늘 화면의 왼쪽 위 앞에서 온다. alles의 해질녘 빛보다 희게 해서 쇠와 검은 옷의 제 색이 보인다
+  const sun = new THREE.DirectionalLight("#ffe9cf", 3.0);
+  scene.add(new THREE.HemisphereLight("#b4c0ee", "#4a4258", 2.0), sun, sun.target);
   if (s.ground) {
     const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshLambertMaterial({ color: s.ground }));
     g.rotation.x = -Math.PI / 2;
     scene.add(g);
+    // 발밑의 그림자
+    const blob = new THREE.Mesh(new THREE.CircleGeometry(0.27, 24), new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.24 }));
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.004;
+    scene.add(blob);
   }
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(W, H);
