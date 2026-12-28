@@ -1,0 +1,24 @@
+Create an original character concept sheet for a far-future urban fantasy action game, in a polished Japanese-style anime game illustration look: clean confident line art, cel shading with soft gradients, crisp material rendering.
+
+CHARACTERS
+Two alternate versions of the same protagonist, shown together: a man on the left and a woman on the right. Both are adults who look about 21 to 23. They are the only homunculus in existence, an artificial human created from a singularity, now serving as a field agent of a global organization that fights incursions from other worlds. They look almost fully human. The one visible sign of their origin is a small geometric core set at the base of the throat, just above the sternum, framed by the collar.
+Proportions: about 6 heads tall, long legs, athletic and natural build. The man is slightly taller.
+Expression: mouth closed. Mood: calm, attentive, quietly determined.
+
+DESIGN DIRECTION: Standard-issue agent
+Silhouette: a knee-length uniform long coat worn open, split high at the back into two clean tails, over a short fitted vest and one diagonal harness strap.
+Man's cut: straight, squared shoulders, slim trousers, sturdy ankle boots.
+Woman's cut: waisted coat with a wider flare, slim trousers, knee-high boots.
+Man's hair and eyes: short ash-white hair, layered, slightly longer at the nape; pale gray eyes.
+Woman's hair and eyes: ash-white bob, side locks longer than the back; pale gray eyes.
+Colors: warm white coat, charcoal inner layer, pale gold accents.
+Materials and details: matte heavy cloth, thin metal edging on the collar, one plain metal clasp at the chest.
+
+WEAPON
+Each holds the same one-handed straight longsword: a long, perfectly straight double-edged blade, a simple crossguard, a plain grip. A narrow channel runs down the center of the blade; it is empty and clear, because the protagonist has no element of their own. A few small angular particles near the hand show that the sword has just materialized. No scabbard. Blade in satin pale steel, pale gold crossguard.
+
+SHEET LAYOUT
+Wide 16:9 sheet. One large full-body front three-quarter view of each character, head to toe, feet fully visible, relaxed ready stance, sword lowered. Beside each, one smaller full-body back view of the same character in the same outfit, showing the back of the coat and hair. Plain light gray background, even studio lighting, no overlap between figures.
+
+DESIGN RULES
+The outfit must read clearly from its silhouette and three or four large color areas. Use big clean shapes and a few precise accents rather than dense small ornament, because the design will later be rebuilt as a low-resolution 3D model. Man and woman share the same uniform language, colors and accents, with different tailoring. Practical, fully clothed combat wear. The design must be original and must not resemble any existing game or anime character. No traditional or national costume. No text, letters, logos, watermarks or interface elements.
