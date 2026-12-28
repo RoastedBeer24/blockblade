@@ -2,7 +2,7 @@
 // 은백색 양날에 칼몸 가운데가 뚫려 있고(끌어온 속성이 이 틈을 채운다), 날밑은 칼끝 쪽으로 젖혀진 날개꼴이다.
 // 칼은 -Z(앞)를 본다. 날의 폭은 Y, 두께는 X다. 쥐는 자리의 가운데가 [X, G, 0]이다.
 
-import { on, type Paint, pick, PX, ramp, sculpt } from "./kit";
+import { on, type Paint, pick, ramp, sculpt } from "./kit";
 import type { BoneDef, ModelDef, V3 } from "./types";
 
 const C = {
@@ -17,8 +17,8 @@ export const BLADE = 22;
 type Add = ReturnType<typeof sculpt>["add"];
 type Bar = ReturnType<typeof sculpt>["bar"];
 
-/** k는 크기의 배율. 자리와 굵기가 모두 [X, G, 0]을 가운데로 줄어든다. */
-export function placeSword(add0: Add, bar0: Bar, bone: string, X: number, G: number, k = 1): void {
+/** k는 크기의 배율. 자리와 굵기가 모두 [X, G, 0]을 가운데로 줄어든다. PX는 텍스처 한 픽셀의 크기(단위). */
+export function placeSword(add0: Add, bar0: Bar, bone: string, X: number, G: number, k = 1, PX = 1 / 8): void {
   const at = (p: V3): V3 => [X + (p[0] - X) * k, G + (p[1] - G) * k, p[2] * k];
   const add: Add = (b, from, to, paint, rot, pivot) => add0(b, at(from), at(to), paint, rot, pivot && at(pivot));
   const bar: Bar = (b, p, q, w, h, paint) => bar0(b, at(p), at(q), w * k, h * k, paint);
@@ -78,6 +78,6 @@ export function placeSword(add0: Add, bar0: Bar, bone: string, X: number, G: num
 
 /** 검만 따로 뽑은 모델. 날끝이 위를 보도록 세운다. */
 const { boxes, add, bar } = sculpt();
-placeSword(add, bar, "blade", 0, 0, 0.75);
+placeSword(add, bar, "blade", 0, 0, 0.72, 1 / 6);
 const bones: BoneDef[] = [{ name: "root", pivot: [0, 0, 0] }, { name: "blade", parent: "root", pivot: [0, 0, 0] as V3, rot: [90, 0, 0] }];
-export const prima: ModelDef = { name: "prima", bones, boxes, anims: [], density: 8 };
+export const prima: ModelDef = { name: "prima", bones, boxes, anims: [], density: 6 };

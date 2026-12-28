@@ -1,377 +1,201 @@
 // 리피르 (주인공, 남). 설정화: docs/character/sheets/lifir*.webp
-// 마인크래프트식 몸: 머리 8×8×8, 몸통 8×12×4, 팔과 다리 4×12×4. 키 32단위. 옷은 텍스처로 그린다 (1단위 8픽셀).
-// 장비(어깨 갑옷, 팔 철갑, 가죽띠, 허리띠, 장화, 망토, 검)는 몸 위에 따로 끼우는 부품이다.
-// 모델은 -Z(앞)를 보고 오른손이 +X다. 팔꿈치와 무릎이 굽는다. 검은 싸울 때만 손에 나타난다 (blade 뼈를 켜고 끈다).
+// alles의 인물 규격을 따른다: 3등신 반, 머리 폭 10단위, 텍스처는 1단위에 3픽셀이고 얼굴만 4픽셀. 수리나(alles)의 짜임을 바탕으로 했다.
+// 모델은 -Z(앞)를 보고 오른손이 +X다. 오른팔은 철갑, 왼쪽 어깨에서 붉은 안감의 망토가 내려온다.
+// 검은 싸울 때만 손에 나타난다 (blade 뼈를 켜고 끈다).
 
-import { drawFace, facePaint, type FaceLook, iris, placeFaces } from "./face";
-import { cel, facing, hash, hex, on, type Paint, pick, PX, ramp, sculpt } from "./kit";
+import { placeFaces } from "./faces";
+import { flex, hex, leather, mat, on, type Paint, pick, R, ramp, sculpt, silk, steel, strands } from "./kit";
 import { placeSword } from "./prima";
-import type { AnimDef, BoneDef, Key, ModelDef, RGBA, Texel, V3 } from "./types";
+import { heroAnims } from "./strides";
+import type { BoneDef, ModelDef, V3 } from "./types";
 
-const { boxes, add, pair, bar } = sculpt();
+const HIP = 12.8, N = 23.6;
+const { boxes, add, pair, bar, bars } = sculpt();
 const C = {
-  skin: ramp("#8c5546", "#c4866c", "#e8b08e", "#f6cdab", "#ffe4c9"),
-  hair: ramp("#06070a", "#0e1016", "#191c26", "#272c3a", "#3d4558", "#5b6680"),
-  silver: ramp("#4f5567", "#7c8396", "#adb4c2", "#d9dde6", "#f6f8fb"),
-  jacket: ramp("#0b0d0c", "#141816", "#1d2420", "#29322d", "#38433d"),
-  shirt: ramp("#09090b", "#101013", "#17171c", "#212127"),
-  pants: ramp("#0d0e11", "#16171c", "#202228", "#2c2f37", "#3a3e48"),
-  cape: ramp("#08080b", "#101016", "#191920", "#23232d", "#30303d"),
-  lining: ramp("#2a0711", "#4a0e1a", "#6e1523", "#931e2b", "#b62d37"),
-  gold: ramp("#4a3214", "#7a5622", "#ad8336", "#d4ab52", "#f3d98c"),
-  steel: ramp("#1c1f28", "#313541", "#4d5361", "#727a88", "#9ea6b2", "#cdd3da", "#f4f6f8"),
-  leather: ramp("#1a100d", "#2b1b15", "#412a20", "#5a3c2e", "#76523f"),
-  boot: ramp("#0c0a0b", "#151112", "#1f1819", "#2b2223", "#3a2e2f"),
-  core: ramp("#0f5f88", "#1f9cc8", "#4fd3ec", "#aef2fb", "#ffffff"),
+  skin: ramp("#8f5a50", "#c98a74", "#ecb598", "#fbd6ba", "#ffeadb"),
+  hair: ramp("#0b0c14", "#161926", "#232838", "#343b50", "#4f5a76", "#8794b4"),
+  ash: ramp("#3a4054", "#6a7288", "#a2aabb", "#d4d9e3", "#f4f6fa", "#ffffff"),
+  jacket: ramp("#101412", "#1a211d", "#27312b", "#37443c", "#4b5a50"),
+  shirt: ramp("#0c0c10", "#15151b", "#202028", "#2d2d38"),
+  pants: ramp("#101116", "#1b1d25", "#282b36", "#383c4a", "#4b5062"),
+  cape: ramp("#0c0c11", "#16161d", "#22222c", "#30303d", "#424252"),
+  lining: ramp("#3a0a18", "#661224", "#931c2e", "#bd2c38", "#e2504a"),
+  gold: ramp("#5a3a18", "#946a26", "#c89a3e", "#edc866", "#fff0a8"),
+  plate: ramp("#262a38", "#454c5e", "#6c7688", "#98a3b4", "#c6d0dc", "#f2f7fb"),
+  boot: ramp("#140e10", "#22181a", "#332527", "#473436", "#5e4648"),
+  core: ramp("#126a94", "#25a8d0", "#5cd8ee", "#b4f4fb", "#ffffff"),
 };
-const one = (x: number) => x < PX * 1.01, two = (x: number) => x < PX * 2.01, line = (a: number, b: number) => Math.abs(a - b) < PX / 2 + 0.001;
-const skin = (lift = 0): Paint => (t) => pick(C.skin, 0.72 + 0.08 * t.ny - 0.03 * t.nz + lift);
+const gold = mat(C.gold, { edge: 0.24, grain: 0 });
+const plate = (o: { trim?: number; lift?: number; rivet?: boolean } = {}) => steel({ ramp: C.plate, ...o });
+const jacket = (o: { trim?: number; lift?: number; fold?: number } = {}) => silk(C.jacket, { gold: C.gold, fold: 0.04, ...o });
+const pants = (lift = 0) => silk(C.pants, { fold: 0, lift });
+const boot = (lift = 0) => silk(C.boot, { fold: 0.04, lift });
+const lock = strands(C.hair, N);
+/** 은빛으로 센 머리끝. */
+const tip = strands(C.ash, N);
+const skin = (lift = 0): Paint => (t) => pick(C.skin, 0.74 + 0.1 * t.ny - 0.04 * t.nz + lift);
 
-// ---- 머리카락의 칠
-/** 결: 두 픽셀 폭의 가닥마다 밝기가 조금씩 다르고, 이마 위로 윤기가 톱니처럼 걸린다. */
-const strand = (t: Texel) => Math.floor((Math.abs(t.nx) > 0.5 ? t.z : t.x) / (PX * 2) + 64);
-const tone = (s: number, y: number, lift = 0): RGBA => {
-  const h = hash(s, 7), ring = y - 30.5 - Math.abs((s % 6) - 3) * PX;
-  return pick(C.hair, 0.4 + lift + (h > 0.8 ? 0.16 : h < 0.15 ? -0.14 : 0) + (ring > 0 && ring < 0.45 ? 0.32 : 0));
-};
-/** 은빛으로 세는 끝. k는 색이 바뀌는 높이에서 내려온 길이. */
-const ash = (s: number, k: number): RGBA => pick(C.silver, Math.min(0.72, 0.08 + k * 0.4) + (hash(s, 11) > 0.7 ? 0.1 : 0));
-const lock = (lift = 0): Paint => (t) => (Math.abs(t.ny) > 0.5 ? pick(C.hair, 0.52 + lift + (hash(strand(t), 7) > 0.75 ? 0.14 : 0)) : tone(strand(t), t.y, lift - (one(on(t).low) ? 0.12 : 0)));
-/** 아래로 갈수록 은빛으로 세는 가닥. at은 색이 바뀌는 높이. */
-const fade = (at: number, lift = 0): Paint => (t) => {
-  const s = strand(t), k = at + (hash(s, 3) - 0.5) * 1.1 - t.y;
-  return k > 0 && Math.abs(t.ny) < 0.5 ? ash(s, k) : lock(lift)(t);
-};
-const white: Paint = (t) => pick(C.silver, 0.8 + 0.1 * t.ny + (t.x < STREAK[0] + PX * 1.01 && Math.abs(t.nz) > 0.5 ? -0.3 : t.x < STREAK[0] + PX * 3.01 && t.x > STREAK[0] + PX * 2 ? -0.14 : 0) + (t.y > 30.5 && t.y < 30.9 ? 0.2 : 0));
-/** 앞머리의 흰 가닥이 지나는 자리 (X). */
-const STREAK: [number, number] = [-0.75, 0];
-/** 앞머리의 가닥: X의 범위와 끝의 높이. 눈 위는 짧고, 눈 사이와 바깥은 길다. */
-const BANGS: [number, number, number][] = [[3.0, 4.0, 27.75], [1.75, 3.0, 29.5], [0.75, 1.75, 29.25], [0, 0.75, 29.625], [STREAK[0], STREAK[1], 27.75], [-1.75, -0.75, 29.5], [-3.0, -1.75, 29.375], [-4.0, -3.0, 27.75]];
+// ---- 얼굴: 표정은 faces.ts가 그린 판을 앞에 붙인다. 오른눈은 금색, 왼눈은 붉은색이고 눈동자에 고리가 있다
+for (const [w, lo, hi, back] of [[5, 3, 10, 3.8], [4.75, 2, 3, 3], [4, 1, 2, 2.2], [2.75, 0.25, 1, 1.2]]) add("head", [-w, N + lo, -4.3], [w, N + hi, back], skin(-0.06));
+const before = boxes.length;
+const faces = placeFaces(add, N, -4.3, {
+  skin: C.skin[3], shade: C.skin[2], lash: hex("#16131c"), brow: hex("#1c1e2a"), eyes: "sharp", rings: true, stern: true,
+  iris: [hex("#a8560e"), hex("#f0a820"), hex("#ffd040"), hex("#fff2a8")],
+  iris2: [hex("#8a1018"), hex("#dc2a2c"), hex("#f8503e"), hex("#ffb09a")],
+});
+for (const b of boxes.slice(before)) b.density = 4;
+pair("head", [4.8, N + 3.2, -0.9], [5.6, N + 5.3, 0.5], skin(-0.02), [0, -18, 0], [4.8, N + 4, -0.9]);
 
-// ---- 머리: 정육면체 하나. 얼굴, 옆과 뒤의 머리카락, 턱 아래의 세운 깃을 그림으로 그린다
-const look: FaceLook = {
-  skin: C.skin[3], shade: C.skin[2], lash: hex("#15121a"), brow: hex("#1b1c26"),
-  irisL: iris("#8a4310", "#f6c33a", "#cf7f1c", "#ffdf70", "#3b1c08"),
-  irisR: iris("#6e1016", "#ee3a30", "#a81a22", "#ff6a58", "#2c0508"),
-  irisSize: 10, eyeAt: [9, 27], irisAt: [4, 2],
-  dress: (set) => {
-    const W = 64;
-    // 턱: 아래 모서리를 목의 그늘과 세운 깃으로 채워 턱선을 좁힌다. 깃의 안쪽은 붉고 윗모서리는 금테다
-    for (let y = 50; y < W; y++)
-      for (let x = 0; x < W; x++) {
-        const d = Math.abs(x - 31.5) - (31.5 - Math.max(0, y - 51) * 1.75);
-        if (d <= 0) continue;
-        const top = 51 + (31.5 - Math.abs(x - 31.5)) / 1.75;
-        set(x, y, d < 2.5 ? C.skin[1] : y - top < 4 && d > 4 ? C.gold[y - top < 2.5 ? 3 : 1] : Math.abs(x - 31.5) > 28 ? C.jacket[2] : pick(C.lining, 0.5 + (y - 56) * 0.03));
-      }
-    for (let x = 14; x < 50; x++) if (Math.abs(x - 31.5) < 31.5 - 12 * 1.75) set(x, 63, C.skin[2]);
-    // 앞머리와 그 그늘. 3D 가닥이 이 위를 덮는다
-    for (let x = 0; x < W; x++) {
-      const mx = 4 - (x + 0.5) * PX, b = BANGS.find(([a, z]) => mx >= a && mx < z)!, low = Math.round((32 - b[2]) / PX) - 1, s = Math.floor(mx / (PX * 2) + 64);
-      for (let y = 0; y < low + 3; y++) set(x, y, y >= low ? C.skin[2] : mx >= STREAK[0] && mx < STREAK[1] ? C.silver[4] : tone(s, 32 - y * PX));
-    }
-    // 옆머리: 얼굴의 양 끝으로 내려와 은빛으로 끝난다
-    for (const x of [0, 1, 2, W - 3, W - 2, W - 1]) for (let y = 0; y < 40; y++) set(x, y, y > 33 ? ash(x, (y - 33) / 6) : tone(x, 32 - y * PX));
-    for (const x of [3, W - 4]) for (let y = 30; y < 41; y++) set(x, y, C.skin[2]);
-  },
-  moods: {
-    neutral: { eye: "keen", brow: [0, 2], mouth: "flat" },
-    smile: { eye: "keenSoft", brow: [1, 0], mouth: "smile", blush: 0.4 },
-    angry: { eye: "keenGlare", brow: [-2, 5], mouth: "firm" },
-    blink: { eye: "shut", brow: [-1, 1], mouth: "flat" },
-  },
+// ---- 머리카락: 짧고 삐친 검은 머리. 앞머리의 흰 가닥 하나, 옆과 목덜미의 끝은 은빛
+add("head", [-5.1, N + 8.6, -4], [5.1, N + 10.6, 4.4], lock());
+add("head", [-4.3, N + 10.6, -3.3], [4.3, N + 11.6, 3.8], lock(0.04));
+add("head", [-3, N + 11.6, -2.2], [3, N + 12.2, 2.8], lock(0.08));
+pair("head", [4.6, N + 6.2, -3.2], [5.6, N + 9.4, 4.2], lock());
+add("head", [-5, N + 3.6, 3], [5, N + 9.4, 4.7], lock(-0.02));
+/** 앞머리 한 가닥: 이마에서 내려와 끝이 뾰족해진다. */
+const strand = (x: number, low: number, a: number, i: number, w = 1, paint = lock, z0 = -5.05) => {
+  const z = z0 + (i % 2) * 0.12, piv: V3 = [x, N + 10, -4.5];
+  add("head", [x - 0.95 * w, N + 7.9, z], [x + 0.95 * w, N + 10.4, z + 1.1], paint(0.05), [0, 0, a], piv);
+  add("head", [x - 0.65 * w, N + low + 0.7, z + 0.04], [x + 0.65 * w, N + Math.max(8, low + 0.9), z + 0.9], paint(0.1), [0, 0, a], piv);
+  add("head", [x - 0.32 * w, N + low - 0.1, z + 0.08], [x + 0.32 * w, N + low + 0.8, z + 0.8], paint(0.14), [0, 0, a], piv);
 };
-const collarBand = (t: Texel): RGBA | null => (t.y < 25 ? (t.y > 24.75 ? C.gold[3] : t.y > 24.625 ? C.gold[1] : C.jacket[2]) : null);
-const headSkin: Paint = (t) => {
-  const s = strand(t);
-  if (t.ny > 0.5) return lock()(t);
-  if (t.ny < -0.5) return C.skin[1];
-  const nape = 25.75 + (hash(s, 3) - 0.5) * 1.1;
-  if (t.nz > 0.5) return collarBand(t) ?? (t.y < nape ? ash(s, nape - t.y) : tone(s, t.y));
-  // 옆얼굴: 귀 뒤는 머리카락, 앞은 뺨. 귀 앞으로 구레나룻이 내려온다
-  if (t.z > 0.75 || t.y > 29.5) return collarBand(t) ?? (t.y < nape ? ash(s, nape - t.y) : tone(s, t.y));
-  if (t.z < -2.25 && t.z > -3.5 && t.y > 26.75) return t.y < 27.75 ? ash(s, 27.75 - t.y) : tone(s, t.y);
-  if (t.z > -0.75 && t.z < 0.375 && t.y > 27 && t.y < 28.5) return line(t.z, -0.1875) && t.y > 27.375 && t.y < 28.25 ? C.skin[1] : C.skin[2];
-  if (t.z > -2.5) return collarBand(t) ?? (t.y < 25.375 ? C.skin[1] : C.skin[3]);
-  return t.y < 24.5 ? C.skin[1] : C.skin[3];
-};
-add("head", [-4, 24, -4], [4, 32, 4], facePaint(drawFace(look.moods.neutral, look), 24, headSkin));
-const faces = placeFaces(add, 24, look);
+([[4.6, 5.6, 15], [3.1, 7.2, -14], [1.7, 6.4, 12], [0.3, 7.4, -16], [-2.1, 6.6, -12], [-3.3, 7.1, -18], [-4.5, 5.4, -8]] as const).forEach(([x, low, a], i) => strand(x, low, a, i));
+// 흰 가닥: 가르마에서 눈 사이로 길게 내려온다
+strand(-0.9, 5.5, 6, 0, 0.75, (l = 0) => tip(0.3 + l), -5.3);
+add("head", [-1.5, N + 10.3, -4.2], [-0.3, N + 10.75, -1.6], tip(0.34));
+// 삐죽 솟은 정수리
+([[-3, 11, -1.6, 24], [-0.4, 11.8, -0.6, -8], [2.6, 11.2, 0.6, -26], [-1.8, 11.4, 2, 14], [1.4, 11.6, 2.6, -14]] as const).forEach(([x, y, z, a], i) => {
+  add("head", [x - 0.95, N + y - 0.6, z - 0.95], [x + 0.95, N + y + 1.5, z + 0.95], lock(0.08), [i % 2 ? 16 : -12, 0, a], [x, N + y - 0.6, z]);
+  add("head", [x - 0.5, N + y + 1.3, z - 0.5], [x + 0.5, N + y + 2.6, z + 0.5], lock(0.14), [i % 2 ? 16 : -12, 0, a], [x, N + y - 0.6, z]);
+});
+// 옆으로 뻗친 가닥
+bars("head", [5.2, N + 8.2, 0.6], [7, N + 9.4, 1.8], 1.3, 1.3, lock(0.06));
+bars("head", [5.2, N + 6.4, 2.2], [6.8, N + 5.8, 3.6], 1.1, 1.2, lock(0.08));
+// 정수리의 한 올
+bar("head", [-0.6, N + 12, -1.4], [-1.8, N + 13.6, -2.8], 0.6, 0.6, lock(0.16));
+bar("head", [-1.7, N + 13.5, -2.7], [-3.1, N + 13.7, -3.5], 0.5, 0.5, lock(0.22));
+// 귀 앞의 짧은 옆머리와 목덜미. 끝은 은빛이다
+pair("head", [4.5, N + 4.6, -4.6], [5.55, N + 9.4, -2.9], lock(0.03));
+pair("head", [4.7, N + 5.2, -3.0], [5.5, N + 6.4, 1.2], lock(0.05));
+pair("head", [4.65, N + 2.9, -4.5], [5.35, N + 4.8, -3.4], tip(0.02));
+add("head", [-4.6, N + 1.8, 2.6], [4.6, N + 4, 4.6], lock(-0.02));
+pair("head", [4.4, N + 3.4, 1], [5.4, N + 6.4, 4.4], lock(0.02));
+([[-3.4, 0.9, 12], [-1.1, 0.3, 4], [1.2, 0.5, -5], [3.4, 1, -13]] as const).forEach(([x, low, a]) => add("head", [x - 1.15, N + low, 2.9], [x + 1.15, N + 2.4, 4.4], tip(0.02), [16, 0, a], [x, N + 2.4, 3.6]));
 
-// ---- 머리카락 (머리 위에 한 겹 씌운다): 짧고 삐친 검은 머리. 앞머리의 흰 가닥 하나, 옆과 목덜미의 끝은 은빛
-const crown: Paint = (t) => (t.x >= STREAK[0] && t.x < STREAK[1] && t.z < -2.25 ? white(t) : lock()(t));
-add("head", [-4.5, 31.5, -4.5], [4.5, 32.5, 4.5], crown);
-add("head", [-3.75, 32.5, -3.875], [3.75, 32.875, 3.75], crown);
-add("head", [-4.5, 26, 4], [4.5, 31.5, 4.5], lock());
-add("head", [-3.5, 25, 4], [3.5, 26, 4.375], fade(25.9));
-pair("head", [4, 28.5, -4.5], [4.5, 31.5, 4.5], lock());
-pair("head", [4, 25.75, 1], [4.5, 28.5, 4.5], fade(26.5));
-pair("head", [4, 26.75, -3.5], [4.375, 28.5, -2.25], fade(27.75));
-// 앞머리: 이마를 덮는 띠와 들쭉날쭉한 가닥
-add("head", [-4.5, 30, -4.5], [4.5, 31.5, -4.0625], crown);
-for (const [a, b, low] of BANGS) {
-  const paint = a === STREAK[0] ? white : lock(0.02), z = a === STREAK[0] ? -4.5625 : -4.5;
-  // 짧은 가닥은 뾰족한 끝만 둔다
-  if (low + 0.5 < 30) add("head", [a, low + 0.5, z], [b, 30, -4.0625], paint);
-  add("head", [a + 0.25, low, z + 0.0625], [b - 0.25, Math.min(30, low + 0.5), -4.0625], paint);
-}
-// 삐친 가닥들과 정수리의 한 올
-add("head", [1.5, 32.5, 0.25], [3.25, 33.375, 1.75], lock(0.06));
-add("head", [-3.25, 32.5, 1.25], [-1.75, 33.125, 2.75], lock(0.06));
-add("head", [-0.5, 32.875, 2.5], [1.0, 33.25, 3.75], lock(0.06));
-add("head", [4.5, 29.5, 0.5], [5.125, 30.625, 2.0], lock(0.04));
-add("head", [-5.125, 28.875, 1.5], [-4.5, 29.875, 3.0], lock(0.04));
-add("ahoge", [-0.1875, 32.875, -1.5], [0.1875, 34.25, -1.125], lock(0.08));
-add("ahoge", [-1.3125, 34.0, -1.5], [-0.1875, 34.375, -1.125], lock(0.1));
-add("ahoge", [-1.6875, 33.625, -1.5], [-1.3125, 34.125, -1.125], lock(0.12));
-
-// ---- 몸통: 짧은 재킷, 검은 셔츠, 바지의 윗단. 금테의 깃이 V로 벌어져 가슴의 핵이 드러난다
-const HEM = 17.25, V_LOW = 21.0, V_SLOPE = 0.6;
-const body: Paint = (t) => {
-  const p = on(t), ax = Math.abs(t.x), side = p.n !== 1;
-  if (t.ny > 0.5) return C.jacket[3];
-  if (t.ny < -0.5) return C.pants[1];
-  if (t.y < 13.25) return pick(C.pants, 0.5 + facing(t));
-  if (t.y < HEM) return pick(C.shirt, 0.5 + facing(t) + (line(t.y, 14.8125) || line(t.y, 16.0625) ? -0.2 : 0) - (t.y > HEM - 0.375 ? 0.3 : 0));
-  if (side && t.y < HEM + 0.5) return t.y < HEM + PX ? C.gold[1] : t.y > HEM + 0.375 ? C.gold[2] : C.gold[3];
-  if (side && t.y < HEM + 0.625) return C.jacket[0];
-  const base = cel(C.jacket, { grad: 0.06 });
+// ---- 몸통: 검은 셔츠 위에 짧은 재킷. 금테의 깃이 V로 벌어져 가슴의 핵이 드러난다
+add("body", [-1.4, N - 1.6, -1.3], [1.4, N + 0.6, 1.4], skin(-0.12));
+add("body", [-2.6, HIP + 0.4, -1.9], [2.6, HIP + 5.4, 1.9], silk(C.shirt, { fold: 0 }));
+const HEM = HIP + 4.6;
+const coat: Paint = (t) => {
+  const p = on(t), ax = Math.abs(t.x);
+  if (p.n !== 1 && t.y < HEM + 0.7) return pick(C.gold, t.y < HEM + 0.34 ? 0.45 : 0.75);
   if (t.nz < -0.5) {
-    const v = (t.y - V_LOW) * V_SLOPE;
-    if (t.y > V_LOW && ax < v) {
+    const v = (t.y - (N - 4.2)) * 0.62;
+    if (v > 0 && ax < v) {
       // 가슴의 살과 핵
-      const d = ax / 0.4375 + Math.abs(t.y - 22.75) / 0.75;
-      if (d < 1) return d < 0.45 ? (t.x > 0 && t.y > 22.75 ? C.core[4] : C.core[3]) : t.y > 22.75 ? (t.x > 0 ? C.core[3] : C.core[2]) : t.x > 0 ? C.core[2] : C.core[1];
-      if (d < 1.32) return C.core[0];
-      if (v - ax < PX * 2 || t.y > 23.625) return C.skin[2];
-      if (ax > 0.75 && line(t.y, 23.25 + ax * 0.12)) return C.skin[2];
-      return C.skin[3];
+      const d = ax / 0.5 + Math.abs(t.y - (N - 2.5)) / 0.84;
+      if (d < 1) return C.core[d < 0.5 ? 4 : t.y > N - 2.5 ? 3 : 2];
+      return d < 1.5 ? C.core[0] : v - ax < 0.4 ? C.skin[1] : C.skin[2];
     }
-    if (t.y > V_LOW - 1.0 && ax < v + 1.0 && t.y > V_LOW - 1.0 + ax * 0.55) {
-      // 깃: 바깥 모서리에 금테, 위쪽에 단추
-      if (ax > v + 1.0 - PX * 1.5 || t.y < V_LOW - 1.0 + ax * 0.55 + PX * 1.5) return C.gold[3];
-      if (Math.hypot(ax - (v + 0.5), t.y - 23.25) < 0.2) return C.gold[t.y > 23.25 ? 4 : 2];
-      return C.jacket[3];
-    }
-    for (const by of [18.5, 19.625]) {
-      const dx = ax - 1.25, dy = t.y - by;
-      if (Math.hypot(dx, dy) < 0.24) return C.gold[dy > 0.04 ? 4 : dy < -0.1 ? 2 : 3];
-      if (Math.hypot(dx, dy + 0.125) < 0.32) return C.jacket[0];
-    }
-    if (line(ax, 2.5625) && t.y < 22.5) return C.gold[2];
-    if (t.y <= V_LOW - 1.0 && line(t.x, -0.3125)) return C.jacket[0];
-    return ax > 3.5 ? C.jacket[1] : base(t);
+    if (v > -0.8 && ax < v + 1) return ax > v + 0.66 ? C.gold[3] : C.jacket[4];
+    if (Math.abs(ax - 1.33) < 0.34 && (Math.abs(t.y - (HEM + 1.5)) < 0.34 || Math.abs(t.y - (HEM + 2.84)) < 0.34)) return C.gold[4];
   }
-  if (t.nz > 0.5) return line(t.x, 0) || line(t.y, 22.3125) ? C.jacket[0] : ax > 3.5 ? C.jacket[1] : base(t);
-  return base(t);
+  return jacket({ fold: 0 })(t);
 };
-add("body", [-4, 12, -2], [4, 24, 2], body);
-
-// ---- 팔: 오른팔은 소매 위에 철갑을 끼우고, 왼팔은 금줄 두 줄의 소맷부리와 맨손이다
-const sleeve: Paint = (t) => {
-  const p = on(t);
-  if (p.n !== 1 && (line(t.y, 18.8125) || line(t.y, 19.5625)) && p.side > 0.5) return C.jacket[1];
-  return cel(C.jacket, { grad: 0.05 })(t);
+add("body", [-3.3, HEM, -2.2], [3.3, N - 1, 2.2], coat);
+// 세운 깃: 안쪽은 붉고 윗모서리는 금테
+const collar: Paint = (t) => {
+  if (t.nx * t.x + t.nz * (t.z - 0.3) < -0.2) return pick(C.lining, 0.55 + 0.3 * (t.fy - 0.5));
+  if (t.ny > 0.5 || on(t).top < 0.4) return C.gold[3];
+  return jacket({ lift: 0.06 })(t);
 };
-add("armR", [4, 18, -2], [8, 24, 2], sleeve);
-add("armL", [-8, 18, -2], [-4, 24, 2], sleeve);
-add("foreR", [4, 12, -2], [8, 18, 2], (t) => pick(C.shirt, 0.6 + facing(t)));
-add("foreL", [-8, 12, -2], [-4, 18, 2], (t) => {
-  const p = on(t);
-  if (t.ny < -0.5) return C.skin[2];
-  if (t.y < 13.75) return p.n !== 1 && t.nz < -0.5 && line(t.x, -5.0625) && t.y > 12.5 ? C.skin[2] : pick(C.skin, 0.72 - (t.y > 13.5 ? 0.25 : 0) - 0.03 * t.nz);
-  if (p.n !== 1 && t.y < 15.25) return t.y < 14 ? C.jacket[1] : t.y < 14.25 || (t.y > 14.5 && t.y < 14.875) ? C.gold[t.y > 14.5 ? 3 : 2] : C.jacket[2];
-  return sleeve(t);
-});
-
-// ---- 다리: 검은 바지. 장화는 따로 신긴다
-const pants: Paint = (t) => {
-  const p = on(t);
-  if (t.nz < -0.5 && line(Math.abs(t.x), 2)) return C.pants[3];
-  if (p.n !== 1 && (line(t.y, 6.4375) || line(t.y, 5.6875)) && p.side > 0.75) return C.pants[1];
-  return pick(C.pants, 0.5 + facing(t) + (p.n !== 1 && one(p.side) ? -0.12 : 0));
-};
-pair("legR", [0, 6, -2], [4, 12, 2], pants);
-pair("shinR", [0, 0, -2], [4, 6, 2], (t) => (t.y < 4.5 ? pick(C.boot, 0.4 + facing(t)) : pants(t)));
-
-// ======== 장비 ========
-/** 쇠판: 윗모서리는 밝고 아랫모서리는 짙은 선이다. sheen이면 빛줄기가 하나 흐른다. */
-const plate = (o: { lift?: number; rivet?: boolean; dark?: boolean; sheen?: boolean } = {}): Paint => (t) => {
-  const p = on(t);
-  let v = (o.dark ? 0.26 : 0.46) + facing(t) * 1.3 + (o.lift ?? 0);
-  if (p.n !== 1) {
-    v += 0.16 * (p.v / p.h - 0.5);
-    if (o.rivet && Math.hypot(p.u - p.w / 2, p.top - 0.625) < 0.2) return C.steel[p.top < 0.625 ? 6 : 1];
-    if (one(p.top)) v += 0.26;
-    else if (one(p.low)) v -= 0.32;
-    else if (one(p.side)) v -= 0.1;
-    else if (o.sheen) {
-      const d = p.u - (p.w * 0.2 + p.v * 0.5);
-      if (d > 0 && d < 0.375) v += 0.2;
-    }
-  } else if (one(Math.min(p.side, p.top, p.low))) v += 0.12;
-  return pick(C.steel, v);
-};
-/** 가죽띠: 위아래 가장자리에 밝은 선과 박음질 자리. */
-const strap = (o: { lift?: number } = {}): Paint => (t) => {
-  const p = on(t), e = Math.min(p.top, p.low);
-  if (p.n !== 1 && one(e)) return C.leather[4];
-  if (p.n !== 1 && two(e)) return C.leather[1];
-  return pick(C.leather, 0.5 + facing(t) + (o.lift ?? 0));
-};
-/** 네모난 쇠 죔쇠. */
-const clasp: Paint = (t) => {
-  const p = on(t), e = Math.min(p.side, p.top, p.low);
-  return p.n !== 1 && !two(e) ? C.leather[1] : C.steel[one(e) || p.n === 1 ? 5 : 3];
-};
-
-// 오른쪽 어깨 갑옷: 큰 덮개와 팔을 따라 내려오는 두 겹
-add("armR", [3.625, 22.5, -2.5], [8.75, 24.75, 2.5], plate({ rivet: true, sheen: true }));
-add("armR", [3.625, 24.75, -1.75], [5.5, 25.25, 1.75], plate({ lift: 0.06 }));
-add("armR", [3.875, 21.125, -2.3125], [8.5, 22.625, 2.3125], plate({ lift: -0.04 }));
-add("armR", [3.875, 19.875, -2.1875], [8.3125, 21.25, 2.1875], plate({ lift: -0.08 }));
-add("armR", [3.875, 18.5, -2.125], [8.125, 19.125, 2.125], strap());
-add("armR", [5.5, 18.4375, -2.25], [6.375, 19.1875, -2.125], clasp);
-// 오른팔 철갑: 팔꿈치 덮개, 가죽끈 두 줄을 두른 팔뚝 갑옷, 쇠장갑
-add("foreR", [3.75, 16.5, -2.25], [8.25, 18.25, 2.375], plate({ rivet: true }));
-add("foreR", [5.0, 16.75, 2.375], [7.0, 18.0, 2.75], plate({ lift: 0.06 }));
-add("foreR", [3.8125, 13.625, -2.1875], [8.1875, 16.625, 2.1875], (t) => {
-  const p = on(t);
-  if (p.n !== 1 && (Math.abs(t.y - 14.5) < 0.19 || Math.abs(t.y - 15.75) < 0.19)) return line(t.y, 14.5) || line(t.y, 15.75) ? C.leather[3] : C.leather[1];
-  return plate({ lift: -0.04, sheen: true })(t);
-});
-add("foreR", [3.875, 12, -2.125], [8.125, 13.75, 2.125], (t) => {
-  const p = on(t);
-  if (p.n !== 1 && t.y < 13 && Math.floor((p.u + 0.03) / 1.0625) !== Math.floor((p.u + 0.03 - PX) / 1.0625)) return C.steel[0];
-  return plate({ dark: t.y < 13 })(t);
-});
-// 왼쪽 어깨 갑옷: 망토를 무는 덮개와 한 겹
-add("armL", [-8.625, 22.625, -2.4375], [-3.625, 24.625, 2.4375], plate({ rivet: true, sheen: true }));
-add("armL", [-5.5, 24.625, -1.625], [-3.625, 25.125, 1.625], plate({ lift: 0.06 }));
-add("armL", [-8.375, 21.375, -2.25], [-3.875, 22.75, 2.25], plate({ lift: -0.06 }));
-
+add("body", [-2.6, N - 1.4, 1.5], [2.6, N + 1.3, 2.4], collar);
+pair("body", [2.0, N - 1.4, -1.5], [2.9, N + 1.1, 2.0], collar, [0, 0, -12], [2.4, N - 1.4, 0]);
+pair("body", [1.5, N - 1.6, -2.6], [2.7, N + 0.5, -1.3], collar, [0, 0, -24], [2.1, N - 1.6, -2]);
 // 가죽띠: 왼쪽 어깨에서 오른쪽 옆구리로 비스듬히 하나, 오른쪽 어깨에서 곧게 내려오는 것 하나. 등에서 다시 만난다
-const band: Paint = (t) => {
-  const h = t.box.to[1] - t.box.from[1], y = t.fy * h, e = Math.min(y, h - y);
-  return one(e) ? C.leather[4] : two(e) ? C.leather[1] : C.leather[3];
-};
-const A: V3 = [-3.5, 23.75, -2.125], B: V3 = [4.0, 18.5, -2.125], onAB = (k: number, z: number): V3 => [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, z];
-bar("body", A, B, 0.25, 0.875, band);
-bar("body", [B[0], B[1], 2.125], [A[0], A[1], 2.125], 0.25, 0.875, band);
-add("body", [3.9375, B[1] - 0.4375, -2.25], [4.1875, B[1] + 0.4375, 2.25], strap());
-bar("body", onAB(0.31, -2.1875), onAB(0.41, -2.1875), 0.3125, 1.125, (t) => (Math.min(t.fy, 1 - t.fy, t.fz, 1 - t.fz) < 0.2 ? C.steel[t.fy > 0.5 ? 5 : 3] : Math.abs(t.fy - 0.5) < 0.1 ? C.steel[4] : C.leather[1]));
-const vx = 2.75, vy = A[1] + ((vx - A[0]) / (B[0] - A[0])) * (B[1] - A[1]);
-add("body", [vx - 0.375, vy - 0.875, -2.1875], [vx + 0.375, 24, -2.0625], strap());
-add("body", [vx - 0.375, vy - 0.375, 2.0625], [vx + 0.375, 24, 2.1875], strap());
-add("body", [vx - 0.5, 22.5, -2.3125], [vx + 0.5, 23.25, -2.1875], clasp);
-// 허리띠와 죔쇠
-add("body", [-4.125, 12.25, -2.125], [4.125, 13.375, 2.125], strap());
-add("body", [-0.75, 12.125, -2.3125], [0.75, 13.5, -2.125], clasp);
-for (const x of [-2.625, 2.25]) add("body", [x, 12.125, -2.25], [x + 0.375, 13.5, -2.125], strap({ lift: 0.1 }));
-// 왼쪽 허벅지의 띠와 주머니
-add("legL", [-4.125, 8.0, -2.125], [0, 8.75, 2.125], strap());
-add("legL", [-2.875, 7.875, -2.25], [-2.125, 8.875, -2.125], clasp);
-add("legL", [-4.875, 6.75, -1.0], [-4.125, 9.25, 1.0], (t) => {
-  const p = on(t);
-  if (p.n !== 1 && t.y > 8.5) return line(t.y, 8.5625) ? C.leather[0] : C.leather[3];
-  if (t.nx < -0.5 && Math.abs(t.z) < 0.19 && Math.abs(t.y - 8.1875) < 0.19) return C.steel[4];
-  return pick(C.leather, 0.42 + facing(t));
+const belt = leather({ lift: 0.06 });
+bar("body", [-3.0, N - 1.3, -2.45], [3.4, HEM + 0.6, -2.45], 0.5, 1.1, belt);
+bar("body", [3.4, HEM + 0.6, 2.45], [-3.0, N - 1.3, 2.45], 0.5, 1.1, belt);
+add("body", [3.2, HEM + 0.1, -2.5], [3.6, HEM + 1.2, 2.5], belt);
+add("body", [1.9, HEM + 1.2, -2.6], [2.8, N - 1, -2.2], belt);
+add("body", [1.9, HEM + 1.6, 2.2], [2.8, N - 1, 2.6], belt);
+const clasp: Paint = (t) => (Math.min(t.fx, 1 - t.fx, t.fy, 1 - t.fy) < 0.3 || Math.abs(t.nz) < 0.5 ? C.plate[4] : R.leather[0]);
+add("body", [-1.1, N - 3.9, -2.9], [0.3, N - 2.5, -2.5], clasp, [0, 0, 39]);
+add("body", [1.8, N - 2.6, -2.85], [2.9, N - 1.6, -2.5], clasp);
+// 허리띠와 죔쇠, 골반
+add("body", [-3.1, HIP - 2, -2.2], [3.1, HIP + 0.6, 2.2], pants(-0.04));
+add("body", [-2.9, HIP + 0.4, -2.3], [2.9, HIP + 1.6, 2.3], leather({ lift: 0.04 }));
+add("body", [-1, HIP + 0.1, -2.9], [1, HIP + 1.9, -2.2], clasp);
+
+// ---- 팔: 재킷의 소매. 오른팔에는 겹친 어깨판과 팔뚝 갑옷, 쇠장갑. 왼팔은 금줄 소맷부리와 맨손
+pair("armR", [4, N - 5.8, -1.2], [6.3, N - 1, 1.2], jacket({ lift: 0.04 }));
+add("armR", [3.7, N - 3.2, -1.8], [6.9, N - 0.8, 1.8], plate(), [0, 0, -9]);
+add("armR", [4, N - 4.4, -1.6], [6.9, N - 3, 1.6], plate({ lift: -0.06 }), [0, 0, -5]);
+add("armR", [3.8, N - 1.5, -2.1], [7.4, N + 0.1, 2.1], plate({ lift: 0.04, rivet: true }), [0, 0, -12]);
+add("armR", [3.9, N - 5.5, -1.3], [6.4, N - 4.8, 1.3], leather({ lift: 0.06 }));
+add("armL", [-7.0, N - 1.6, -1.95], [-3.8, N - 0.1, 1.95], plate({ lift: 0.04, rivet: true }), [0, 0, 12]);
+add("armL", [-6.7, N - 3.0, -1.7], [-3.8, N - 1.2, 1.7], plate({ lift: -0.04 }), [0, 0, 8]);
+add("foreR", [4.1, HIP + 3.6, -1.1], [6.2, N - 5.4, 1.1], silk(C.shirt, { fold: 0 }));
+add("foreR", [3.9, HIP + 1.4, -1.45], [6.4, HIP + 4.4, 1.45], plate());
+add("foreR", [3.8, HIP + 3.9, -1.55], [6.5, HIP + 5.1, 1.7], plate({ lift: 0.06, rivet: true }));
+add("foreR", [3.85, HIP + 2.5, -1.5], [6.45, HIP + 3.0, 1.5], leather({ lift: 0.04 }));
+add("foreR", [4.3, HIP - 0.1, -0.95], [6.1, HIP + 1.5, 0.95], plate({ lift: -0.1 }));
+add("foreR", [4.5, HIP - 1.0, -0.8], [5.9, HIP + 0.1, 0.8], steel({ ramp: C.plate, lift: -0.3 }));
+add("foreL", [-6.2, HIP + 2.2, -1.1], [-4.1, N - 5.4, 1.1], jacket({ lift: 0.04 }));
+add("foreL", [-6.35, HIP + 1.4, -1.25], [-3.95, HIP + 2.7, 1.25], (t) => (on(t).n !== 1 && (Math.abs(t.y - HIP - 1.75) < 0.17 || Math.abs(t.y - HIP - 2.4) < 0.17) ? C.gold[3] : jacket({ lift: 0.08 })(t)));
+add("foreL", [-5.9, HIP - 0.9, -0.8], [-4.5, HIP + 1.5, 0.8], skin());
+add("foreL", [-4.75, HIP - 0.2, -1.0], [-4.2, HIP + 0.9, -0.45], skin(0.04));
+
+// ---- 다리: 검은 바지와 정강이까지 오는 장화. 왼쪽 허벅지에는 띠와 주머니
+pair("legR", [0.4, HIP - 6.4, -1.5], [3.2, HIP, 1.5], pants());
+pair("shinR", [0.55, 4, -1.35], [3.05, HIP - 5.8, 1.35], pants(-0.04));
+pair("shinR", [0.4, 1.6, -1.6], [3.2, HIP - 7.4, 1.6], boot());
+pair("shinR", [0.3, HIP - 8.0, -1.8], [3.3, HIP - 7.0, 1.8], (t) => (t.nx * t.x > 0.5 && Math.abs(t.z) < 0.5 ? C.plate[4] : boot(0.14)(t)));
+pair("shinR", [0.3, 2.3, -1.75], [3.3, 3.0, 1.75], (t) => (t.nx * t.x > 0.5 && Math.abs(t.z) < 0.5 ? C.plate[4] : boot(0.14)(t)));
+pair("shinR", [0.35, 0.4, -3], [3.25, 1.9, 1.7], boot(0.04));
+pair("shinR", [0.8, 0.4, -3.7], [2.8, 1.4, -2.9], boot(0.1));
+pair("shinR", [0.35, 0, -3.1], [3.25, 0.5, -0.8], () => C.boot[0]);
+pair("shinR", [0.6, 0, 0.2], [3, 0.5, 1.8], () => C.boot[0]);
+add("legL", [-3.35, HIP - 4.4, -1.65], [-0.25, HIP - 3.6, 1.65], leather({ lift: 0.08 }));
+add("legL", [-4.1, HIP - 5.6, -1.0], [-3.3, HIP - 3.2, 1.0], leather({ stitch: true, lift: -0.04 }));
+add("legL", [-2.3, HIP - 4.55, -1.85], [-1.4, HIP - 3.45, -1.6], clasp);
+
+// ---- 망토: 왼쪽 어깨 갑옷 아래에서 등의 왼쪽 반을 덮으며 두 마디로 내려온다. 겉은 검고 금테, 안은 붉다
+const cloak = (o: { hem?: boolean } = {}): Paint => (t) => (t.nz < -0.5 ? silk(C.lining, { fold: 0.14 })(t) : silk(C.cape, { gold: C.gold, fold: 0.12, lift: 0.04, trim: o.hem ? 0.7 : 0 })(t));
+const edge = mat(C.gold, { edge: 0.2, grain: 0 });
+add("mantleA", [-7.0, HIP + 0.2, 2.5], [-0.7, N - 1.6, 3.0], cloak());
+add("mantleA", [-7.3, HIP + 0.2, 2.4], [-6.9, N - 1.9, 3.1], edge);
+add("mantleA", [-0.8, HIP + 0.2, 2.4], [-0.4, N - 1.9, 3.1], edge);
+add("mantleB", [-7.3, HIP - 6.2, 2.6], [-0.5, HIP + 0.3, 3.1], cloak());
+add("mantleB", [-7.6, HIP - 9.2, 2.5], [-7.2, HIP + 0.3, 3.2], edge);
+add("mantleB", [-0.6, HIP - 5.4, 2.5], [-0.2, HIP + 0.3, 3.2], edge);
+// 밑단은 바깥으로 갈수록 길어지는 계단이다
+([[-2.8, -0.5, 5.4], [-5.0, -2.8, 6.8], [-7.3, -5.0, 8.2]] as const).forEach(([x0, x1, low], i) => {
+  add("mantleB", [x0, HIP - low - 1, 2.6 + i * 0.04], [x1, HIP - 6.1, 3.1 + i * 0.04], cloak({ hem: true }));
 });
 
-// 장화: 정강이를 감싸는 통과 앞코, 윗단과 발목의 끈
-const boot = (o: { lift?: number } = {}): Paint => (t) => {
-  const p = on(t);
-  if (t.y < 0.375 && p.n !== 1) return C.boot[0];
-  return pick(C.boot, 0.52 + facing(t) + (o.lift ?? 0) + (p.n !== 1 ? 0.1 * (p.v / p.h - 0.5) + (one(p.top) ? 0.18 : 0) : 0));
-};
-const bootBand: Paint = (t) => {
-  const p = on(t), e = Math.min(p.top, p.low);
-  if (p.n === 1) return C.boot[3];
-  // 바깥쪽의 죔쇠
-  if (t.nx * t.x > 0.5 && Math.abs(t.z + 0.25) < 0.5) return Math.abs(t.z + 0.25) > 0.25 || two(e) ? C.steel[4] : C.boot[0];
-  return one(e) ? C.boot[4] : pick(C.boot, 0.64 + facing(t));
-};
-pair("shinR", [-0.1875, 0, -2.1875], [4.1875, 4.5, 2.1875], boot());
-pair("shinR", [-0.1875, 0, -3.0], [4.1875, 1.75, -2.1875], boot({ lift: 0.08 }));
-pair("shinR", [0, 1.75, -2.625], [4, 2.125, -2.1875], boot({ lift: 0.12 }));
-pair("shinR", [-0.3125, 3.75, -2.3125], [4.3125, 4.875, 2.3125], bootBand);
-pair("shinR", [-0.3125, 1.5, -2.3125], [4.3125, 2.25, 2.3125], bootBand);
-
-// 망토: 왼쪽 어깨 갑옷 아래에서 등의 왼쪽 반을 덮으며 세 마디로 내려온다. 겉은 검고 금테, 안은 붉다
-/** inner는 안쪽 가장자리(X), outer는 바깥 가장자리. hem이면 밑단에도 금테를 두른다. */
-const cape = (o: { hem?: boolean; inner: number; outer: number }): Paint => (t) => {
-  const p = on(t), fold = Math.sin(t.x * 1.9 + 0.4) > 0.55;
-  if (t.nz < -0.5) return pick(C.lining, 0.6 + (fold ? -0.26 : 0) + 0.14 * (t.fy - 0.5));
-  if (t.nz < 0.5) return t.ny < -0.5 && o.hem ? C.gold[2] : C.cape[1];
-  const edge = Math.min(o.hem ? p.low : 9, o.inner - t.x, t.x - o.outer);
-  if (edge > PX * 1.01 && edge < PX * 3.01) return C.gold[edge < PX * 2.01 ? 3 : 2];
-  return pick(C.cape, 0.5 + (fold ? 0.2 : 0) + 0.1 * (t.fy - 0.5));
-};
-add("capeA", [-9.0, 16, 2.5], [-0.75, 23.5, 2.8125], cape({ inner: -0.75, outer: -9.0 }));
-add("capeB", [-9.5, 9, 2.5625], [-0.5, 16, 2.875], cape({ inner: -0.5, outer: -9.5 }));
-// 밑단은 바깥으로 갈수록 길어지는 계단이다
-([[-2.5, -0.25, 6.5], [-5.0, -2.5, 5.5], [-7.5, -5.0, 4.5], [-10.0, -7.5, 3.5]] as const).forEach(([x0, x1, low]) => add("capeC", [x0, low, 2.625], [x1, 9, 2.9375], cape({ hem: true, inner: x1 > -0.3 ? -0.25 : 99, outer: x0 < -9.9 ? -10 : -99 })));
-
-// 검
-const X = 6, G = 12.875;
-placeSword(add, bar, "blade", X, G, 0.7);
+// ---- 검: 프리마 마테리아
+const G = HIP + 0.1, X = 5.2, firstBlade = boxes.length;
+placeSword(add, bar, "blade", X, G, 0.72, 1 / 6);
+for (const b of boxes.slice(firstBlade)) b.density = 6;
 
 const bones: BoneDef[] = [
   { name: "root", pivot: [0, 0, 0] },
-  { name: "hips", parent: "root", pivot: [0, 12, 0] },
-  { name: "body", parent: "hips", pivot: [0, 12, 0] },
-  { name: "head", parent: "body", pivot: [0, 24, 0] },
-  ...faces.map((name): BoneDef => ({ name, parent: "head", pivot: [0, 24, 0] })),
-  { name: "ahoge", parent: "head", pivot: [0, 32.875, -1.3] },
-  { name: "armR", parent: "body", pivot: [5, 22, 0] },
-  { name: "armL", parent: "body", pivot: [-5, 22, 0] },
-  { name: "foreR", parent: "armR", pivot: [6, 18, 0] },
-  { name: "foreL", parent: "armL", pivot: [-6, 18, 0] },
+  { name: "tumble", parent: "root", pivot: [0, 15, 0] },
+  { name: "body", parent: "tumble", pivot: [0, HIP, 0] },
+  { name: "head", parent: "body", pivot: [0, N, 0] },
+  ...faces.map((name): BoneDef => ({ name, parent: "head", pivot: [0, N, 0] })),
+  { name: "armR", parent: "body", pivot: [5.2, N - 1.4, 0] },
+  { name: "armL", parent: "body", pivot: [-5.2, N - 1.4, 0] },
+  { name: "foreR", parent: "armR", pivot: [5.2, N - 5.7, 0.3] },
+  { name: "foreL", parent: "armL", pivot: [-5.2, N - 5.7, 0.3] },
   { name: "blade", parent: "foreR", pivot: [X, G, 0] },
-  { name: "capeA", parent: "body", pivot: [-5, 23.5, 2.5] },
-  { name: "capeB", parent: "capeA", pivot: [-5, 16, 2.6] },
-  { name: "capeC", parent: "capeB", pivot: [-5, 9, 2.7] },
-  { name: "legR", parent: "hips", pivot: [2, 12, 0] },
-  { name: "legL", parent: "hips", pivot: [-2, 12, 0] },
-  { name: "shinR", parent: "legR", pivot: [2, 6, 0] },
-  { name: "shinL", parent: "legL", pivot: [-2, 6, 0] },
+  { name: "mantleA", parent: "body", pivot: [-3.8, N - 1.6, 2.6] },
+  { name: "mantleB", parent: "mantleA", pivot: [-3.8, HIP + 0.3, 2.8] },
+  { name: "legR", parent: "tumble", pivot: [1.8, HIP, 0] },
+  { name: "legL", parent: "tumble", pivot: [-1.8, HIP, 0] },
+  { name: "shinR", parent: "legR", pivot: [1.8, HIP - 6, 0] },
+  { name: "shinL", parent: "legL", pivot: [-1.8, HIP - 6, 0] },
 ];
 
-// ---- 동작 (보여 주기 위한 두 자세. 기초 동작은 따로 만든다)
-// 회전의 부호: x가 양수면 매달린 팔다리가 앞으로 나간다. z가 양수면 오른팔(+X)이 바깥으로 들린다.
-const sway = (L: number, a: V3, b: V3): Key[] => [[0, ...a], [L / 2, ...b], [L, ...a]];
-const idle: AnimDef = {
-  name: "idle", length: 3.2, loop: "loop",
-  tracks: {
-    head: { rot: sway(3.2, [0, 0, 0], [1.2, 0, 0]) },
-    armR: { rot: sway(3.2, [0, 0, 3], [0, 0, 4.5]) },
-    armL: { rot: sway(3.2, [0, 0, -3], [0, 0, -4.5]) },
-    capeA: { rot: sway(3.2, [-5, 0, 0], [-7, 0, 0]) },
-    capeB: { rot: sway(3.2, [-2, 0, 0], [-4, 0, 0]) },
-    capeC: { rot: sway(3.2, [-2, 0, 0], [-5, 0, 0]) },
-    ahoge: { rot: sway(3.2, [0, 0, 0], [0, 0, 5]) },
-  },
-};
-/** 검을 든 자세: 왼발을 조금 빼고 칼끝을 비스듬히 내린다. */
-const ready: AnimDef = {
-  name: "ready", length: 3.2, loop: "loop",
-  tracks: {
-    hips: { rot: sway(3.2, [0, -14, 0], [0, -14, 0]) },
-    body: { rot: sway(3.2, [2, 6, 0], [3, 6, 0]) },
-    head: { rot: sway(3.2, [-2, 8, 0], [-2, 8, 0]) },
-    armR: { rot: sway(3.2, [-12, 0, 10], [-12, 0, 11]) },
-    foreR: { rot: sway(3.2, [26, 0, 0], [28, 0, 0]) },
-    blade: { rot: sway(3.2, [-50, 0, 0], [-50, 0, 0]) },
-    armL: { rot: sway(3.2, [6, 0, -6], [6, 0, -7]) },
-    foreL: { rot: sway(3.2, [16, 0, 0], [18, 0, 0]) },
-    legR: { rot: sway(3.2, [12, 0, 0], [12, 0, 0]) },
-    shinR: { rot: sway(3.2, [-12, 0, 0], [-12, 0, 0]) },
-    legL: { rot: sway(3.2, [-10, 0, 0], [-10, 0, 0]) },
-    shinL: { rot: sway(3.2, [-4, 0, 0], [-4, 0, 0]) },
-    capeA: { rot: sway(3.2, [-8, 0, 0], [-10, 0, 0]) },
-    capeB: { rot: sway(3.2, [-3, 0, 0], [-5, 0, 0]) },
-    capeC: { rot: sway(3.2, [-3, 0, 0], [-6, 0, 0]) },
-  },
-};
-
-export const lifir: ModelDef = { name: "lifir", bones, boxes, anims: [idle, ready], density: 8 };
+export const lifir: ModelDef = { name: "lifir", bones, boxes, anims: heroAnims.map(flex(bones)), density: 3 };

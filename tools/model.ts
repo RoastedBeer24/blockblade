@@ -20,8 +20,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BB_DIR = process.env.BLOCKBENCH_DIR ?? join(ROOT, ".cache/blockbench");
 const BB_TAG = "v5.2.4";
 const MODELS: Record<string, ModelDef> = { lifir, prima };
-/** 내보낼 때의 축척: Blockbench 19단위가 게임의 1(미터). 키 32단위의 리피르가 1.68이 된다. */
-const EXPORT_SCALE = 19;
+/** 내보낼 때의 축척: Blockbench 32단위가 게임의 1. */
+const EXPORT_SCALE = 32;
 
 function ensureBlockbench(): void {
   if (existsSync(join(BB_DIR, "dist/bundle.js"))) return;
@@ -172,7 +172,7 @@ async function build(def: ModelDef, page: any, outDir: string, shotDir: string):
       for (const b of bones) groups[b.name] = new w.Group({ name: b.name, origin: b.pivot, rotation: b.rot ?? [0, 0, 0] }).addTo(b.parent ? groups[b.parent] : undefined).init();
       const cubes = boxes.map((b: any) => new w.Cube({ name: b.name, from: b.from, to: b.to, inflate: b.inflate ?? 0, rotation: b.rot ?? [0, 0, 0], origin: b.pivot ?? groups[b.bone].origin.slice(), box_uv: false, autouv: 0, faces: b.faces }).addTo(groups[b.bone]).init());
       w.__groups = groups;
-      for (const name in groups) if (name.startsWith("face_") && name !== "face_neutral") groups[name].visibility = false;
+      for (const name in groups) if (name.startsWith("face_") && name !== "face_calm") groups[name].visibility = false;
       w.Canvas.updateAll();
       return cubes.map((c: any) => ({ name: c.name, pos: Array.from(c.mesh.geometry.attributes.position.array), uv: Array.from(c.mesh.geometry.attributes.uv.array), origin: c.origin.slice() }));
     },

@@ -32,8 +32,8 @@
 
 ## 모델
 
-- 리피르: `src/art/model/lifir.ts` → `lifir.gltf`. 렌더는 `renders/lifir-*.png`.
+- 리피르: `src/art/model/lifir.ts` → `lifir.gltf`. 렌더는 `renders/lifir-*.png` (`lifir-game.png`이 게임과 같은 각도다).
 - 프리마 마테리아: `src/art/model/prima.ts` → `prima.gltf`. 렌더는 `renders/prima.png`.
-- 표정은 평소(neutral), 미소(smile), 노려봄(angry), 눈 감음(blink) 네 가지다.
-- 설정화와 다르게 한 것: 몸의 비율(마인크래프트식), 세운 깃(머리 아랫단에 그림으로), 쇠판과 바지의 밝기(검은 옷끼리 뭉치지 않게 조금 벌렸다).
-- 아직 없는 것: 리프, 기초 동작(지금은 서 있는 자세와 검을 든 자세뿐), 검의 틈을 채우는 속성의 빛.
+- 규격은 alles와 같다 (3등신 반). 표정 열한 가지와 기본 동작(서기, 걷기, 달리기, 구르기, 베기 셋, 받아치기 등)은 alles의 것을 그대로 받았다.
+- 설정화와 다르게 한 것: 몸의 비율, 삐죽 솟은 정수리, 눈매(크고 치켜 올라간 눈).
+- 아직 없는 것: 리프, 이 게임에 맞춘 동작, 검의 틈을 채우는 속성의 빛.

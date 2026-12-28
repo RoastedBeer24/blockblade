@@ -6,8 +6,8 @@ import * as THREE from "three";
 import { loadModel, type Model } from "../render/models";
 
 const sources = import.meta.glob("../art/model/*.gltf", { query: "?raw", import: "default" }) as Record<string, () => Promise<string>>;
-/** 외곽선의 굵기 (미터). 텍스처 한 픽셀 반쯤. */
-const OUTLINE = 0.008;
+/** 외곽선의 굵기: 모델의 1단위 (게임의 1/32). */
+const OUTLINE = 1 / 32;
 
 interface Tile {
   /** 보는 방향(도). 0은 정면, 90은 인물의 왼쪽에서, 180은 뒤. */
@@ -24,10 +24,10 @@ interface Tile {
   anim?: string;
   time?: number;
 }
-interface Sheet { model: string; cols: number; tiles: Tile[]; bg?: string; line?: boolean }
+interface Sheet { model: string; cols: number; tiles: Tile[]; bg?: string; line?: boolean; ground?: string }
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, stencil: true });
 const cache = new Map<string, Promise<Model>>();
 const open = (name: string) => {
   let m = cache.get(name);
@@ -38,6 +38,14 @@ const open = (name: string) => {
 async function sheet(s: Sheet): Promise<void> {
   const m = await open(s.model), scene = new THREE.Scene(), W = window.innerWidth, H = window.innerHeight;
   scene.add(m.scene);
+  // alles와 같은 빛: 푸른 하늘빛과 따뜻한 해. 해는 늘 화면의 왼쪽 위 앞에서 온다
+  const sun = new THREE.DirectionalLight("#ffb07a", 3.3);
+  scene.add(new THREE.HemisphereLight("#8a94d6", "#3a2c3e", 2.1), sun, sun.target);
+  if (s.ground) {
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshLambertMaterial({ color: s.ground }));
+    g.rotation.x = -Math.PI / 2;
+    scene.add(g);
+  }
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(W, H);
   renderer.setScissorTest(true);
@@ -46,21 +54,26 @@ async function sheet(s: Sheet): Promise<void> {
   for (const hull of m.hulls) hull.visible = s.line !== false;
   s.tiles.forEach((t, i) => {
     mixer.stopAllAction();
-    for (const [name, bone] of m.bones) bone.visible = !(name.startsWith("face_") && name !== `face_${t.face ?? "neutral"}`) && !t.hide?.includes(name);
+    for (const [name, bone] of m.bones) bone.visible = !(name.startsWith("face_") && name !== `face_${t.face ?? "calm"}`) && !t.hide?.includes(name);
     const clip = t.anim && m.clips.find((c) => c.name === t.anim);
     if (clip) {
       mixer.clipAction(clip).play();
       mixer.setTime(t.time ?? 0);
     } else for (const bone of m.bones.values()) if (bone.userData.rest) (bone.quaternion.copy(bone.userData.rest.q), bone.position.copy(bone.userData.rest.p));
-    const span = t.span ?? 1.95, at = t.at ?? 0.87, yaw = ((t.yaw ?? 0) * Math.PI) / 180, pitch = ((t.pitch ?? 0) * Math.PI) / 180, dist = 40;
+    const span = t.span ?? 1.45, at = t.at ?? 0.6, yaw = ((t.yaw ?? 0) * Math.PI) / 180, pitch = ((t.pitch ?? 0) * Math.PI) / 180, dist = 40;
     // 멀리서 좁은 화각으로 보아 설정화처럼 원근 왜곡이 거의 없다
     const cam = new THREE.PerspectiveCamera((2 * Math.atan(span / 2 / dist) * 180) / Math.PI, w / h, 1, 200);
     const side = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(t.shift ?? 0), target = new THREE.Vector3(0, at, 0).add(side);
     cam.position.set(-Math.sin(yaw) * Math.cos(pitch) * dist, at + Math.sin(pitch) * dist, -Math.cos(yaw) * Math.cos(pitch) * dist).add(side);
     cam.lookAt(target);
+    const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    sun.position.copy(target).addScaledVector(side.set(Math.cos(yaw), 0, Math.sin(yaw)), -12).addScaledVector(back, 8).add(new THREE.Vector3(0, 11, 0));
+    sun.target.position.copy(target);
+    sun.target.updateMatrixWorld();
     const x = (i % s.cols) * w, y = H - (Math.floor(i / s.cols) + 1) * h;
     renderer.setViewport(x, y, w, h);
     renderer.setScissor(x, y, w, h);
+    renderer.clear(true, true, true);
     renderer.render(scene, cam);
   });
 }

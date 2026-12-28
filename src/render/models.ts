@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export const OUTLINE_COLOR = "#0b0a10";
+export const OUTLINE_COLOR = "#120d18";
 
 export interface Model {
   scene: THREE.Object3D;
@@ -13,7 +13,9 @@ export interface Model {
   map: THREE.Texture;
   /** 뼈의 이름 → 마디. 이름에 붙은 번호는 뗐다. */
   bones: Map<string, THREE.Object3D>;
-  /** 외곽선: 뼈마다 블록을 조금 부풀려 합친 것. 뒷면만 그린다. */
+  /** 몸: 뼈마다 블록을 하나로 합친 것. */
+  bodies: THREE.Mesh[];
+  /** 외곽선: 뼈마다 블록을 조금 부풀려 합친 것. 몸이 그려지지 않은 픽셀에만 그린다 (스텐실). */
   hulls: THREE.Mesh[];
 }
 
@@ -68,7 +70,12 @@ export async function loadModel(gltf: string, outline: number): Promise<Model> {
     geo.setIndex(new THREE.BufferAttribute(read(p.indices), 1));
     return geo;
   });
-  const mat = new THREE.MeshBasicMaterial({ map });
+  // 몸은 그린 픽셀에 표시를 남기고, 외곽선은 표시가 없는 픽셀에만 그린다. 그래서 몸 안쪽을 지나는 선은 없고 윤곽만 남는다
+  const mat = new THREE.MeshLambertMaterial({ map, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });
+  // 빛이 면의 방향보다 화면을 보는 방향을 더 따르게 한다. 어느 쪽을 보는 면이든 어둠에 묻히지 않는다
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\ntransformedNormal = normalize(mix(normalize(transformedNormal), vec3(0.0, 0.0, 1.0), 0.6));");
+  };
   const bones = new Map<string, THREE.Object3D>();
   const nodes = g.nodes.map((n, i) => {
     const o: THREE.Object3D = n.mesh === undefined ? new THREE.Group() : new THREE.Mesh(geos[n.mesh], mat);
@@ -97,7 +104,7 @@ export async function loadModel(gltf: string, outline: number): Promise<Model> {
   });
 
   // 같은 뼈에 딸린 블록들을 하나로 합친다. 블록마다 따로 그리면 그리기 횟수가 몇 배가 된다
-  const hulls: THREE.Mesh[] = [], line = new THREE.MeshBasicMaterial({ color: OUTLINE_COLOR, side: THREE.BackSide });
+  const hulls: THREE.Mesh[] = [], bodies: THREE.Mesh[] = [], line = new THREE.MeshBasicMaterial({ color: OUTLINE_COLOR, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilWriteMask: 0 });
   for (const bone of bones.values()) {
     const list = bone.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh);
     if (!list.length) continue;
@@ -115,14 +122,13 @@ export async function loadModel(gltf: string, outline: number): Promise<Model> {
           return geo.applyMatrix4(q.matrix);
         }),
       );
-    const body = new THREE.Mesh(join(0), mat);
+    const body = new THREE.Mesh(join(0), mat), hull = new THREE.Mesh(join(outline), line);
+    body.renderOrder = 1;
+    hull.renderOrder = 2;
     bone.remove(...list);
-    bone.add(body);
-    // 얼굴판처럼 살갗 위에 붙은 얇은 것(face_, flat_)에는 선을 두르지 않는다
-    if (/^(face|flat)_/.test([...bones].find(([, b]) => b === bone)![0])) continue;
-    const hull = new THREE.Mesh(join(outline), line);
-    bone.add(hull);
+    bone.add(body, hull);
+    bodies.push(body);
     hulls.push(hull);
   }
-  return { scene, clips, map, bones, hulls };
+  return { scene, clips, map, bones, bodies, hulls };
 }

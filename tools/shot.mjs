@@ -12,16 +12,17 @@ import { createServer } from "vite";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const OUT = "records/shots", only = process.argv[2], scale = Number(process.env.SHOT_SCALE ?? 1);
 
-const HEAD = { span: 0.62, at: 1.5 }, BUST = { span: 1.0, at: 1.3 }, NO_SWORD = ["blade"];
+const HEAD = { span: 0.56, at: 0.93 }, NO_SWORD = ["blade"], GRASS = "#4a7a3a";
+const still = (t) => ({ anim: "idle", hide: NO_SWORD, ...t });
 const SHOTS = [
-  { name: "lifir-sheet", size: [1800, 1010], model: "lifir", cols: 3, tiles: [{ yaw: 0, anim: "idle", hide: NO_SWORD }, { yaw: -90, anim: "idle", hide: NO_SWORD }, { yaw: 180, anim: "idle", hide: NO_SWORD }] },
-  { name: "lifir-turn", size: [2000, 1000], model: "lifir", cols: 4, tiles: [{ yaw: 35, pitch: 8, anim: "idle", hide: NO_SWORD }, { yaw: -40, pitch: 8, anim: "idle", hide: NO_SWORD }, { yaw: 145, pitch: 8, anim: "idle", hide: NO_SWORD }, { yaw: -150, pitch: 8, anim: "idle", hide: NO_SWORD }] },
-  { name: "lifir-ready", size: [2000, 1000], model: "lifir", cols: 4, tiles: [{ yaw: 0, anim: "ready", span: 2.3, at: 0.8 }, { yaw: -50, pitch: 6, anim: "ready", span: 2.3, at: 0.8 }, { yaw: 180, anim: "ready", span: 2.3, at: 0.8 }, { yaw: 150, pitch: 14, anim: "ready", span: 2.3, at: 0.8 }] },
-  { name: "lifir-face", size: [2000, 560], model: "lifir", cols: 4, tiles: [{ ...HEAD, face: "neutral" }, { ...HEAD, face: "smile" }, { ...HEAD, face: "angry" }, { ...HEAD, face: "blink" }].map((t) => ({ ...t, hide: NO_SWORD, anim: "idle" })) },
-  { name: "lifir-bust", size: [1800, 900], model: "lifir", cols: 3, tiles: [{ ...BUST, yaw: 0 }, { ...BUST, yaw: 40, pitch: 5 }, { ...BUST, yaw: 180 }].map((t) => ({ ...t, hide: NO_SWORD, anim: "idle" })) },
-  { name: "lifir-head", size: [2000, 500], model: "lifir", cols: 4, tiles: [{ ...HEAD, yaw: 90 }, { ...HEAD, yaw: -90 }, { ...HEAD, yaw: 180 }, { ...HEAD, yaw: 30, pitch: 25 }].map((t) => ({ ...t, hide: NO_SWORD, anim: "idle" })) },
-  { name: "prima", size: [1500, 900], model: "prima", cols: 3, tiles: [{ yaw: 90, span: 1.3, at: 0.45 }, { yaw: 0, span: 1.3, at: 0.45 }, { yaw: 60, pitch: 10, span: 1.3, at: 0.45 }] },
-  { name: "prima-hilt", size: [1200, 800], model: "prima", cols: 2, tiles: [{ yaw: 90, span: 0.5, at: 0.0 }, { yaw: 55, pitch: 15, span: 0.5, at: 0.0 }] },
+  { name: "lifir-sheet", size: [1800, 900], model: "lifir", cols: 3, tiles: [{ yaw: 0 }, { yaw: -90 }, { yaw: 180 }].map(still) },
+  { name: "lifir-turn", size: [2000, 900], model: "lifir", cols: 4, tiles: [{ yaw: 35, pitch: 10 }, { yaw: -40, pitch: 10 }, { yaw: 145, pitch: 10 }, { yaw: -150, pitch: 10 }].map(still) },
+  // alles의 화면과 같은 각도(33도 내려다보기)와 땅 위에서
+  { name: "lifir-game", size: [1800, 800], model: "lifir", cols: 3, ground: GRASS, bg: GRASS, tiles: [{ yaw: 0, pitch: 33 }, { yaw: 30, pitch: 33, anim: "guard", time: 0.3, hide: [] }, { yaw: 160, pitch: 20, anim: "guard", time: 0.3, hide: [] }].map(still) },
+  { name: "lifir-face", size: [2000, 500], model: "lifir", cols: 4, tiles: [{ ...HEAD, face: "calm" }, { ...HEAD, face: "smile" }, { ...HEAD, face: "fight" }, { ...HEAD, face: "hurt" }].map(still) },
+  { name: "lifir-head", size: [2000, 500], model: "lifir", cols: 4, tiles: [{ ...HEAD, yaw: -90 }, { ...HEAD, yaw: 90 }, { ...HEAD, yaw: 180 }, { ...HEAD, yaw: 30, pitch: 25 }].map(still) },
+  { name: "lifir-move", size: [2000, 1000], model: "lifir", cols: 4, ground: GRASS, bg: GRASS, tiles: [{ anim: "run", time: 0.12 }, { anim: "run", time: 0.37 }, { anim: "attack1", time: 0.12 }, { anim: "attack1", time: 0.22 }, { anim: "attack3", time: 0.2 }, { anim: "attack3", time: 0.36 }, { anim: "roll", time: 0.2 }, { anim: "parry", time: 0.2 }].map((t) => ({ yaw: 35, pitch: 25, span: 1.9, ...t })) },
+  { name: "prima", size: [1500, 800], model: "prima", cols: 3, tiles: [{ yaw: 90, span: 0.75, at: 0.25 }, { yaw: 0, span: 0.75, at: 0.25 }, { yaw: 60, pitch: 10, span: 0.75, at: 0.25 }] },
 ];
 
 const server = await createServer({ server: { port: Number(process.env.SHOT_PORT ?? 4180), strictPort: false }, logLevel: "error" });
@@ -36,7 +37,7 @@ try {
     page.on("pageerror", (e) => console.log("페이지 오류:", String(e).slice(0, 300)));
     await page.goto(url + "viewer.html");
     await page.waitForFunction(() => window.__viewer);
-    await page.evaluate((sheet) => window.__viewer.sheet(sheet), { model: s.model, cols: s.cols, tiles: s.tiles });
+    await page.evaluate((sheet) => window.__viewer.sheet(sheet), { model: s.model, cols: s.cols, tiles: s.tiles, ground: s.ground, bg: s.bg });
     await page.screenshot({ path: `${OUT}/${s.name}.png` });
     await page.close();
     console.log(`${OUT}/${s.name}.png`);
