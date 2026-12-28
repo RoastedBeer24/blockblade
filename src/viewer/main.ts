@@ -63,11 +63,12 @@ async function sheet(s: Sheet): Promise<void> {
     const span = t.span ?? 1.45, at = t.at ?? 0.6, yaw = ((t.yaw ?? 0) * Math.PI) / 180, pitch = ((t.pitch ?? 0) * Math.PI) / 180, dist = 40;
     // 멀리서 좁은 화각으로 보아 설정화처럼 원근 왜곡이 거의 없다
     const cam = new THREE.PerspectiveCamera((2 * Math.atan(span / 2 / dist) * 180) / Math.PI, w / h, 1, 200);
-    const side = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(t.shift ?? 0), target = new THREE.Vector3(0, at, 0).add(side);
+    const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(t.shift ?? 0), target = new THREE.Vector3(0, at, 0).add(side);
     cam.position.set(-Math.sin(yaw) * Math.cos(pitch) * dist, at + Math.sin(pitch) * dist, -Math.cos(yaw) * Math.cos(pitch) * dist).add(side);
     cam.lookAt(target);
     const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    sun.position.copy(target).addScaledVector(side.set(Math.cos(yaw), 0, Math.sin(yaw)), -12).addScaledVector(back, 8).add(new THREE.Vector3(0, 11, 0));
+    // 화면의 왼쪽은 (cos, 0, -sin)이다
+    sun.position.copy(target).addScaledVector(side.set(Math.cos(yaw), 0, -Math.sin(yaw)), 12).addScaledVector(back, 8).add(new THREE.Vector3(0, 11, 0));
     sun.target.position.copy(target);
     sun.target.updateMatrixWorld();
     const x = (i % s.cols) * w, y = H - (Math.floor(i / s.cols) + 1) * h;
