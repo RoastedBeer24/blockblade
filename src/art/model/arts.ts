@@ -239,16 +239,23 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
     { at: DT_, pose: { ...GUARD, body: [-14, -20, 0], head: [10, 18, 0], legL: [34, 0, -5], shinL: [-52, 0, 0], legR: [-30, 0, 6], shinR: [-22, 0, 0], cloakA: [10, 0, 0], cloakB: [14, 0, 0] }, ease: "io", up: 0 },
   ]);
 
-  // 대시 공격: 낮게 파고든 채, 뒤로 늘어뜨린 검을 바닥을 스치듯 앞으로 올려 긋고 왼쪽 위로 뻗는다
+  // 대시 스킬 수블리마티오 (승화): 대시의 기세로 낮게 미끄러져 들어가, 몸을 한 바퀴 틀며 솟구친다. 칼끝이 바닥에서 머리 위까지 나선을 그리고, 검을 하늘로 세운 채 내려선다
   const RH = RUSH.hits[0];
+  const CORK: Pose = { body: [0, 8, 0], head: [-4, 14, 0], foreR: [4, 0, 0], armL: [30, 34, -10], foreL: [80, 0, 0], legR: [54, 0, 12], shinR: [-84, 0, 0], legL: [10, 0, -4], shinL: [-36, 0, 0], cloakA: [-56, 0, -12], cloakB: [-20, 0, 0] };
   const rush = A("rush", RUSH.len, "hold", [
-    { at: 0, pose: { tumble: [-16, -12, 0], body: [-26, -30, 0], head: [24, 38, 0], armR: [-44, -10, 30], foreR: [8, 0, 0], blade: [-82, 0, 0], armL: [44, 20, -10], foreL: [50, 0, 0], legL: [58, 0, -4], shinL: [-62, 0, 0], legR: [-46, 0, 4], shinR: [-30, 0, 0], cloakA: [-44, 0, -6], cloakB: [10, 0, 0] } },
-    { at: RH - 2, pose: { tumble: [-18, -16, 0], body: [-28, -38, 0], head: [26, 48, 0], armR: [-54, -14, 34], foreR: [6, 0, 0], blade: [-80, 0, 0], armL: [50, 24, -10], legL: [64, 0, -4], shinL: [-72, 0, 0], legR: [-50, 0, 4], shinR: [-24, 0, 0] } },
-    { at: RH - 0.5, pose: { tumble: [-12, -4, 0], body: [-20, -8, 0], head: [16, 10, 0], armR: [24, -4, 26], foreR: [4, 0, 0], blade: [-70, 0, 0], armL: [10, 0, -30], foreL: [30, 0, 0] }, ease: "in" },
-    { at: RH, pose: { tumble: [-10, 2, 0], body: [-16, 6, 0], head: [12, -4, 0], armR: [84, -4, 10], foreR: [2, 0, 0], blade: [-66, 0, 0], armL: [-20, 0, -36], legR: [40, 0, 4], shinR: [-44, 0, 0], legL: [-30, 0, -4], shinL: [-20, 0, 0], cloakA: [-40, 0, 6], cloakB: [-10, 0, 0] }, ease: "lin" },
-    { at: RH + 1, pose: { tumble: [-4, 12, 0], body: [-6, 26, -4], head: [2, -22, 0], armR: [138, 30, 0], foreR: [6, 0, 0], blade: [-74, 0, 0], armL: [-34, 0, -44], cloakA: [-30, 0, 10], cloakB: [-24, 0, 0] }, ease: "lin" },
-    { at: RH + 4, pose: { tumble: [0, 18, 0], body: [4, 40, -6], head: [-8, -34, 0], armR: [164, 52, 0], foreR: [18, 0, 0], blade: [-70, 0, 0], armL: [-40, 0, -50], foreL: [20, 0, 0], legR: [50, 0, 4], shinR: [-58, 0, 0], legL: [-38, 0, -4], shinL: [-14, 0, 0], cloakA: [-10, 0, 6], cloakB: [-30, 0, 0] } },
-    { at: RUSH.len, pose: GUARD, ease: "io" },
+    { at: 0, pose: { tumble: [-16, -12, 0], body: [-26, -30, 0], head: [24, 38, 0], armR: [-44, -10, 30], foreR: [8, 0, 0], blade: [-82, 0, 0], armL: [44, 20, -10], foreL: [50, 0, 0], legL: [58, 0, -4], shinL: [-62, 0, 0], legR: [-46, 0, 4], shinR: [-30, 0, 0], cloakA: [-44, 0, -6], cloakB: [10, 0, 0] }, up: 0 },
+    // 몸을 오른쪽으로 감는다 (칼은 뒤 아래에 끌린다)
+    { at: RH - 2, pose: { tumble: [-20, -44, 0], body: [-28, -40, 0], head: [26, 60, 0], armR: [-56, -16, 34], foreR: [6, 0, 0], blade: [-80, 0, 0], armL: [50, 24, -10], legL: [66, 0, -4], shinL: [-78, 0, 0], legR: [-50, 0, 4], shinR: [-24, 0, 0] }, up: 0 },
+    // 풀며 솟는다: 칼이 바닥을 스쳐 앞으로 올라온다
+    { at: RH - 1, pose: { tumble: [-14, -10, 0], body: [-18, -14, 0], head: [14, 16, 0], armR: [28, -10, 22], foreR: [4, 0, 0], blade: [-74, 0, 0], armL: [20, 10, -24], foreL: [50, 0, 0], legL: [50, 0, -4], shinL: [-70, 0, 0], legR: [-30, 0, 4], shinR: [-30, 0, 0] }, ease: "in", up: 0 },
+    { at: RH, pose: { ...CORK, tumble: [-8, 40, 0], body: [-8, 4, 0], armR: [86, -8, 6], blade: [-72, 0, 0], legR: [40, 0, 6], shinR: [-50, 0, 0], legL: [-24, 0, -4], shinL: [-12, 0, 0] }, ease: "lin", up: 1.5 },
+    { at: RH + 1.5, pose: { ...CORK, tumble: [-2, 150, 0], armR: [118, -2, 0], blade: [-70, 0, 0] }, ease: "lin", up: 7 },
+    { at: RH + 3, pose: { ...CORK, tumble: [2, 268, 0], armR: [148, 6, 0], blade: [-66, 0, 0] }, ease: "lin", up: 10 },
+    { at: RH + 4.5, pose: { ...CORK, tumble: [2, 344, 0], body: [2, 4, 0], head: [-8, 4, 0], armR: [168, 8, 0], blade: [-70, 0, 0], legR: [30, 0, 8], shinR: [-50, 0, 0], cloakA: [-30, 0, -6] }, ease: "lin", up: 7 },
+    // 내려선다: 검은 하늘로 선 채다
+    { at: RUSH.chain, pose: { tumble: [0, 360, 0], body: [-8, 6, 0], head: [4, -6, 0], armR: [160, 10, 0], foreR: [10, 0, 0], blade: [-68, 0, 0], armL: [-10, 0, -34], foreL: [30, 0, 0], legR: [44, 0, 4], shinR: [-62, 0, 0], legL: [-22, 0, -5], shinL: [-34, 0, 0], cloakA: [-4, 0, 0], cloakB: [-24, 0, 0] }, ease: "out", up: 0 },
+    { at: RUSH.chain + 5, pose: { tumble: [0, 360, 0], body: [-6, -4, 0], head: [4, 4, 0], armR: [112, 2, 4], foreR: [16, 0, 0], blade: [-62, 0, 0], armL: [0, 0, -26], foreL: [36, 0, 0], legR: [34, 0, 4], shinR: [-46, 0, 0], legL: [-18, 0, -5], shinL: [-22, 0, 0], cloakA: [4, 0, 0], cloakB: [-6, 0, 0] }, ease: "io", up: 0 },
+    { at: RUSH.len, pose: { ...GUARD, tumble: [0, 360, 0] }, ease: "io", up: 0 },
   ]);
 
   // 강공격 (가르기): 두 손으로 검을 머리 뒤까지 치켜들고 몸을 활처럼 젖혀 힘을 모은다. 뛰어들며 바닥까지 내리쪼개고, 박힌 검을 뽑아 든다
@@ -298,17 +305,24 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
     { at: PARRY.ticks, pose: GUARD, ease: "io" },
   ]);
 
-  // 반격 스킬 (일섬): 왼쪽 허리에 검을 모아 깊이 웅크렸다가, 단숨에 파고들며 가로로 크게 긋고 그대로 버틴다
+  // 반격 스킬 픽사티오 (일섬): 왼쪽 허리에 검을 모아 깊이 웅크렸다가, 단숨에 상대를 지나치며 뽑아 긋는다 (규칙이 주인공을 상대의 등 뒤까지 옮긴다).
+  // 그은 자세 그대로 멈춰 서고(맞는 순간의 멈춤이 이 자세에서 걸린다), 일어서며 검을 세웠다가 아래로 턴다
   const CH = COUNTER.hits[0];
   const COIL: Pose = { tumble: [0, 22, 0], body: [-26, 46, 4], head: [16, -62, 0], armR: [34, 74, 0], foreR: [62, 0, 0], blade: [-84, 0, 0], armL: [16, 26, -8], foreL: [70, 0, 0], legR: [58, 0, 6], shinR: [-84, 0, 0], legL: [-34, 0, -6], shinL: [-46, 0, 0], cloakA: [4, 0, 0], cloakB: [8, 0, 0] };
+  const ZAN: Pose = { tumble: [-4, -24, 0], body: [-10, -50, -4], head: [8, 46, 0], armR: [96, -96, 0], foreR: [4, 0, 0], blade: [-86, 0, 0], armL: [14, 24, -8], foreL: [72, 0, 0], legL: [66, 0, -4], shinL: [-72, 0, 0], legR: [-54, 0, 5], shinR: [-18, 0, 0], cloakA: [-58, 0, 8], cloakB: [-24, 0, 0] };
   const counter = A("counter", COUNTER.len, "hold", [
     { at: 0, pose: COIL },
-    { at: CH - 3, pose: { ...COIL, tumble: [0, 28, 0], body: [-32, 54, 5], head: [20, -74, 0], armR: [30, 84, 0], foreR: [70, 0, 0] } },
-    { at: CH - 1, pose: { tumble: [-6, 12, 0], body: [-16, 22, 2], head: [10, -30, 0], armR: [76, 44, 0], foreR: [10, 0, 0], blade: [-84, 0, 0], armL: [-10, 0, -30], foreL: [30, 0, 0], legL: [50, 0, -4], shinL: [-44, 0, 0], legR: [-36, 0, 5], shinR: [-30, 0, 0], cloakA: [-40, 0, 0], cloakB: [-10, 0, 0] }, ease: "in", up: 0.8 },
-    { at: CH, pose: { tumble: [-6, -6, 0], body: [-12, -8, 0], head: [6, 8, 0], armR: [88, 14, 0], foreR: [2, 0, 0], blade: [-86, 0, 0], armL: [-24, 0, -44], foreL: [20, 0, 0], legL: [58, 0, -4], shinL: [-56, 0, 0], legR: [-46, 0, 5], shinR: [-14, 0, 0], cloakA: [-48, 0, 6], cloakB: [-16, 0, 0] }, ease: "lin" },
-    { at: CH + 1, pose: { tumble: [-4, -22, 0], body: [-8, -40, -3], head: [2, 40, 0], armR: [92, -62, 0], blade: [-84, 0, 0], armL: [-30, 0, -52], cloakA: [-40, 0, 10], cloakB: [-26, 0, 0] }, ease: "lin" },
-    { at: CH + 4, pose: { tumble: [0, -30, 0], body: [-6, -56, -5], head: [0, 62, 0], armR: [98, -104, 0], foreR: [6, 0, 0], blade: [-80, 0, 0], armL: [-34, 0, -56], foreL: [16, 0, 0], legL: [64, 0, -4], shinL: [-70, 0, 0], legR: [-52, 0, 5], shinR: [-20, 0, 0], cloakA: [-16, 0, 8], cloakB: [-34, 0, 0] } },
-    { at: COUNTER.chain, pose: { tumble: [0, -30, 0], body: [-8, -54, -5], head: [2, 60, 0], armR: [92, -100, 0], foreR: [8, 0, 0], blade: [-84, 0, 0], armL: [-30, 0, -50], legL: [62, 0, -4], shinL: [-68, 0, 0], legR: [-50, 0, 5], shinR: [-22, 0, 0], cloakA: [-4, 0, 0], cloakB: [-8, 0, 0] }, ease: "io" },
+    { at: CH - 4, pose: { ...COIL, tumble: [0, 28, 0], body: [-32, 54, 5], head: [20, -74, 0], armR: [30, 84, 0], foreR: [70, 0, 0] } },
+    // 달려 나간다: 웅크린 채 몸이 앞으로 쏠린다
+    { at: CH - 2, pose: { ...COIL, tumble: [-12, 26, 0], body: [-36, 50, 5], head: [26, -66, 0], armR: [32, 82, 0], foreR: [68, 0, 0], legL: [56, 0, -4], shinL: [-46, 0, 0], legR: [-44, 0, 5], shinR: [-34, 0, 0], cloakA: [-50, 0, 0], cloakB: [-10, 0, 0] }, ease: "in" },
+    { at: CH - 1, pose: { tumble: [-8, 10, 0], body: [-18, 18, 2], head: [12, -26, 0], armR: [74, 46, 0], foreR: [14, 0, 0], blade: [-84, 0, 0], armL: [16, 26, -8], foreL: [70, 0, 0], legL: [60, 0, -4], shinL: [-58, 0, 0], legR: [-48, 0, 5], shinR: [-26, 0, 0], cloakA: [-56, 0, 4], cloakB: [-14, 0, 0] }, ease: "in" },
+    { at: CH, pose: ZAN, ease: "lin" },
+    { at: CH + 3, pose: { ...ZAN, tumble: [-4, -28, 0], body: [-8, -56, -5], head: [6, 52, 0], armR: [98, -106, 0], foreR: [6, 0, 0], legL: [68, 0, -4], shinL: [-76, 0, 0], cloakA: [-20, 0, 8], cloakB: [-36, 0, 0] } },
+    // 일어서며 검을 세운다
+    { at: CH + 6, pose: { tumble: [0, -14, 0], body: [0, -30, -2], head: [-2, 28, 0], armR: [122, -66, 0], foreR: [24, 0, 0], blade: [-58, 0, 0], armL: [10, 20, -10], foreL: [64, 0, 0], legL: [40, 0, -4], shinL: [-44, 0, 0], legR: [-30, 0, 5], shinR: [-12, 0, 0], cloakA: [6, 0, 4], cloakB: [-10, 0, 0] }, ease: "io" },
+    // 턴다
+    { at: CH + 8, pose: { tumble: [0, -8, 0], body: [-5, -18, 0], head: [4, 16, 0], armR: [34, -38, 14], foreR: [10, 0, 0], blade: [-76, 0, 0], armL: [8, 10, -12], foreL: [50, 0, 0], legL: [34, 0, -4], shinL: [-38, 0, 0], legR: [-24, 0, 5], shinR: [-12, 0, 0], cloakA: [-14, 0, 0], cloakB: [-18, 0, 0] }, ease: "in" },
+    { at: COUNTER.chain, pose: { tumble: [0, -6, 0], body: [-4, -16, 0], head: [3, 14, 0], armR: [30, -34, 14], foreR: [12, 0, 0], blade: [-74, 0, 0], armL: [10, 8, -12], foreL: [48, 0, 0], legL: [30, 0, -4], shinL: [-34, 0, 0], legR: [-20, 0, 5], shinR: [-12, 0, 0], cloakA: [-2, 0, 0], cloakB: [-6, 0, 0] }, ease: "io" },
     { at: COUNTER.len, pose: GUARD, ease: "io" },
   ]);
 

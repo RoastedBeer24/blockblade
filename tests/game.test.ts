@@ -267,6 +267,39 @@ describe("훈련 기계", () => {
     expect(after.find((e) => e.kind === "hit")).toMatchObject({ move: "counter", dmg: damage(COUNTER.dmg[0], PRIMA.atk, foeStats(1).def) });
     expect(f.poise).toBeLessThanOrEqual(FOE.poise - FOE.parried - COUNTER.poise[0]);
   });
+  it("픽사티오는 상대를 베며 지나가 그 등 뒤에 선다", () => {
+    const { w, f, left } = face();
+    // 훈련장의 가운데로 옮긴다 (뒤에 설 자리가 넉넉하다)
+    Object.assign(f, { x: 0, z: 0 });
+    Object.assign(w.hero, { x: -1.4, z: 0 });
+    for (let k = 0; k < 400 && !(f.mode === "attack" && left() <= 4); k++) step(w, NO_INPUT);
+    step(w, { ...NO_INPUT, parry: true });
+    run(w, 12);
+    const ev = run(w, 16, { attack: true });
+    expect(ev.find((e) => e.kind === "hit")).toMatchObject({ move: "counter", heavy: true });
+    expect(w.hero.x).toBeGreaterThan(f.x + f.r + 0.5);
+    expect(f.mode).toBe("stun");
+  });
+  it("픽사티오: 상대의 뒤가 막혀 있으면 지나가지 않고 앞에서 벤다. 표적이 없으면 제 걸음만큼 나간다", () => {
+    const { w, f, left } = face();
+    // 기계를 벽에 붙여 세운다 (뒤에 설 자리가 없다)
+    Object.assign(f, { x: w.bounds.x1 - 0.5 });
+    w.hero.x = f.x - 1.4;
+    for (let k = 0; k < 400 && !(f.mode === "attack" && left() <= 4); k++) step(w, NO_INPUT);
+    step(w, { ...NO_INPUT, parry: true });
+    run(w, 12);
+    const ev = run(w, 16, { attack: true });
+    expect(ev.find((e) => e.kind === "hit")).toMatchObject({ move: "counter" });
+    expect(w.hero.x).toBeLessThan(f.x);
+    // 허공에 쓰면 보는 쪽으로 제 걸음만큼
+    const lone = createWorld();
+    lone.dummies = [];
+    lone.foes = [];
+    Object.assign(lone.hero, { x: 0, z: 0, yaw: -Math.PI / 2, counter: COUNTER.window });
+    const x0 = lone.hero.x;
+    expect(run(lone, 16, { attack: true }).find((e) => e.kind === "swing")).toMatchObject({ move: "counter" });
+    expect(lone.hero.x - x0).toBeCloseTo(COUNTER.lunge, 1);
+  });
   it("너무 일찍 자세를 잡으면 받아치지 못하고 맞는다", () => {
     const { w, left } = face();
     run(w, left() - PARRY.window - 3);

@@ -34,7 +34,8 @@ const SCENES = [
   // 낮은 상자를 딛고 높은 상자 위로: 뛰어올라 서고, 다시 뛰어 옆의 높은 상자에 선다
   { name: "crate-top", kind: "lifir", look: [0.5, 0.3, 5], at: [6, 7.4], run: [[1, { jump: true, jumpHeld: true, ...FWD }], [7, { ...FWD, jumpHeld: true }, true], [7, { ...FWD, jumpHeld: true }], [12, {}, true], [1, { jump: true, jumpHeld: true, mx: 1 }], [8, { mx: 1, jumpHeld: true }, true], [8, { mx: 1, jumpHeld: true }], [12, {}, true]] },
   { name: "plunge", kind: "lifir", look: [0.9, 0.22, 5], at: [0, 0.4], run: [[1, { jump: true, jumpHeld: true }], [9, { jumpHeld: true }], [1, HIT, true], ...every(2, 11)] },
-  { name: "rush", kind: "lifir", look: [1.1, 0.18, 4.6], at: [0, 3.2], run: [[1, { dodge: true, ...FWD }], [3, FWD, true], [1, { ...HIT, ...FWD }, true], ...every(1, 7), ...every(3, 3)] },
+  { name: "rush", kind: "lifir", look: [1.1, 0.18, 4.6], at: [0, 3.2], run: [[1, { dodge: true, ...FWD }], [3, FWD, true], [1, { ...HIT, ...FWD }, true], ...every(1, 12), ...every(3, 3)] },
+  { name: "rush-back", kind: "lifir", look: [0, 0.24, 4.8], at: [0, 3.2], run: [[1, { dodge: true, ...FWD }], [3, FWD], [1, { ...HIT, ...FWD }, true], ...every(1, 12), ...every(3, 2)] },
   { name: "walk-armed", kind: "lifir", look: [1.3, 0.16, 3.6], at: [3, 4], run: [[1, { parry: true }], [14, {}], [20, FWD], ...every(4, 6, FWD)] },
   { name: "dash", kind: "lifir", look: [1.0, 0.2, 4.4], at: [3, 2], run: [[1, { dodge: true, ...FWD }, true], ...every(1, 5, FWD), ...every(2, 3, { ...FWD, run: true })] },
   { name: "backstep", kind: "lif", look: [1.0, 0.2, 4.4], at: [3, 2], run: [[1, { dodge: true }, true], ...every(2, 5)] },
@@ -52,7 +53,9 @@ const SCENES = [
   { name: "foe-hit", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 12, {}, true], [5, {}, true], [4, {}, true], [2, {}, true], [1, {}, true], [3, {}, true], [3, {}, true], [5, {}, true], [8, {}, true]] },
   { name: "foe-parry", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}, true], [1, { parry: true }], [2, {}, true], [2, {}, true], [1, {}, true], [4, {}, true], [5, {}, true], [5, HIT, true], [5, HIT, true], [6, HIT, true], [8, HIT, true], [10, HIT, true]] },
   // 받아친 뒤의 반격 스킬, 강인도를 다 깎아 흐트러뜨린 뒤의 치명 스킬
-  { name: "foe-counter", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}], [1, { parry: true }], [6, {}, true], [8, {}], [1, HIT, true], ...every(1, 3), ...every(2, 5)] },
+  { name: "foe-counter", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}], [1, { parry: true }], [6, {}, true], [8, {}], [1, HIT, true], ...every(1, 8), ...every(2, 6), ...every(3, 4)] },
+  { name: "foe-counter-back", kind: "lifir", look: [-1.57, 0.3, 5.6], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}], [1, { parry: true }], [14, {}], [1, HIT, true], ...every(1, 8), ...every(2, 6), ...every(3, 4)] },
+  { name: "foe-counter-front", kind: "lifir", look: [1.57, 0.24, 5.2], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}], [1, { parry: true }], [14, {}], [1, HIT, true], ...every(1, 8), ...every(2, 6), ...every(3, 4)] },
   { name: "foe-fatal", kind: "lifir", look: [0.25, 0.2, 5.2], at: [6.1, -2, -Math.PI / 2], foe: true, js: "g.world.foes[0].poise = 5; g.world.hero.safe = 999", run: () => [[1, HIT], [14, {}, true], [1, { fatal: true }], [3, {}, true], ...every(3, 4), ...every(4, 9), ...every(8, 3)] },
   { name: "foe-dodge", kind: "lif", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 3, {}, true], [1, { dodge: true, mz: 1 }, true], [2, { mz: 1 }, true], [2, { mz: 1 }, true], [3, { mz: 1 }, true], [5, {}, true]] },
   // 성장의 창: 처음과, 루베도 60레벨. 그리고 레벨에 따른 피해의 숫자

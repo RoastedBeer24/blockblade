@@ -63,7 +63,7 @@ export function createWorld(): World {
     warned: 0,
     stop: 0,
     lock: -1,
-    hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, cool2: 0, cool3: 0, spent: [], tone: "ether", burst: 0, hp: heroStats({ grow: { level: 1, xp: 0, stage: 0 } } as World).hp, safe: 0, kx: 0, kz: 0, counter: 0, buffs: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 }, infuse: null, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0, skill2: 0, burst: 0, weapon: 0 } },
+    hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, pierce: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, cool2: 0, cool3: 0, spent: [], tone: "ether", burst: 0, hp: heroStats({ grow: { level: 1, xp: 0, stage: 0 } } as World).hp, safe: 0, kx: 0, kz: 0, counter: 0, buffs: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 }, infuse: null, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0, skill2: 0, burst: 0, weapon: 0 } },
     dummies: [dummy(0, -1.5), dummy(-3.2, -3.2), dummy(3.2, -3.2)],
     foes: [foe(7.5, -2)],
     grow: { level: 1, xp: 0, stage: 0 },
@@ -146,7 +146,7 @@ function move(w: World, h: Fighter, dx: number, dz: number): void {
   h.z = Math.max(w.bounds.z0, Math.min(w.bounds.z1, h.z + dz));
   unblock(w, h);
   // 허수아비와 훈련 기계는 밀고 지나갈 수 없다 (머리 위로는 넘어간다)
-  if (h.y <= 1.1) {
+  if (h.y <= 1.1 && !(h.pierce && h.mode === "attack")) {
     for (const d of targets(w)) {
       if (!standing(d)) continue;
       const ox = h.x - d.x, oz = h.z - d.z, dist = Math.hypot(ox, oz), min = d.r + BODY;
@@ -167,20 +167,26 @@ function move(w: World, h: Fighter, dx: number, dz: number): void {
 }
 
 /** 공격이 향할 방향과 표적까지의 거리: 고정한 표적이 있으면 그 표적. 없으면 누른 쪽(누르지 않았으면 보는 쪽)에서 가까운 표적. */
-function aim(w: World, h: Fighter, i: Input, far = AIM): { yaw: number; dist: number | null } {
+/** (x, z)에 주인공이 설 수 있는가: 벽 안이고, 덩어리에 박히지 않고, 누구와도 겹치지 않는다. */
+function clear(w: World, h: Fighter, x: number, z: number): boolean {
+  if (x < w.bounds.x0 + BODY || x > w.bounds.x1 - BODY || z < w.bounds.z0 + BODY || z > w.bounds.z1 - BODY) return false;
+  for (const b of w.blocks) if (b.top > h.y + STEP_UP && b.base < h.y + TALL && Math.abs(x - b.x) < b.hw + BODY && Math.abs(z - b.z) < b.hd + BODY) return false;
+  return targets(w).every((d) => !standing(d) || Math.hypot(d.x - x, d.z - z) >= d.r + BODY);
+}
+function aim(w: World, h: Fighter, i: Input, far = AIM): { yaw: number; dist: number | null; r?: number } {
   const locked = targets(w)[w.lock];
   if (locked && standing(locked)) {
     const ox = locked.x - h.x, oz = locked.z - h.z, dist = Math.hypot(ox, oz);
-    if (dist <= LOCK) return { yaw: yawOf(ox, oz), dist: dist - locked.r };
+    if (dist <= LOCK) return { yaw: yawOf(ox, oz), dist: dist - locked.r, r: locked.r };
   }
   const pressed = Math.hypot(i.mx, i.mz) > 0.3, want = pressed ? yawOf(i.mx, i.mz) : h.yaw;
-  let best = { yaw: want, dist: null as number | null }, score = Infinity;
+  let best: { yaw: number; dist: number | null; r?: number } = { yaw: want, dist: null }, score = Infinity;
   for (const d of targets(w)) {
     const ox = d.x - h.x, oz = d.z - h.z, dist = Math.hypot(ox, oz), off = Math.abs(turn(want, yawOf(ox, oz)));
     // 칼이 닿는 거리 밖(멀리 쏘는 스킬만 본다)에서는 거의 정면에 있는 것만 향한다
     if (!standing(d) || dist > far || off > (dist > AIM ? 0.55 : pressed ? 0.9 : 1.9)) continue;
     const s = dist + off * 1.5;
-    if (s < score) (score = s), (best = { yaw: yawOf(ox, oz), dist: dist - d.r });
+    if (s < score) (score = s), (best = { yaw: yawOf(ox, oz), dist: dist - d.r, r: d.r });
   }
   return best;
 }
@@ -205,7 +211,14 @@ function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out:
   // 표적이 있으면 칼이 닿는 거리까지 파고든다. 이미 가까우면 제자리에서 벤다
   // 멀리 닿는 공격은 바짝 붙지 않는다: 스킬2는 제 걸음만큼만 가고, 버스트는 솟구치는 자리에 상대가 오도록 거리를 둔다
   const more = kind === "fatal" ? FATAL.range : kind === "trans" || kind === "solve" || kind === "coagula" ? 0 : CLOSE.more, keep = kind === "burst" ? CLOSE.far : kind === "trans" ? CLOSE.far * 0.7 : b.slam && kind !== "fatal" ? CLOSE.slam : CLOSE.keep;
-  const lunge = to.dist === null ? b.lunge : Math.max(0, Math.min(b.lunge + more, to.dist - keep));
+  let lunge = to.dist === null ? b.lunge : Math.max(0, Math.min(b.lunge + more, to.dist - keep));
+  // 픽사티오는 상대를 베며 지나가 그 뒤에 선다. 거기까지가 너무 멀거나 그 자리가 막혀 있으면(벽, 상자, 다른 상대) 앞에서 벤다
+  h.pierce = false;
+  if (kind === "counter") {
+    Object.assign(h, { fromX: h.x, fromZ: h.z });
+    const [fx, fz] = facing(to.yaw), far = to.dist === null ? Infinity : to.dist + 2 * (to.r ?? 0) + COUNTER.past;
+    if (far <= COUNTER.through && clear(w, h, h.x + fx * far, h.z + fz * far)) ((lunge = far), (h.pierce = true));
+  }
   if (h.armed === 0) out.push({ kind: "draw" });
   Object.assign(h, { mode: "attack", t: 0, queued: false, armed: ARMED, speed: 0, yaw: to.yaw, lunge });
   if (kind === "skill") h.cool = SKILL.cool;
@@ -368,7 +381,8 @@ function shove(w: World, f: Foe, dx: number, dz: number): void {
   f.x = Math.max(w.bounds.x0 + 0.3, Math.min(w.bounds.x1 - 0.3, f.x + dx));
   f.z = Math.max(w.bounds.z0 + 0.3, Math.min(w.bounds.z1 - 0.3, f.z + dz));
   const ox = f.x - h.x, oz = f.z - h.z, dist = Math.hypot(ox, oz), min = f.r + BODY;
-  if (h.y < 1.1 && dist < min && dist > 1e-6) (f.x = h.x + (ox / dist) * min), (f.z = h.z + (oz / dist) * min);
+  // (주인공이 베며 지나가는 동안은 비켜 주지 않는다. 비키면 주인공의 앞에서 함께 밀려간다)
+  if (h.y < 1.1 && dist < min && dist > 1e-6 && !(h.pierce && h.mode === "attack")) (f.x = h.x + (ox / dist) * min), (f.z = h.z + (oz / dist) * min);
 }
 /** 훈련 기계의 공격이 닿는 순간: 받아쳤는가, 흘렸는가, 맞았는가. */
 function foeHit(w: World, f: Foe, k: number, out: Event[]): void {
@@ -648,7 +662,14 @@ export function step(w: World, i: Input): Event[] {
         if (burst) out.push({ kind: "erupt", n: k, last, el: h.tone, x: h.x + fx * (last ? 2.5 : 1.3 + 1.2 * k) * spread, z: h.z + fz * (last ? 2.5 : 1.3 + 1.2 * k) * spread });
         if (burst && last && tone === "water") h.cool = h.cool2 = 0;
         if (burst && last && tone === "air") ((h.dashes = DASH.charges), (h.dashFill = DASH.fill));
-        if (h.move === "solve") solve(w, h, out);
+        if (h.move === "counter" && h.pierce) {
+          // 지나온 길의 양옆에 있던 상대가 맞는다 (주인공은 이미 등 뒤에 있다)
+          const dx = h.x - h.fromX, dz = h.z - h.fromZ, len2 = dx * dx + dz * dz || 1e-6;
+          targets(w).forEach((d, q) => {
+            const u = Math.max(0, Math.min(1, ((d.x - h.fromX) * dx + (d.z - h.fromZ) * dz) / len2));
+            if (standing(d) && Math.hypot(h.fromX + dx * u - d.x, h.fromZ + dz * u - d.z) <= d.r + COUNTER.width) strike(w, h, "counter", 0, true, true, 99, Math.PI, b.stop, b.dmg[0], b.poise[0], b.el ?? null, out, q);
+          });
+        } else if (h.move === "solve") solve(w, h, out);
         else if (h.move === "coagula") coagula(w, h, true, out);
         else
         strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach + far, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" || burst ? 2 : 1, b.dmg[k], b.poise[k], tone ?? b.el ?? null, out);

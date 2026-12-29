@@ -50,8 +50,9 @@ export const BUFF = { fire: 1.2, water: 2, air: { speed: 1.15, dash: 2 }, earth:
 export const EMIT = 180;
 /** 대시 스킬 수블리마티오: 대시의 기세로 낮게 파고들며, 뒤로 늘어뜨린 검을 바닥을 스치듯 앞으로 올려 긋는다. */
 export const RUSH: Blow = { len: 24, hits: [5], chain: 11, lunge: 1.5, step: [1, 5], stop: 3, reach: 1.8, arc: 1.3, trail: [2, 10], el: "ether", dmg: [13], poise: [9] };
-/** 반격 스킬 픽사티오 (일섬): 받아치거나 흘린 직후의 공격. 허리에 모은 검을 단숨에 파고들며 가로로 긋는다. 빠르고 강인도를 크게 깎는다. window는 받아치거나 흘린 뒤 반격이 나가는 틱. */
-export const COUNTER: Blow & { window: number } = { len: 30, hits: [7], chain: 16, lunge: 2.4, step: [3, 7], stop: 6, reach: 2.0, arc: 1.5, trail: [4, 12], el: "ether", dmg: [32], poise: [26], window: 60 };
+/** 반격 스킬 픽사티오 (일섬): 받아치거나 흘린 직후의 공격. 허리에 모은 검을 뽑으며 상대를 베고 지나가, 등 뒤에 서서 칼을 턴다. 빠르고 강인도를 크게 깎는다.
+ *  window는 받아치거나 흘린 뒤 반격이 나가는 틱. 지나가기: 상대의 뒤 past칸에 선다. 거기까지가 through칸보다 멀거나 그 자리가 막혀 있으면 앞에서 벤다. 지나간 길의 양옆 width칸 안의 상대가 맞는다. */
+export const COUNTER: Blow & { window: number; past: number; through: number; width: number } = { len: 34, hits: [7], chain: 19, lunge: 2.4, step: [3, 7], stop: 7, reach: 2.0, arc: 1.5, trail: [4, 9], el: "ether", dmg: [32], poise: [26], window: 60, past: 1.1, through: 4.6, width: 0.9 };
 /** 치명 스킬 카푸트 모르투움: 흐트러진 상대에게만 쓴다. 올려 긋고, 돌며 두 번 긋고, 뛰어올라 한 바퀴 돌아 내리쪼갠다. 쓰는 동안은 맞지 않는다. range는 쓸 수 있는 거리. */
 export const FATAL: Blow & { range: number } = { len: 74, hits: [6, 12, 17, 41], chain: 62, lunge: 1.0, step: [1, 5], stop: 12, reach: 2.6, arc: Math.PI, trail: [3, 45], slam: true, el: "ether", dmg: [12, 10, 10, 70], poise: [0, 0, 0, 0], range: 5 };
 /** 스킬2 트란스무타티오: 지닌 속성의 강화를 모두 태워 그 속성의 참격 파동을 내보낸다. 태운 속성 하나에 피해가 per만큼 늘고, 속성마다 효과가 붙는다:

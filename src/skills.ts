@@ -78,7 +78,7 @@ export const SKILLS: SkillText[] = [
   {
     slot: "dash", ico: "rush", kind: "대시 스킬", name: "수블리마티오", keys: ["Shift", "좌클릭"], made: true,
     tags: [["ether", "에테르 피해"]],
-    sum: "대시하는 중이나 직후에 베면, 낮게 파고들어 올려 그으며 에테르 피해를 입힌다.",
+    sum: "대시하는 중이나 직후에 베면, 낮게 미끄러져 들어가 몸을 한 바퀴 틀며 솟구쳐 올려 벤다. 에테르 피해를 입힌다.",
     rows: (s) => [
       ["쓰는 때", `대시하는 중, 또는 끝난 뒤 ${sec(DASH.rush)} 안의 ${key("좌클릭")}`],
       ["피해", `${pct(RUSH.dmg[0])} ${el("ether")} 피해 · 강인도 −${RUSH.poise[0]}`],
@@ -89,10 +89,11 @@ export const SKILLS: SkillText[] = [
   {
     slot: "counter", ico: "counter", kind: "반격 스킬", name: "픽사티오", keys: ["우클릭", "좌클릭"], made: true,
     tags: [["ether", "에테르 피해"]],
-    sum: "받아치거나 흘려 낸 뒤의 베기가 반격이 된다. 단숨에 파고들어 가로로 그어 에테르 피해를 입히고, 상대를 잠깐 굳힌다.",
+    sum: "받아치거나 흘려 낸 뒤의 베기가 반격이 된다. 허리에서 뽑아 그으며 상대를 지나쳐 그 등 뒤에 선다. 에테르 피해를 입히고 상대를 잠깐 굳힌다.",
     rows: (s) => [
       ["쓰는 때", `받아치기(${key("우클릭")})나 흘리기(닿기 직전의 대시)에 성공한 뒤 ${sec(COUNTER.window)} 안의 ${key("좌클릭")}`],
       ["피해", `${pct(COUNTER.dmg[0])} ${el("ether")} 피해 · 강인도 −${COUNTER.poise[0]}`],
+      ["지나가기", `상대의 뒤 ${COUNTER.past}칸에 선다. 지나온 길의 양옆 ${COUNTER.width}칸 안의 상대가 모두 맞는다. 뒤가 막혀 있거나 거기까지 ${COUNTER.through}칸이 넘으면 앞에서 벤다`],
       ["굳힘", `${by(s, 2, sec(BOOST.fix(0)), sec(BOOST.fix(2)))} 동안 움직이지 못한다`],
       ["버스트 게이지", `받아치기 +${GAIN.parry}, 흘리기 +${GAIN.dodge}, 반격 +${GAIN.art}`],
     ],

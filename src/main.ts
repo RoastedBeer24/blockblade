@@ -324,7 +324,9 @@ function onEvents(events: Event[]): void {
       // 강공격과 디솔루티오는 불꽃도 흔들림도 크다. 디솔루티오의 불꽃은 달궈진 칼의 색이다
       const hot = e.move === "skill", big = e.move === "heavy" || hot || e.move === "trans" || ((e.move === "fatal" || e.move === "burst") && e.last);
       fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7, with: hot ? { palette: PAL.fire } : undefined });
-      chase.jolt(big ? 0.2 : e.heavy ? 0.07 : 0.03, e.heavy);
+      // 픽사티오: 지나간 자리에 벤 자국이 겹쳐 그어진다
+      if (e.move === "counter") fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 2, scale: 1.25, with: { palette: ETHER } });
+      chase.jolt(big ? 0.2 : e.move === "counter" ? 0.14 : e.heavy ? 0.07 : 0.03, e.heavy);
       if (big) pad?.buzz(15);
     } else if (e.kind === "slam") {
       fx.spawn("impacts/ground-slam", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: 0.5 * e.power });
@@ -373,7 +375,7 @@ function onEvents(events: Event[]): void {
       fx.spawn("explosions/plasma-explosion", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick + 7, scale: 1.2, with: { palette: PAL.fire } });
       toast(e.n > 1 ? `상태 폭발 ×${e.n}` : "상태 폭발");
     }
-    else if (e.kind === "swing" && e.move === "rush") toast("수블리마티오", "skill");
+    else if (e.kind === "swing" && e.move === "rush") (toast("수블리마티오", "skill"), fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.8 }));
     else if (e.kind === "swing" && e.move === "solve") toast("솔베", "skill");
     else if (e.kind === "swing" && e.move === "coagula" && world.shard) {
       // 되모으기: 박혀 있던 조각이 먼저 떠나, 내리긋는 순간에 손으로 돌아온다

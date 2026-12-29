@@ -74,6 +74,8 @@ export interface Fighter {
   dashYaw: number;
   back: boolean;
   /** 대시를 시작한 자리. */
+  /** 픽사티오로 상대를 베며 지나가는 중인가 (그동안은 상대의 몸에 막히지 않는다). */
+  pierce: boolean;
   fromX: number;
   fromZ: number;
   /** 쓸 수 있는 대시의 횟수와, 다음 한 번이 채워질 때까지 남은 틱. */
