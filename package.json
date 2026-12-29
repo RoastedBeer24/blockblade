@@ -9,7 +9,8 @@
     "model": "tsx tools/model.ts",
     "shot": "node tools/shot.mjs",
     "test": "vitest run",
-    "play": "node tools/play.mjs"
+    "play": "node tools/play.mjs",
+    "touch": "node tools/touch.mjs"
   },
   "dependencies": {
     "pixelfx": "github:patch-gg/pixelfx#5294518",

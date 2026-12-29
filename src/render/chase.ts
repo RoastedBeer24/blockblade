@@ -17,6 +17,14 @@ export class Chase {
   private clock = 0;
   private reach = 5.4;
 
+  private base = FOV;
+  /** 화면의 가로세로 비율에 맞춘다. 세로로 긴 화면에서는 위아래로 더 넓게 봐서 좌우가 좁아지지 않게 한다. */
+  fit(aspect: number): void {
+    this.camera.aspect = aspect;
+    this.base = aspect >= 1.3 ? FOV : Math.min(78, (Math.atan(Math.tan((FOV * Math.PI) / 360) * (1.3 / aspect)) * 360) / Math.PI);
+    this.camera.fov = this.base;
+    this.camera.updateProjectionMatrix();
+  }
   /** 마우스가 움직인 만큼 돈다 (픽셀). */
   look(dx: number, dy: number): void {
     this.yaw -= dx * 0.0032;
@@ -57,7 +65,7 @@ export class Chase {
     // 흔들림은 화면의 옆과 위아래로만. 앞뒤로 흔들면 멀미가 난다
     this.camera.translateX(Math.sin(t * 1.3) * s);
     this.camera.translateY(Math.cos(t * 1.7) * s * 0.8);
-    const fov = FOV - this.punch * 5;
+    const fov = this.base - this.punch * 5;
     if (Math.abs(fov - this.camera.fov) > 0.01) (this.camera.fov = fov), this.camera.updateProjectionMatrix();
   }
 }

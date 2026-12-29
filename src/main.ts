@@ -12,6 +12,7 @@ import { addLights, buildStage } from "./render/stage";
 import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
 import { ascend, createWorld, facing, fatalTarget, setFoeLevel, setLevel, standing, step, targets, turn, yawOf } from "./sim/game";
+import { mountTouch, type Pad } from "./touch";
 import { BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
 import { DASH, FOE, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
@@ -67,21 +68,41 @@ const ready = (async () => {
 
 // ---- 조작
 /** 마우스를 잡는다. 막힌 페이지에서는 거절되므로 조용히 넘어간다 (그때는 단추를 누른 채 끌어서 돈다). */
-const grab = () => void Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
+const grab = () => void (pad || Promise.resolve(canvas.requestPointerLock?.()).catch(() => {}));
 const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false };
 /** 이보다 짧게 눌렀다 떼면 짧게 누른 것이다 (초): 제자리의 Shift는 뒤로 물러나기, Q는 표적 고르기. Q를 이보다 길게 누르면 표적을 푼다. */
 const TAP = 0.22, HOLD = 0.4;
+/** 스틱을 옆으로 끝까지 밀었을 때 카메라가 따라 도는 빠르기 (라디안/초). */
+const FOLLOW = 0.75;
 const now = () => performance.now() / 1000, moving = () => ["KeyW", "KeyA", "KeyS", "KeyD"].some((k) => held.has(k));
 let hits = 0, shiftAt = -1, qAt = -1, attacking = false;
+/** 손가락으로 하는 조작. 손가락이 처음 닿을 때(또는 손가락만 있는 기기에서 열 때) 생긴다. */
+let pad: Pad | null = null;
+function touchOn(): void {
+  if (pad) return;
+  // 마우스를 잡은 채로는 손가락을 붙잡을 수 없다 (setPointerCapture가 거절된다)
+  document.exitPointerLock?.();
+  document.body.classList.add("touch");
+  document.querySelector('#grow [data-act="close"]')!.textContent = "닫기";
+  pad = mountTouch(canvas, {
+    look: (dx, dy) => chase.look(world.lock >= 0 ? 0 : dx, dy),
+    pinch: (ratio) => chase.zoom(-Math.log(ratio) / 0.0012),
+    lockTap: () => nextLock(),
+    unlock: () => setLock(-1),
+    grow: () => toggleGrow(),
+    swap: () => hero && pick(kind === "lifir" ? "lif" : "lifir"),
+  });
+}
 function readInput(): Input {
-  const f = (held.has("KeyW") ? 1 : 0) - (held.has("KeyS") ? 1 : 0), r = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0);
+  const f = (held.has("KeyW") ? 1 : 0) - (held.has("KeyS") ? 1 : 0) + (pad?.y ?? 0), r = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0) + (pad?.x ?? 0);
   // 카메라가 보는 쪽이 앞이다
   const [fx, fz] = facing(chase.yaw), rx = Math.cos(chase.yaw), rz = -Math.sin(chase.yaw);
   let mx = fx * f + rx * r, mz = fz * f + rz * r;
   const len = Math.hypot(mx, mz);
   if (len > 1) (mx /= len), (mz /= len);
-  const i: Input = { mx, mz, run: shiftAt >= 0, attack: attacking, jumpHeld: held.has("Space"), ...tapped };
+  const i: Input = { mx, mz, run: shiftAt >= 0 || !!pad?.run, attack: attacking || !!pad?.attack, jumpHeld: held.has("Space") || !!pad?.jumpHeld, ...tapped };
   tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = false;
+  if (pad) for (const k of Object.keys(pad.taps) as (keyof Pad["taps"])[]) (pad.taps[k] && (i[k] = true), (pad.taps[k] = false));
   return i;
 }
 
@@ -107,7 +128,13 @@ function nextLock(): void {
   const at = list.findIndex((q) => q.k === world.lock);
   setLock(list[(at + 1) % list.length].k);
 }
+const params = new URLSearchParams(location.search);
+// 손가락 조작을 시험하는 도구(tools/touch.mjs)가 규칙의 상태를 읽는다
+if (params.has("probe")) Object.assign(window, { __world: world, __chase: chase });
+if (params.has("touch") || (!shot && matchMedia("(hover: none) and (pointer: coarse)").matches)) touchOn();
 if (!shot) {
+  // 손가락이 처음 닿으면 손가락 조작을 켠다 (기기를 잘못 알아봤을 때를 위해)
+  addEventListener("pointerdown", (e) => e.pointerType === "touch" && touchOn(), true);
   addEventListener("keydown", (e) => {
     // Alt만 눌렀다 떼면 브라우저의 메뉴로 초점이 넘어간다. 막는다
     if (e.code === "AltLeft" || e.code === "AltRight") e.preventDefault();
@@ -178,6 +205,7 @@ function onEvents(events: Event[]): void {
       const hot = e.move === "skill", big = e.move === "heavy" || hot || (e.move === "fatal" && e.last);
       fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7, with: hot ? { palette: PAL.fire } : undefined });
       chase.jolt(big ? 0.2 : e.heavy ? 0.07 : 0.03, e.heavy);
+      if (big) pad?.buzz(15);
     } else if (e.kind === "slam") {
       fx.spawn("impacts/ground-slam", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: 0.5 * e.power });
       chase.jolt(0.12 * e.power, true);
@@ -207,6 +235,7 @@ function onEvents(events: Event[]): void {
     } else if (e.kind === "parried") {
       fx.spawn("impacts/parry", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick, scale: 0.85 });
       chase.jolt(0.16, true);
+      pad?.buzz(25);
       toast("받아치기!");
     } else if (e.kind === "dodged") toast("회피!");
     else if (e.kind === "broken") {
@@ -220,6 +249,7 @@ function onEvents(events: Event[]): void {
       toast("카푸트 모르투움");
     } else if (e.kind === "swing" && e.move === "counter") toast("픽사티오");
     else if (e.kind === "hurt") {
+      pad?.buzz(40);
       fx.spawn("impacts/blunt-hit", new THREE.Vector3(e.x, 0.6 + h.y, e.z), { seed: world.tick, scale: 0.7 });
       chase.jolt(0.1 + (e.dmg / heroStats(world).hp) * 0.4);
       pop(String(e.dmg), new THREE.Vector3(e.x, 1.1 + h.y, e.z), "#ff6a5a", true);
@@ -301,11 +331,13 @@ function draw(dt: number, alpha: number): void {
   const w = innerWidth, h = innerHeight;
   if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) {
     renderer.setSize(w, h, false);
-    chase.camera.aspect = w / h;
-    chase.camera.updateProjectionMatrix();
+    chase.fit(w / h);
   }
   const spin = (held.has("ArrowLeft") ? 1 : 0) - (held.has("ArrowRight") ? 1 : 0);
   if (spin && world.lock < 0) chase.look(-spin * dt * 700, 0);
+  // 손가락 조작: 스틱을 옆으로 밀고 있으면 카메라가 그쪽으로 천천히 따라 돈다. 한 손가락으로도 방향을 틀 수 있다.
+  // 화면을 끌어 둘러본 직후나 표적을 고정한 동안에는 돌지 않는다
+  if (pad && world.lock < 0 && performance.now() - pad.looked > 800) chase.yaw -= pad.x * FOLLOW * dt;
   // Q를 길게 누르면 표적을 푼다. 표적에서 너무 멀어져도 풀린다
   if (qAt >= 0 && now() - qAt >= HOLD) (setLock(-1), (qAt = -1));
   const aim = targets(world)[world.lock];
@@ -333,6 +365,7 @@ function draw(dt: number, alpha: number): void {
   if (buffEl.innerHTML !== text) buffEl.innerHTML = text;
   const pips = "◆".repeat(world.hero.dashes) + "◇".repeat(DASH.charges - world.hero.dashes);
   if (dashEl.textContent !== `대시 ${pips}`) dashEl.textContent = `대시 ${pips}`;
+  pad?.paint({ cool: world.hero.cool * DT, dashes: world.hero.dashes, charges: DASH.charges, fatal: fatalTarget(world) !== null, counter: world.hero.counter > 0, locked: world.lock >= 0 });
   hero?.draw(world.hero, dt, alpha, world.stop > 0);
   world.foes.forEach((f, k) => foes[k]?.draw(f, dt, alpha, world.stop > 0));
   // 허수아비: 맞은 쪽으로 기울었다가 몇 번 흔들리며 돌아온다
@@ -412,12 +445,19 @@ if (shot) {
     },
   });
 } else {
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  let ratio = Math.min(2, devicePixelRatio), slow = 0, seen = 0;
+  renderer.setPixelRatio(ratio);
   let last = performance.now(), acc = 0;
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     acc += dt;
+    // 느린 기기에서는 화면을 덜 촘촘하게 그린다: 2초 동안 절반 넘게 한 장에 24ms를 넘기면 한 단계 낮춘다
+    if (!start.classList.contains("gone")) seen = slow = 0;
+    else if ((seen++, dt > 0.024 && slow++, seen >= 120)) {
+      if (slow > 60 && ratio > 1) renderer.setPixelRatio((ratio = Math.max(1, ratio - 0.5)));
+      seen = slow = 0;
+    }
     while (acc >= DT) (tick(readInput()), (acc -= DT));
     draw(dt, acc / DT);
     requestAnimationFrame(frame);
