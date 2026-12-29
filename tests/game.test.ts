@@ -662,6 +662,20 @@ describe("본부 지구", () => {
     // 나무와 울타리는 포장한 바닥에 서지 않는다
     for (const t of TREES) expect(onPaved(t.x, t.z, 0.8), `나무 ${t.x},${t.z}`).toBe(false);
     for (const h of HEDGES) expect(onPaved(h.x, h.z, 0.3), `울타리 ${h.x},${h.z}`).toBe(false);
+    // 길은 끊기지 않는다: 터마다 포장한 바닥이 모두 이어져 있고(맞닿거나 겹친다), 건물의 문은 포장한 바닥에 닿는다
+    const touch = (a: (typeof PAVED)[number], b: (typeof PAVED)[number]) => a.x0 <= b.x1 + 0.01 && a.x1 >= b.x0 - 0.01 && a.z0 <= b.z1 + 0.01 && a.z1 >= b.z0 - 0.01;
+    for (const lot of LOTS.slice(0, 3)) {
+      const mine = PAVED.filter((p) => p.x0 >= lot.x0 - 0.01 && p.x1 <= lot.x1 + 0.01 && p.z0 >= lot.z0 - 0.01 && p.z1 <= lot.z1 + 0.01), seen = new Set([mine[0]]), queue = [mine[0]];
+      while (queue.length) {
+        const cur = queue.shift()!;
+        for (const q of mine) if (!seen.has(q) && touch(cur, q)) (seen.add(q), queue.push(q));
+      }
+      expect(mine.filter((p) => !seen.has(p)).map((p) => `${p.kind} ${p.x0},${p.z0}`), lot.id).toEqual([]);
+    }
+    for (const b of BUILDINGS) {
+      const d = doorSpot(b, 0.4);
+      expect(onPaved(d.x, d.z, 0.05) || b.id === "command", `${b.name}의 문`).toBe(true);
+    }
     expect(TREES.length).toBeGreaterThan(60);
     expect(LAMPS.length).toBeGreaterThan(50);
   });
