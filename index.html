@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>blockblade · 훈련장</title>
+    <meta name="claude:search" content="blockblade(가제)의 훈련장 시험판. 블록으로 만든 3D 캐릭터를 등 뒤 3인칭 시점으로 움직이며 달리고, 구르고, 검으로 허수아비를 세 번 이어 벤다. 어두운 실내 훈련장에 하늘색 표시등과 붉은 깃발이 있다. 픽셀풍 3D 액션 게임의 조작 시험." />
+    <link rel="stylesheet" href="/src/ui.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <div id="place">위그드라실 본부 · 훈련장</div>
+      <div id="count"></div>
+      <div id="keys">
+        <b>WASD</b> 이동 · <b>Shift</b> 걷기 · <b>마우스</b> 둘러보기<br />
+        <b>왼쪽 단추 / J</b> 베기 (세 번 이어진다) · <b>Space</b> 구르기 · <b>오른쪽 단추 / K</b> 받아치기 자세<br />
+        <b>Q</b> 리피르 ↔ 리프 · <b>Esc</b> 마우스 풀기 · <b>← →</b> 마우스 없이 돌기
+      </div>
+    </div>
+    <div id="start">
+      <h1>blockblade <small>(가제)</small></h1>
+      <p>위그드라실 본부 · 훈련장</p>
+      <div id="pick">
+        <button data-kind="lifir">리피르</button>
+        <button data-kind="lif">리프</button>
+      </div>
+      <p id="loading">모델을 읽는 중…</p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -124,6 +124,7 @@ export async function loadModel(gltf: string, outline: number): Promise<Model> {
       );
     const body = new THREE.Mesh(join(0), mat), hull = new THREE.Mesh(join(outline), line);
     body.renderOrder = 1;
+    body.castShadow = true;
     hull.renderOrder = 2;
     bone.remove(...list);
     bone.add(body, hull);

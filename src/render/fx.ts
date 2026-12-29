@@ -1,0 +1,92 @@
+// 이펙트 레이어: pixelfx 이펙트를 카메라를 마주 보는 판에 실시간으로 그린다. alles의 src/render/fx.ts를 3인칭 화면에 맞게 줄였다.
+// 이펙트마다 색 버퍼와 빛 버퍼를 텍스처로 올리고, 빛은 더해서 그린다.
+
+import * as THREE from "three";
+import { clearFrame, createFrame, createFx, type Frame, type FxInstance, type FxModule } from "pixelfx";
+import * as critHit from "pixelfx/fx/impacts/crit-hit";
+import * as hitSpark from "pixelfx/fx/impacts/hit-spark";
+import * as parry from "pixelfx/fx/impacts/parry";
+
+const REGISTRY: Record<string, FxModule> = { "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry };
+/** 이펙트의 한 픽셀 (칸). 인물의 텍스처보다 조금 굵다. */
+const PX = 1 / 56;
+
+const VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = vec2(uv.x, 1.0 - uv.y);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+const FRAG = /* glsl */ `
+  uniform sampler2D tColor;
+  uniform sampler2D tLight;
+  uniform float uFade;
+  varying vec2 vUv;
+  void main() {
+    vec4 c = texture2D(tColor, vUv);
+    vec3 l = texture2D(tLight, vUv).rgb;
+    if (c.a + l.r + l.g + l.b < 0.004) discard;
+    // 색은 덮어 그리고 빛은 더한다 (미리 곱한 알파)
+    gl_FragColor = vec4(c.rgb * c.a * 1.1 + l * 1.15, c.a) * uFade;
+    #include <colorspace_fragment>
+  }`;
+const asTexture = (buf: Uint32Array, w: number, h: number) => {
+  const t = new THREE.DataTexture(new Uint8Array(buf.buffer as ArrayBuffer), w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+};
+interface Live { fx: FxInstance; frame: Frame; mesh: THREE.Mesh; texC: THREE.DataTexture; texL: THREE.DataTexture; acc: number; step: number; left: number }
+
+export class FxLayer {
+  readonly group = new THREE.Group();
+  private live: Live[] = [];
+
+  /** at은 이펙트의 기준점이 놓일 자리. flip이면 좌우를 뒤집는다. life가 지나면 끝나지 않은 것도 거둔다. */
+  spawn(name: string, at: THREE.Vector3, o: { seed?: number; flip?: boolean; scale?: number; with?: Record<string, unknown> } = {}): void {
+    const mod = REGISTRY[name];
+    if (!mod) return;
+    const [w, h] = mod.meta.size, [ox, oy] = mod.meta.origin, k = PX * (o.scale ?? 1);
+    const fx = createFx(mod, { ...o.with, ...(o.seed === undefined ? {} : { seed: o.seed }) });
+    // 이펙트는 자기 기준점을 (0, 0)으로 두고 그린다. 프레임의 왼쪽 위를 그만큼 당겨 둔다
+    const frame = createFrame(w, h, -ox, -oy), texC = asTexture(frame.color, w, h), texL = asTexture(frame.light, w, h);
+    const mat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: texC }, tLight: { value: texL }, uFade: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, premultipliedAlpha: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+    // 기준점이 판의 원점에 오도록 판을 옮긴다
+    const geo = new THREE.PlaneGeometry(w * k, h * k).translate((w / 2 - ox) * k, (oy - h / 2) * k, 0), mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(at);
+    if (o.flip) mesh.scale.x = -1;
+    mesh.renderOrder = 5;
+    this.group.add(mesh);
+    const it: Live = { fx, frame, mesh, texC, texL, acc: 1, step: 1 / (mod.meta.fps || 30), left: mod.meta.duration + 0.3 };
+    this.live.push(it);
+  }
+
+  update(dt: number, camera: THREE.Camera): void {
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const it = this.live[i];
+      it.fx.update(dt);
+      it.acc += dt;
+      it.left -= dt;
+      it.mesh.quaternion.copy(camera.quaternion);
+      if (it.left < 0.2) (it.mesh.material as THREE.ShaderMaterial).uniforms.uFade.value = Math.max(0, it.left / 0.2);
+      // 되풀이되는 이펙트는 스스로 끝나지 않는다. 수명을 정해 거둔다
+      if (it.fx.done() || it.left <= 0) {
+        this.group.remove(it.mesh);
+        it.mesh.geometry.dispose();
+        (it.mesh.material as THREE.Material).dispose();
+        it.texC.dispose();
+        it.texL.dispose();
+        this.live.splice(i, 1);
+        continue;
+      }
+      if (it.acc >= it.step) {
+        it.acc %= it.step;
+        clearFrame(it.frame);
+        it.fx.draw(it.frame);
+        it.texC.needsUpdate = it.texL.needsUpdate = true;
+      }
+    }
+  }
+}

@@ -3,8 +3,13 @@
 ## alles
 
 같은 사용자의 앞선 게임 `RoastedBeer24/alles`에서 제작 도구를 가져와 고쳤다:
-`tools/model.ts`, `src/render/models.ts`, `src/art/model/`의 `types.ts`, `kit.ts`, `faces.ts`, `strides.ts`, `moves.ts`.
+`tools/model.ts`, `src/render/models.ts`, `src/render/fx.ts`, `src/types/pixelfx.d.ts`, `src/art/model/`의 `types.ts`, `kit.ts`, `faces.ts`, `strides.ts`, `moves.ts`.
 리피르의 모델(`lifir.ts`)은 alles의 `surina.ts`와 `hero.ts`의 짜임을 바탕으로 했다.
+
+## pixelfx
+
+https://github.com/patch-gg/pixelfx — MIT License. Copyright (c) 2026 Patch. Copyright (c) 2026 Hugo Duprez.
+타격 이펙트에 쓴다. 저장소의 Patch Pixel 글꼴은 MIT 라이선스 대상이 아니므로 쓰지 않는다. 라이선스 전문은 `node_modules/pixelfx/LICENSE`와 `NOTICE.md`에 있다.
 
 ## three.js
 

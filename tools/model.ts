@@ -13,6 +13,7 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import type { BoxDef, ModelDef, RGBA } from "../src/art/model/types";
+import { dummy } from "../src/art/model/dummy";
 import { lif } from "../src/art/model/lif";
 import { lifir } from "../src/art/model/lifir";
 import { prima } from "../src/art/model/prima";
@@ -20,7 +21,7 @@ import { prima } from "../src/art/model/prima";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BB_DIR = process.env.BLOCKBENCH_DIR ?? join(ROOT, ".cache/blockbench");
 const BB_TAG = "v5.2.4";
-const MODELS: Record<string, ModelDef> = { lifir, lif, prima };
+const MODELS: Record<string, ModelDef> = { lifir, lif, prima, dummy };
 /** 내보낼 때의 축척: Blockbench 32단위가 게임의 1. */
 const EXPORT_SCALE = 32;
 

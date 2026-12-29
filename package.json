@@ -7,10 +7,14 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "model": "tsx tools/model.ts",
-    "shot": "node tools/shot.mjs"
+    "shot": "node tools/shot.mjs",
+    "test": "vitest run",
+    "play": "node tools/play.mjs"
   },
   "dependencies": {
-    "three": "^0.171.0"
+    "pixelfx": "github:patch-gg/pixelfx#5294518",
+    "three": "^0.171.0",
+    "vitest": "^2.1.9"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

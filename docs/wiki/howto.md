@@ -28,3 +28,18 @@
 
 - 모델은 조명을 받는다: 푸른 하늘빛과 따뜻한 해, 화면 쪽으로 고르게 편 명암, 1단위 굵기의 외곽선 (`src/render/models.ts`, `src/viewer/main.ts`). alles의 값이다.
 - `npm run shot -- game`이 alles와 같은 각도(33도)로 땅 위에 세워 찍는다. 품질은 이 그림으로 본다.
+
+## 훈련장 (게임 화면)
+
+- `npm run dev`로 열어 직접 해 본다. 규칙은 `src/sim/`(화면을 모르는 순수 로직, 1초에 30틱), 화면은 `src/render/`와 `src/main.ts`다.
+- `npm test`가 규칙을 시험한다 (`tests/game.test.ts`).
+- `npm run play`가 `?shot`으로 열어 규칙을 한 틱씩 돌리며 `records/play/*.png`로 찍는다. 장면은 `tools/play.mjs`의 `SCENES`에 적는다: 누구로, 어디서 어디를 보며, 무엇을 누르고, 몇 틱마다 찍는가. 동작은 이어지는 여러 장으로 본다.
+- 공격의 길이와 닿는 순간(`src/sim/rules.ts`)을 바꾸면 동작 길이도 따라 바뀌므로 `npm run model`로 리피르와 리프를 다시 뽑는다.
+- 이펙트는 pixelfx다. `src/render/fx.ts`의 `REGISTRY`에 넣고 `fx.spawn("impacts/hit-spark", 자리)`로 띄운다. 카메라를 마주 보는 판에 그려진다.
+- 훈련장의 바닥과 벽은 `src/render/stage.ts`가 코드로 칠한다 (한 칸에 32픽셀).
+
+## 아티팩트 (사용자가 해 보는 페이지)
+
+- `npx vite build`로 나온 `dist/`의 파일을 모두 올린다. 스크립트 이름은 빌드마다 바뀌므로 옛 파일은 지운다.
+- 주소: https://claude.ai/artifact/89MyEpFbnb8D716sQqtHHi (slug `39dad801-4c11-4754-b1f1-bf0523f02161`). 비공개다.
+- 그 페이지에서는 마우스를 잡지 못할 수 있다. 그때는 단추를 누른 채 끌거나 ←→로 돈다.
