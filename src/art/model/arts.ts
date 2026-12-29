@@ -350,18 +350,22 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
     { at: FATAL.len, pose: { ...GUARD, tumble: [-360, 720, 0] }, ease: "io" },
   ]);
 
-  // 스킬2 트란스무타티오: 검을 왼쪽 어깨 위로 넘겨 두 손으로 모았다가, 오른발을 내디디며 오른쪽 아래로 크게 그어 파동을 내보낸다. 그은 자세로 버틴다
+  // 스킬2 트란스무타티오: 검을 가슴 앞에 가로로 눕히고 왼손으로 손잡이 쪽에서 칼끝까지 훑어 지닌 속성을 칼날에 입힌다 (준비).
+  // 훑은 검을 오른쪽 어깨 위로 세웠다가, 왼발을 내디디며 왼쪽 아래로 크게 그어 파동을 내보낸다. 그은 자세로 버틴다
   const TH = TRANS.hits[0], TS = TRANS.step[0];
-  const GATHER: Pose = { tumble: [0, 24, 0], body: [4, 40, 4], head: [-2, -50, 0], armR: [150, 60, 0], foreR: [70, 0, 0], blade: [-70, 0, 0], armL: [120, -30, 0], foreL: [80, 0, 0], legL: [-20, 0, -6], shinL: [-30, 0, 0], legR: [30, 0, 6], shinR: [-44, 0, 0], cloakA: [10, 0, 0], cloakB: [14, 0, 0] };
+  const WIPE: Pose = { tumble: [0, 10, 0], body: [-6, 24, 0], head: [4, -28, 0], armR: [62, 70, 0], foreR: [44, 0, 0], blade: [-88, 0, 0], armL: [62, 34, -4], foreL: [64, 0, 0], legL: [26, 0, -6], shinL: [-30, 0, 0], legR: [-18, 0, 6], shinR: [-14, 0, 0], cloakA: [4, 0, 0], cloakB: [8, 0, 0] };
   const trans = A("trans", TRANS.len, "hold", [
-    { at: 0, pose: { ...GUARD, body: [-4, 10, 0], armR: [60, 30, 0], foreR: [50, 0, 0], blade: [-60, 0, 0], armL: [60, -20, 0], foreL: [60, 0, 0] } },
-    { at: 4, pose: GATHER, ease: "io" },
-    { at: TS - 1, pose: { ...GATHER, tumble: [2, 30, 0], body: [8, 48, 5], head: [-4, -60, 0], armR: [160, 70, 0], foreR: [78, 0, 0], armL: [130, -34, 0], legR: [36, 0, 6], shinR: [-56, 0, 0], legL: [-24, 0, -6], shinL: [-38, 0, 0] } },
-    { at: TH - 1, pose: { tumble: [-4, 10, 0], body: [-6, 16, 2], head: [2, -16, 0], armR: [120, 20, 0], foreR: [16, 0, 0], blade: [-80, 0, 0], armL: [40, -10, -20], foreL: [40, 0, 0], legR: [40, 0, 4], shinR: [-44, 0, 0], legL: [-20, 0, -5], shinL: [-26, 0, 0], cloakA: [-20, 0, 0], cloakB: [0, 0, 0] }, ease: "in" },
-    { at: TH, pose: { tumble: [-8, -10, 0], body: [-18, -16, -3], head: [10, 14, 0], armR: [66, -20, 8], foreR: [2, 0, 0], blade: [-86, 0, 0], armL: [-20, 0, -40], foreL: [20, 0, 0], legR: [56, 0, 3], shinR: [-58, 0, 0], legL: [-40, 0, -5], shinL: [-12, 0, 0], cloakA: [-50, 0, 8], cloakB: [-16, 0, 0] }, ease: "lin" },
-    { at: TH + 1, pose: { tumble: [-8, -24, 0], body: [-22, -40, -5], head: [12, 40, 0], armR: [34, -60, 16], blade: [-84, 0, 0], armL: [-30, 0, -50], cloakA: [-44, 0, 12], cloakB: [-28, 0, 0] }, ease: "lin" },
-    { at: TH + 4, pose: { tumble: [-6, -30, 0], body: [-24, -54, -6], head: [14, 56, 0], armR: [20, -84, 24], foreR: [8, 0, 0], blade: [-80, 0, 0], armL: [-34, 0, -56], foreL: [16, 0, 0], legR: [62, 0, 3], shinR: [-70, 0, 0], legL: [-46, 0, -5], shinL: [-16, 0, 0], cloakA: [-16, 0, 8], cloakB: [-36, 0, 0] } },
-    { at: TRANS.chain, pose: { tumble: [-4, -28, 0], body: [-22, -50, -6], head: [12, 52, 0], armR: [22, -80, 22], foreR: [10, 0, 0], blade: [-82, 0, 0], armL: [-30, 0, -50], legR: [60, 0, 3], shinR: [-66, 0, 0], legL: [-44, 0, -5], shinL: [-16, 0, 0], cloakA: [-4, 0, 0], cloakB: [-8, 0, 0] }, ease: "io" },
+    { at: 0, pose: { ...GUARD, body: [-4, 10, 0], armR: [50, 40, 0], foreR: [50, 0, 0], blade: [-70, 0, 0], armL: [50, -10, 0], foreL: [60, 0, 0] } },
+    { at: 3, pose: WIPE, ease: "io" },
+    // 왼손이 칼끝까지 미끄러져 나간다. 몸은 낮아지며 왼쪽으로 더 감긴다
+    { at: TS - 2, pose: { ...WIPE, tumble: [-2, 14, 0], body: [-10, 32, 2], head: [8, -40, 0], armR: [58, 56, 0], foreR: [54, 0, 0], armL: [82, 62, 0], foreL: [8, 0, 0], legL: [34, 0, -6], shinL: [-44, 0, 0], legR: [-22, 0, 6], shinR: [-24, 0, 0], cloakA: [10, 0, 0], cloakB: [12, 0, 0] }, ease: "io" },
+    // 오른쪽 어깨 위로 세운다
+    { at: TS + 1, pose: { tumble: [2, -16, 0], body: [5, -32, -3], head: [-3, 30, 0], armR: [72, -40, 10], foreR: [98, 0, 0], blade: [-78, 0, 0], armL: [72, 12, -8], foreL: [28, 0, 0], legL: [28, 0, -5], shinL: [-36, 0, 0], legR: [-26, 0, 6], shinR: [-32, 0, 0], cloakA: [14, 0, 0], cloakB: [10, 0, 0] }, ease: "out" },
+    { at: TH - 1, pose: { tumble: [-2, -6, 0], body: [-4, -10, -1], head: [2, 10, 0], armR: [112, -12, 0], foreR: [22, 0, 0], blade: [-82, 0, 0], armL: [30, 0, -24], foreL: [40, 0, 0], legL: [44, 0, -4], shinL: [-46, 0, 0], legR: [-30, 0, 5], shinR: [-20, 0, 0], cloakA: [-20, 0, 0], cloakB: [0, 0, 0] }, ease: "in" },
+    { at: TH, pose: { tumble: [-8, 12, 0], body: [-18, 20, 3], head: [10, -18, 0], armR: [58, 30, 0], foreR: [4, 0, 0], blade: [-88, 0, 0], armL: [-20, 0, -40], foreL: [20, 0, 0], legL: [58, 0, -3], shinL: [-60, 0, 0], legR: [-42, 0, 5], shinR: [-12, 0, 0], cloakA: [-50, 0, -8], cloakB: [-16, 0, 0] }, ease: "lin" },
+    { at: TH + 1, pose: { tumble: [-8, 22, 0], body: [-22, 40, 5], head: [12, -40, 0], armR: [34, 62, -6], blade: [-84, 0, 0], armL: [-30, 0, -50], cloakA: [-44, 0, -12], cloakB: [-28, 0, 0] }, ease: "lin" },
+    { at: TH + 4, pose: { tumble: [-6, 28, 0], body: [-24, 54, 6], head: [14, -56, 0], armR: [20, 86, -10], foreR: [8, 0, 0], blade: [-80, 0, 0], armL: [-34, 0, -56], foreL: [16, 0, 0], legL: [64, 0, -3], shinL: [-72, 0, 0], legR: [-48, 0, 5], shinR: [-16, 0, 0], cloakA: [-16, 0, -8], cloakB: [-36, 0, 0] } },
+    { at: TRANS.chain, pose: { tumble: [-4, 26, 0], body: [-22, 50, 6], head: [12, -52, 0], armR: [22, 82, -8], foreR: [10, 0, 0], blade: [-82, 0, 0], armL: [-30, 0, -50], legL: [62, 0, -3], shinL: [-68, 0, 0], legR: [-46, 0, 5], shinR: [-16, 0, 0], cloakA: [-4, 0, 0], cloakB: [-8, 0, 0] }, ease: "io" },
     { at: TRANS.len, pose: GUARD, ease: "io" },
   ]);
 
