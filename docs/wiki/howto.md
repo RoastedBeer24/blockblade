@@ -45,6 +45,8 @@
 - 한 팔에만 덮어씌우는 동작(검을 거두기 `dismiss`)은 `actor.ts`의 `LAYERS`에 이름을 넣는다. 걷고 달리는 동작에는 쓰지 않는다 (몸과 따로 논다). 검을 든 걷기와 달리기는 `walkArmed`, `runArmed`로 따로 있다.
 - 속성의 이름과 색은 `src/render/elements.ts`, 강화의 숫자는 `rules.ts`의 `BUFF`, 속성흔은 `TRACE`, 용해는 `MELT`에 있다. 공격의 속성은 `Blow`의 `el`이다 (없으면 물리).
 - 훈련 기계의 숫자(체력, 공격의 준비와 신호와 닿는 틱)는 `rules.ts`의 `FOE`에 있다. 동작(`sparbot.ts`)이 그 값을 읽으므로 바꾸면 `npm run model -- sparbot`으로 다시 뽑는다.
+- 스킬2와 버스트의 숫자는 `rules.ts`의 `TRANS`, `BURST`다. 참격의 파동은 `src/render/wave.ts`(세계에 놓이는 띠), 솟구치는 빛기둥은 `src/art/fx/erupt.ts`다. `npm run play -- trans`, `burst`, `down`, `camera`로 찍는다.
+- 받아친 직후의 동작(`deflect`)처럼 규칙에는 없고 화면에만 있는 동작은 `actor.ts`가 제 시계로 튼다 (`deflect()`를 부른 뒤 14틱).
 - 능력치, 피해의 셈, 경험치, 승급으로 강해지는 것은 `src/sim/growth.ts`에 있다. 공격마다의 세기는 `rules.ts`의 `dmg`다 (공격력의 10분의 몇).
 - 게임은 최대 단계(60레벨 루베도, 기계 60레벨)에서 시작한다 (`main.ts`의 `toMax`). 규칙의 `createWorld()`는 1레벨 니그레도이고 시험은 그 기준이다. 찍는 장면도 따로 맞추지 않으면 최대 단계다.
 - `?shot`에서 `__game.grow(레벨, 단계, 기계의 레벨)`로 성장을 맞추고 `__game.panel()`로 성장의 창을 연다. `npm run play -- grow`, `numbers`가 그렇게 찍는다. 찍을 때는 피해의 숫자가 사라지지 않고 남는다.

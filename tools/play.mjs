@@ -61,6 +61,15 @@ const SCENES = [
   { name: "numbers", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], js: "g.grow(30, 0, 1); g.world.hero.safe = 99999; g.world.foes[0].mode = 'stun'; g.world.foes[0].hold = 999", run: [[6, HIT], [1, HIT, true]] },
   // 마그눔 오푸스: 루베도에서 불의 속성흔을 흡수한 채 벤다. 궤적과 숫자가 불의 색이다
   { name: "infuse", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], js: "g.grow(60, 3, 60); Object.assign(g.world.hero, { safe: 99999, infuse: 'fire' }); g.world.hero.buffs.fire = 9999; g.world.foes[0].mode = 'stun'; g.world.foes[0].hold = 999", run: [[1, HIT], [3, HIT, true], [2, HIT, true], [2, HIT, true], [4, HIT, true], [3, HIT, true], [3, HIT, true]] },
+  // 스킬2 트란스무타티오: 불과 공기를 지닌 채 쓴다. 파동이 불의 색으로 날아가고 용해가 걸린다
+  { name: "trans", kind: "lifir", look: [0, 0.2, 5.6], at: [4.6, -2, -Math.PI / 2], js: "Object.assign(g.world.hero.buffs, { fire: 300, air: 300 }); Object.assign(g.world.hero, { infuse: 'fire', safe: 99999 }); g.world.foes[0].mode = 'stun'; g.world.foes[0].hold = 999", run: [[1, { skill2: true }], [4, {}, true], [5, {}, true], [3, {}, true], [1, {}, true], [1, {}, true], [8, {}, true], [1, {}, true], [2, {}, true], [3, {}, true]] },
+  // 버스트 프로이엑티오: 용해가 걸린 기계에게. 모으고, 찌르고, 세 번 솟구치고, 터진다
+  { name: "burst", kind: "lifir", look: [0, 0.2, 6.4], at: [4.4, -2, -Math.PI / 2], js: "Object.assign(g.world.hero, { burst: 100, safe: 99999 }); Object.assign(g.world.foes[0], { mode: 'stun', hold: 999, melt: 400, burn: 490 })", run: [[1, { burst: true }], [14, {}, true], [8, {}, true], [8, {}, true], [5, {}, true], [1, {}, true], [4, {}, true], [4, {}, true], [8, {}, true], [5, {}, true], [1, {}, true], [4, {}, true], [8, {}, true], [16, {}, true], [14, {}, true]] },
+  // 쓰러졌다가 일어난다
+  { name: "down", kind: "lifir", look: [0, 0.18, 4.6], at: [6.1, -2, -Math.PI / 2], foe: true, js: "g.world.hero.hp = 1", run: (left) => [[left - 1, {}], [2, {}, true], [4, {}, true], [4, {}, true], [4, {}, true], [8, {}, true], [34, {}, true], [8, {}, true], [8, {}, true], [8, {}, true]] },
+  // 기둥 앞에 서도 카메라가 기둥 속으로 들어가지 않는다
+  { name: "camera", kind: "lifir", at: [4.667, 9.3, 0], run: [[2, {}, true]] },
+  { name: "camera-side", kind: "lifir", look: [Math.PI / 2, 0.26, 5.4], at: [3.3, 10.45, 0], run: [[2, {}, true]] },
   { name: "wide", kind: "lif", look: [0.9, 0.5, 7], at: [3, 3], run: [[6, {}, true]] },
 ];
 

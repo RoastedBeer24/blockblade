@@ -40,7 +40,7 @@ export class Chase {
     if (heavy) this.punch = 1;
   }
 
-  update(x: number, y: number, z: number, dt: number, bounds: { x0: number; x1: number; z0: number; z1: number }, snap = false): void {
+  update(x: number, y: number, z: number, dt: number, bounds: { x0: number; x1: number; z0: number; z1: number }, snap = false, blocks: { x: number; z: number; hw: number; hd: number; top: number; base: number }[] = []): void {
     // 뛰어오를 때는 높이의 절반만 따라간다. 화면이 덜 출렁이고 뛴 높이가 보인다
     const want = new THREE.Vector3(x, 1.2 + y * 0.5, z);
     this.at.lerp(want, snap ? 1 : Math.min(1, dt * 11));
@@ -53,15 +53,34 @@ export class Chase {
     if (back.z > 1e-4) far = Math.min(far, (bounds.z1 + m - this.at.z) / back.z);
     if (back.z < -1e-4) far = Math.min(far, (bounds.z0 - m - this.at.z) / back.z);
     if (back.y < -1e-4) far = Math.min(far, (0.3 - this.at.y) / back.y);
+    // 상자와 기둥 뒤로 들어가지 않는다: 주인공에게서 카메라로 가는 선이 덩어리에 닿으면 그 앞에서 멈춘다
+    for (const b of blocks) {
+      const g = 0.22, lo = [b.x - b.hw - g, b.base - g, b.z - b.hd - g], hi = [b.x + b.hw + g, b.top + g, b.z + b.hd + g], o = [this.at.x, this.at.y, this.at.z], d = [back.x, back.y, back.z];
+      let t0 = 0, t1 = far;
+      for (let k = 0; k < 3 && t0 <= t1; k++) {
+        if (Math.abs(d[k]) < 1e-6) (o[k] < lo[k] || o[k] > hi[k]) && (t1 = -1);
+        else {
+          const a = (lo[k] - o[k]) / d[k], c2 = (hi[k] - o[k]) / d[k];
+          t0 = Math.max(t0, Math.min(a, c2));
+          t1 = Math.min(t1, Math.max(a, c2));
+        }
+      }
+      // 보는 점이 이미 덩어리 안이면(덩어리에 바짝 붙었을 때) 그 덩어리는 넘긴다
+      if (t0 <= t1 && t0 > 0.05) far = Math.min(far, t0);
+    }
     // 다가갈 때는 곧바로, 물러날 때는 천천히. 벽을 스칠 때 화면이 튀지 않는다
     this.reach = snap || far < this.reach ? far : this.reach + (far - this.reach) * Math.min(1, dt * 6);
     const eye = this.at.clone().addScaledVector(back, Math.max(1.2, this.reach));
+    // 벽이나 기둥에 밀려 바짝 붙었을 때는 머리 위로 올라가 내려다본다. 뒤통수가 화면을 가리지 않는다
+    const squeeze = Math.max(0, Math.min(1, (2.4 - this.reach) / 1.2)), aim = this.at.clone();
+    eye.y += squeeze * 0.55;
+    aim.y += squeeze * 0.38;
     this.clock += dt;
     this.shake *= Math.exp(-dt * 12);
     this.punch *= Math.exp(-dt * 7);
     const s = this.shake, t = this.clock * 70;
     this.camera.position.copy(eye);
-    this.camera.lookAt(this.at);
+    this.camera.lookAt(aim);
     // 흔들림은 화면의 옆과 위아래로만. 앞뒤로 흔들면 멀미가 난다
     this.camera.translateX(Math.sin(t * 1.3) * s);
     this.camera.translateY(Math.cos(t * 1.7) * s * 0.8);

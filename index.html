@@ -13,7 +13,7 @@
     <div id="hud">
       <div id="place">위그드라실 본부 · 훈련장</div>
       <div id="count"></div>
-      <div id="status"><span id="lock"></span><span id="dash"></span><span id="skill"></span></div>
+      <div id="status"><span id="lock"></span><span id="dash"></span><span id="skill"></span><span id="skill2"></span></div>
       <div id="pain"></div>
       <div id="toast"></div>
       <div id="foehp"><i></i><b><i></i></b><span></span><em></em></div>
@@ -22,10 +22,12 @@
       <div id="level"></div>
       <div id="xp"><i></i></div>
       <div id="hp"><i></i></div>
+      <div id="burst"><i></i><span>프로이엑티오 <b>R</b></span></div>
       <div id="keys">
         <b>WASD</b> 걷기 · <b>Shift</b> 대시 (두 번까지 모인다), 누르고 있으면 달리기 · <b>Space</b> 뛰어오르기 (길게 누르면 높이) · <b>Q</b> 표적 고정 (길게 누르면 해제)<br />
         <b>왼쪽 단추</b> 베기 (누르고 있으면 이어진다) · <b>Alt + 왼쪽</b> 강공격 · <b>오른쪽 단추</b> 받아치기 (신호가 번쩍인 뒤, 닿기 직전에)<br />
-        <b>Alt + 오른쪽</b> 디솔루티오 (용해를 건다) · 대시 중 공격 <b>수블리마티오</b> · 받아치거나 흘린 뒤 공격 <b>픽사티오</b> · 흐트러진 상대에게 <b>F</b> 카푸트 모르투움<br />
+        <b>Alt + 오른쪽</b> 디솔루티오 (용해를 건다) · <b>E</b> 트란스무타티오 (지닌 속성을 태워 파동을 낸다) · <b>R</b> 프로이엑티오 (게이지가 다 차면) <br />
+        대시 중 공격 <b>수블리마티오</b> · 받아치거나 흘린 뒤 공격 <b>픽사티오</b> · 흐트러진 상대에게 <b>F</b> 카푸트 모르투움<br />
         스킬로 낸 피해와 용해의 불은 <b>속성흔</b>을 남긴다. 다가가면 흡수되어 강화가 걸린다 (왼쪽의 기둥 셋은 물·공기·흙의 훈련용 발생기)<br />
         <b>Tab</b> 성장 (레벨, 승급, 훈련 기계의 레벨) · <b>마우스</b> 둘러보기 · <b>휠</b> 거리 · <b>C</b> 리피르 ↔ 리프 · <b>Esc</b> 마우스 풀기 · <b>← →</b> 마우스 없이 돌기
       </div>
@@ -34,7 +36,7 @@
       <div>
         <h2>성장 <button data-act="close">닫기 (Tab)</button></h2>
         <p id="g-me"></p>
-        <p class="row"><button data-act="up1">레벨 +1</button><button data-act="up10">레벨 +10</button><button data-act="cap">최대 레벨</button><button data-act="ascend" id="g-ascend">승급</button><button data-act="reset">처음으로</button><button data-act="max">최대 단계로</button></p>
+        <p class="row"><button data-act="up1">레벨 +1</button><button data-act="up10">레벨 +10</button><button data-act="cap">최대 레벨</button><button data-act="ascend" id="g-ascend">승급</button><button data-act="reset">처음으로</button><button data-act="max">최대 단계로</button><button data-act="burst">버스트 채우기</button></p>
         <p class="note">훈련장은 최대 단계(60레벨 루베도, 기계 60레벨)에서 시작한다. 여기서 레벨을 바로 바꾼다. 승급의 재료는 아직 정해지지 않았다.</p>
         <ul id="g-stages"></ul>
         <ul id="g-slots"></ul>

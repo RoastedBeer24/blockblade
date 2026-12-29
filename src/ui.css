@@ -20,7 +20,7 @@ canvas#view { display: block; width: 100%; height: 100%; }
 #start.gone { display: none; }
 #buffs { position: absolute; left: 22px; bottom: 164px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; }
 #foehp.melt > span { color: #ff8a3a; }
-#hp { position: absolute; left: 22px; bottom: 144px; width: 240px; height: 10px; background: #0b0d14cc; border: 1px solid #3a4456; }
+#hp { position: absolute; left: 22px; bottom: 176px; width: 240px; height: 10px; background: #0b0d14cc; border: 1px solid #3a4456; }
 #hp i { display: block; height: 100%; background: #6fe3a0; transition: width 0.12s; }
 #hp.low i { background: #ff6a5a; }
 #foehp { position: absolute; display: none; width: 96px; height: 7px; margin: -4px 0 0 -48px; background: #0b0d14cc; border: 1px solid #5a4a30; }
@@ -36,10 +36,18 @@ canvas#view { display: block; width: 100%; height: 100%; }
 #pain { position: absolute; inset: 0; box-shadow: inset 0 0 140px 30px #c8201866; opacity: 0; }
 #pain.on { animation: pain 0.5s ease-out; }
 @keyframes pain { 0% { opacity: 1; } 100% { opacity: 0; } }
-#level { position: absolute; left: 22px; bottom: 176px; font-size: 14px; font-weight: 700; color: #e8ecf2; }
-#xp { position: absolute; left: 22px; bottom: 166px; width: 240px; height: 3px; background: #0b0d14cc; }
+#burst { position: absolute; left: 22px; bottom: 160px; width: 240px; height: 7px; background: #0b0d14cc; border: 1px solid #3a4456; }
+#burst i { display: block; height: 100%; background: #9a7cf0; transition: width 0.15s; }
+#burst span { position: absolute; left: 248px; top: -6px; font-size: 12px; color: #7c8794; white-space: nowrap; }
+#burst span b { color: #aeb8c6; }
+#burst.full { border-color: #d0b0ff; box-shadow: 0 0 10px #b48cff; }
+#burst.full i { background: #e0d0ff; }
+#burst.full span, #burst.full span b { color: #e0d0ff; font-weight: 700; }
+#skill2.wait { color: #7c8794; }
+#level { position: absolute; left: 22px; bottom: 208px; font-size: 14px; font-weight: 700; color: #e8ecf2; }
+#xp { position: absolute; left: 22px; bottom: 198px; width: 240px; height: 3px; background: #0b0d14cc; }
 #xp i { display: block; height: 100%; background: #8cecff; }
-#buffs { bottom: 200px; }
+#buffs { bottom: 232px; }
 #foehp > em { position: absolute; left: -44px; top: -5px; font-size: 12px; font-style: normal; font-weight: 700; color: #ffd9a0; }
 #pops span { position: absolute; font-size: 17px; font-weight: 800; transform: translate(-50%, -50%); animation: pop 0.8s ease-out forwards; text-shadow: 0 1px 0 #0b0d14, 0 0 4px #0b0d14; }
 #pops span.big { font-size: 26px; }
@@ -93,6 +101,12 @@ body.touch #tips { display: block; }
 #tops { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); right: calc(env(safe-area-inset-right, 0px) + 12px); display: flex; gap: 8px; }
 #tops button { pointer-events: auto; touch-action: none; font: inherit; font-size: 13px; font-weight: 600; padding: 8px 15px; color: #e8ecf2; background: #141a28a6; border: 1px solid #8cecff80; border-radius: 17px; }
 body.touch #keys, body.touch #count, body.touch #status { display: none; }
+body.touch #burst { display: none !important; }
+#btns [data-b="skill2"] { border-color: #9ce8b0b0; font-size: 10px; letter-spacing: -0.3px; }
+#btns [data-b="skill2"].wait em { font-size: 17px; color: #e8ecf2; }
+#btns [data-b="burst"] { font-size: 11px; border-color: #b48cffb0; background: conic-gradient(#7a5cd0cc calc(var(--p, 0) * 1%), #141a28a6 0); }
+#btns [data-b="burst"].full { color: #ffffff; border-color: #e0d0ff; box-shadow: 0 0 18px #b48cff; animation: fatal 0.7s ease-in-out infinite alternate; }
+#btns button.off { display: none; }
 body.touch #place { top: calc(env(safe-area-inset-top, 0px) + 10px); left: calc(env(safe-area-inset-left, 0px) + 14px); font-size: 12px; }
 body.touch #level { top: calc(env(safe-area-inset-top, 0px) + 30px); bottom: auto; left: calc(env(safe-area-inset-left, 0px) + 14px); font-size: 13px; }
 body.touch #xp { top: calc(env(safe-area-inset-top, 0px) + 51px); bottom: auto; left: calc(env(safe-area-inset-left, 0px) + 14px); width: 170px; }

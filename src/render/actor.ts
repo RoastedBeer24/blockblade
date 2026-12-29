@@ -4,7 +4,7 @@
 
 import * as THREE from "three";
 import { blowOf } from "../sim/game";
-import { DISMISS, HEAVY, PLUNGE, SKILL } from "../sim/rules";
+import { DISMISS, HEAVY, PLUNGE, SKILL, TRANS } from "../sim/rules";
 import { DT, TICK_HZ, type Element, type Fighter } from "../sim/types";
 import { ELEMENTS } from "./elements";
 import { loadModel, type Model } from "./models";
@@ -18,7 +18,7 @@ export const openModel = async (name: string): Promise<Model> => loadModel(await
 /** 한 걸음 한 바퀴가 제 속도로 도는 이동 속도. 이보다 빠르면 동작도 그만큼 빨라진다. */
 const PACE = { walk: 2.2, run: 4.4 };
 /** 규칙의 진행에 맞춰 트는 동작들. 나머지는 되풀이해 튼다. */
-const TIMED = /^(attack|heavy|skill|rush|counter|fatal|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
+const TIMED = /^(attack|heavy|skill|rush|counter|fatal|trans|burst|deflect|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
 /** 한 팔에만 덮어씌우는 동작들. 온몸의 동작과 섞지 않고 따로 돌린다. */
 const LAYERS = ["dismiss"];
 const ARM = ["armR", "foreR", "blade"];
@@ -57,6 +57,11 @@ export class Actor {
   private dismissT = -1;
   private landT = 9;
   private fallT = 0;
+  /** 받아친 뒤 지난 시간 (초). 그 직후에 서 있으면 쳐내는 동작을 튼다. */
+  private deflectT = 9;
+  deflect(): void {
+    this.deflectT = 0;
+  }
   private sword: { bone: THREE.Object3D; root: THREE.Vector3; inner: THREE.Vector3; tip: THREE.Vector3; mid: THREE.Vector3; u: { uReveal: { value: number }; uFlash: { value: number }; uHeat: { value: number } } } | null = null;
 
   constructor(private model: Model) {
@@ -173,7 +178,7 @@ export class Actor {
   draw(h: Fighter, dt: number, alpha: number, frozen: boolean): void {
     const p = this.prev, n = this.now, turn = Math.atan2(Math.sin(n.yaw - p.yaw), Math.cos(n.yaw - p.yaw));
     const x = p.x + (n.x - p.x) * alpha, y = p.y + (n.y - p.y) * alpha, z = p.z + (n.z - p.z) * alpha, yaw = p.yaw + turn * alpha;
-    if (!frozen) (this.summonT += dt), (this.landT += dt);
+    if (!frozen) (this.summonT += dt), (this.landT += dt), (this.deflectT += dt);
 
     // 무엇을 틀 것인가
     const sec = (h.t + (frozen ? 0 : alpha)) * DT, air = h.mode === "free" && h.air;
@@ -188,6 +193,8 @@ export class Actor {
       (clip = "plunge"), (at = h.landed < 0 ? Math.min(sec, (land - 1) * DT) : (land + h.t - h.landed + (frozen ? 0 : alpha)) * DT), (window = [PLUNGE.hang, land + 2]);
     } else if (air) (clip = h.vy > 0 ? "jump" : "fall"), (at = h.vy > 0 ? sec : this.fallT);
     // 검을 든 채 걷고 달리는 동작은 따로 있다: 검을 몸 뒤로 눕혀 끌고, 검을 든 팔은 흔들지 않는다
+    // 받아친 직후에 가만히 서 있으면 상대의 무기를 쳐내는 동작이 나온다. 움직이거나 공격하면 그쪽이 앞선다
+    else if (this.deflectT < 14 * DT && h.speed < 0.6) (clip = "deflect"), (at = this.deflectT);
     else if (h.speed > 0.3) clip = (h.speed > 3.6 ? "run" : "walk") + (h.armed > 0 && this.actions.has("runArmed") ? "Armed" : "");
     else if (this.landT < 7 * DT) (clip = "land"), (at = this.landT);
     this.fallT = clip === "fall" ? this.fallT + (frozen ? 0 : dt) : 0;
@@ -206,7 +213,7 @@ export class Actor {
     if (s && swinging && !frozen && !again) {
       const cont = l.trail && l.clip === clip && at! > l.sec, steps = cont ? Math.max(1, Math.min(6, Math.ceil((at! - l.sec) * 150))) : 1;
       // 디솔루티오는 달궈진 칼의 붉은 궤적을, 나머지는 푸른 궤적을 남긴다
-      const hot = h.mode === "attack" && h.move === "skill", dyed = !hot && this.tint && this.tint !== "ether" && (h.mode === "plunge" || h.move === "combo" || h.move === "heavy") ? this.trailOf[this.tint] : null, trail = hot ? this.trailHot : (dyed ?? this.trail);
+      const hot = h.mode === "attack" && h.move === "skill", tone = h.mode === "attack" && h.move === "trans" ? h.tone : !hot && (h.mode === "plunge" || h.move === "combo" || h.move === "heavy") ? this.tint : null, dyed = tone && tone !== "ether" ? this.trailOf[tone] : null, trail = hot ? this.trailHot : (dyed ?? this.trail);
       if (!cont) trail.cut();
       for (let k = 1; k <= steps; k++) {
         const f = k / steps, dy = Math.atan2(Math.sin(yaw - l.yaw), Math.cos(yaw - l.yaw));
@@ -215,7 +222,7 @@ export class Actor {
         this.pose(clip, cont ? l.sec + (at! - l.sec) * f : at);
         this.root.updateMatrixWorld(true);
         // 강공격은 칼날 전체가 굵은 띠를 남긴다
-        trail.add(s.bone.localToWorld(((h.move === "heavy" || h.move === "fatal" || hot) && h.mode === "attack" ? s.root : s.inner).clone()), s.bone.localToWorld(s.tip.clone()));
+        trail.add(s.bone.localToWorld(((h.move === "heavy" || h.move === "fatal" || h.move === "trans" || h.move === "burst" || hot) && h.mode === "attack" ? s.root : s.inner).clone()), s.bone.localToWorld(s.tip.clone()));
       }
     } else {
       this.place(x, y, z, yaw);
@@ -256,7 +263,7 @@ export class Actor {
     for (const [name, bone] of this.model.bones) if (name.startsWith("face_")) bone.visible = name === `face_${mood}`;
     // 검: 싸울 때 손잡이부터 채워지며 나타나고, 거둘 때 칼끝부터 사라진다
     if (s) {
-      const going = this.dismissT >= 0, charged = h.mode === "attack" && (h.move === "fatal" || h.move === "counter" || (h.move === "skill" && h.t < SKILL.hits[0] + 8) || (h.move === "heavy" && h.t > 3 && h.t < HEAVY.hits[0] + 3));
+      const going = this.dismissT >= 0, charged = h.mode === "attack" && (h.move === "fatal" || h.move === "counter" || h.move === "burst" || (h.move === "trans" && h.t < TRANS.hits[0] + 6) || (h.move === "skill" && h.t < SKILL.hits[0] + 8) || (h.move === "heavy" && h.t > 3 && h.t < HEAVY.hits[0] + 3));
       s.bone.visible = h.armed > 0 || going;
       s.u.uReveal.value = going ? 1 - Math.max(0, Math.min(1, (this.dismissT - SCATTER[0]) / (SCATTER[1] - SCATTER[0]))) : Math.min(1, this.summonT / SUMMON);
       // 디솔루티오를 쓰는 동안은 칼날이 붉게 달아오른다 (준비하는 동안 점점 뜨거워진다)

@@ -13,8 +13,9 @@ import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
 import { ascend, createWorld, facing, fatalTarget, setFoeLevel, setLevel, standing, step, targets, turn, yawOf } from "./sim/game";
 import { mountTouch, type Pad } from "./touch";
+import { Waves } from "./render/wave";
 import { BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
-import { DASH, FOE, LOCK } from "./sim/rules";
+import { BURST, DASH, FOE, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
 
 type Kind = "lifir" | "lif";
@@ -27,7 +28,8 @@ const scene = new THREE.Scene(), chase = new Chase(), fx = new FxLayer(), world 
 const toMax = (): void => { world.grow.stage = STAGES.length - 1; setLevel(world, MAX_LEVEL); setFoeLevel(world, MAX_LEVEL); };
 toMax();
 addLights(scene);
-scene.add(buildStage(), fx.group);
+const waves = new Waves();
+scene.add(buildStage(), fx.group, waves.group);
 
 // ---- 모델
 const actors = new Map<Kind, Actor>();
@@ -69,7 +71,7 @@ const ready = (async () => {
 // ---- 조작
 /** 마우스를 잡는다. 막힌 페이지에서는 거절되므로 조용히 넘어간다 (그때는 단추를 누른 채 끌어서 돈다). */
 const grab = () => void (pad || Promise.resolve(canvas.requestPointerLock?.()).catch(() => {}));
-const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false };
+const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false };
 /** 이보다 짧게 눌렀다 떼면 짧게 누른 것이다 (초): 제자리의 Shift는 뒤로 물러나기, Q는 표적 고르기. Q를 이보다 길게 누르면 표적을 푼다. */
 const TAP = 0.22, HOLD = 0.4;
 /** 스틱을 옆으로 끝까지 밀었을 때 카메라가 따라 도는 빠르기 (라디안/초). */
@@ -101,7 +103,7 @@ function readInput(): Input {
   const len = Math.hypot(mx, mz);
   if (len > 1) (mx /= len), (mz /= len);
   const i: Input = { mx, mz, run: shiftAt >= 0 || !!pad?.run, attack: attacking || !!pad?.attack, jumpHeld: held.has("Space") || !!pad?.jumpHeld, ...tapped };
-  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = false;
+  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = tapped.skill2 = tapped.burst = false;
   if (pad) for (const k of Object.keys(pad.taps) as (keyof Pad["taps"])[]) (pad.taps[k] && (i[k] = true), (pad.taps[k] = false));
   return i;
 }
@@ -148,6 +150,8 @@ if (!shot) {
     if (e.code === "Space") (tapped.jump = true), e.preventDefault();
     if (e.code === "KeyQ") qAt = now();
     if (e.code === "KeyF") tapped.fatal = true;
+    if (e.code === "KeyE") tapped.skill2 = true;
+    if (e.code === "KeyR") tapped.burst = true;
     if (e.code === "Tab") (e.preventDefault(), toggleGrow());
     if (e.code === "KeyC" && hero) pick(kind === "lifir" ? "lif" : "lifir");
   });
@@ -181,9 +185,13 @@ if (!shot) {
 
 // ---- 한 틱과 한 장
 const marks = new Map<Trace, () => void>(), buffEl = document.getElementById("buffs")!;
+const skill2El = document.getElementById("skill2")!, burstEl = document.getElementById("burst")!, burstFill = burstEl.firstElementChild as HTMLElement;
 const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!, dashEl = document.getElementById("dash")!;
 const hpEl = document.getElementById("hp")!, hpFill = hpEl.firstElementChild as HTMLElement, foeEl = document.getElementById("foehp")!, foeFill = foeEl.children[0] as HTMLElement, poiseFill = foeEl.children[1].firstElementChild as HTMLElement, tagEl = foeEl.children[2] as HTMLElement, toastEl = document.getElementById("toast")!, popsEl = document.getElementById("pops")!, growEl = document.getElementById("grow")!, levelEl = document.getElementById("level")!, xpFill = document.getElementById("xp")!.firstElementChild as HTMLElement, foeLv = foeEl.children[3] as HTMLElement, painEl = document.getElementById("pain")!;
 const feet = () => new THREE.Vector3(world.hero.x, world.hero.y + 0.02, world.hero.z);
+/** 버스트를 모으는 동안 검에 붙어 있는 이펙트를 거두는 손잡이, 에테르의 색. */
+let gather: (() => void) | null = null;
+const ETHER = ["#0a1428", "#16345c", "#2b6a9c", "#4aa8d8", "#8cecff", "#d8f8ff", "#ffffff"];
 /** 칼날이 화면에서 놓인 각도와 길이 (이펙트의 픽셀). 흩어지는 조각이 칼날을 따라 나오게 한다. */
 function bladeOnScreen(a: Actor): { at: THREE.Vector3; tilt: number; len: number } | null {
   const b = a.bladeAt();
@@ -202,7 +210,7 @@ function onEvents(events: Event[]): void {
       const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1, at = (y: number) => new THREE.Vector3(e.x - (ox / d) * 0.3, y, e.z - (oz / d) * 0.3);
       if (e.move === "fatal" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 1.1 }), chase.jolt(0.3, true));
       // 강공격과 디솔루티오는 불꽃도 흔들림도 크다. 디솔루티오의 불꽃은 달궈진 칼의 색이다
-      const hot = e.move === "skill", big = e.move === "heavy" || hot || (e.move === "fatal" && e.last);
+      const hot = e.move === "skill", big = e.move === "heavy" || hot || e.move === "trans" || ((e.move === "fatal" || e.move === "burst") && e.last);
       fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7, with: hot ? { palette: PAL.fire } : undefined });
       chase.jolt(big ? 0.2 : e.heavy ? 0.07 : 0.03, e.heavy);
       if (big) pad?.buzz(15);
@@ -220,6 +228,35 @@ function onEvents(events: Event[]): void {
       const a = hero;
       fx.spawn("summon", feet(), { seed: world.tick + 5, scale: 0.85, follow: () => a.bladeAt()?.tip ?? feet() });
     } else if (e.kind === "swing" && e.move === "skill") toast("디솔루티오");
+    else if (e.kind === "swing" && e.move === "trans" && hero) {
+      const a = hero;
+      fx.spawn("summon", feet(), { seed: world.tick + 3, scale: 0.9, follow: () => a.bladeAt()?.tip ?? feet() });
+      toast("트란스무타티오");
+    } else if (e.kind === "swing" && e.move === "burst" && hero) {
+      // 버스트: 세운 검으로 에테르가 모여든다. 내쏘기 직전까지 이어진다
+      const a = hero;
+      gather?.();
+      gather = fx.spawn("arcane/spell-charge", feet(), { seed: world.tick, scale: 0.9, hold: true, with: { palette: ETHER }, follow: () => a.bladeAt()?.mid ?? feet() });
+      chase.jolt(0.05, true);
+      toast("프로이엑티오");
+    } else if (e.kind === "wave") {
+      const c = ELEMENTS[e.el];
+      waves.fire(e.x, e.z, e.yaw, e.reach, { hot: c.hot, mid: c.mid, cool: c.mid, deep: c.deep });
+      chase.jolt(0.12, true);
+      pad?.buzz(15);
+      // 태운 속성마다 발밑에서 그 색이 타오른다
+      e.els.forEach((el, k) => fx.spawn("absorb", feet(), { seed: world.tick + k, scale: 0.9, with: { hot: ELEMENTS[el].hot, mid: ELEMENTS[el].mid, deep: ELEMENTS[el].deep } }));
+    } else if (e.kind === "erupt") {
+      gather?.();
+      gather = null;
+      fx.spawn("erupt", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: e.last ? 1.5 : 0.9 + e.n * 0.12, with: { big: e.last ? 1 : 0 } });
+      if (e.last) fx.spawn("explosions/plasma-explosion", new THREE.Vector3(e.x, h.y + 0.7, e.z), { seed: world.tick, scale: 1.7 });
+      chase.jolt(e.last ? 0.4 : 0.1, true);
+      pad?.buzz(e.last ? 45 : 12);
+    } else if (e.kind === "detonate") {
+      fx.spawn("explosions/plasma-explosion", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick + 7, scale: 1.2, with: { palette: PAL.fire } });
+      toast(e.n > 1 ? `상태 폭발 ×${e.n}` : "상태 폭발");
+    }
     else if (e.kind === "swing" && e.move === "rush") toast("수블리마티오");
     else if (e.kind === "absorb" && hero) {
       const a = hero, c = ELEMENTS[e.el];
@@ -236,6 +273,7 @@ function onEvents(events: Event[]): void {
       fx.spawn("impacts/parry", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick, scale: 0.85 });
       chase.jolt(0.16, true);
       pad?.buzz(25);
+      hero?.deflect();
       toast("받아치기!");
     } else if (e.kind === "dodged") toast("회피!");
     else if (e.kind === "broken") {
@@ -278,9 +316,9 @@ function pop(text: string, at: THREE.Vector3, color: string, big: boolean): void
 // ---- 성장의 창 (Tab): 레벨, 승급, 능력치를 보고 훈련장에서는 바로 바꾼다
 const SLOTS: [keyof typeof UNLOCK, string, boolean][] = [
   ["passive1", "패시브1 알케미아", true], ["skill1", "스킬1 디솔루티오", true], ["dash", "대시 스킬 수블리마티오", true], ["counter", "반격 스킬 픽사티오", true], ["fatal", "치명 스킬 카푸트 모르투움", true],
-  ["chain", "연계 스킬 코니웅크티오", false], ["burst", "버스트 프로이엑티오", false], ["skill2", "스킬2 트란스무타티오", false], ["passive2", "패시브2 마그눔 오푸스", true],
+  ["chain", "연계 스킬 코니웅크티오", false], ["burst", "버스트 프로이엑티오", true], ["skill2", "스킬2 트란스무타티오", true], ["passive2", "패시브2 마그눔 오푸스", true],
 ];
-const BOOSTS = ["", "용해가 1.5배 오래 가고, 속성흔을 더 멀리서 끌어온다", "수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 두 배 오래 굳힌다", "카푸트 모르투움이 속성흔을 남기고, 흡수한 속성이 검에 깃든다"];
+const BOOSTS = ["", "용해가 1.5배 오래 가고, 속성흔을 더 멀리서 끌어온다", "수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 두 배 오래 굳힌다", "카푸트 모르투움이 속성흔을 남기고, 프로이엑티오가 상태를 더 크게 터뜨리고, 흡수한 속성이 검에 깃든다"];
 function paintGrow(): void {
   const g = world.grow, me = heroStats(world), cap = STAGES[g.stage].cap, f = world.foes[0], them = foeStats(f?.level ?? 1), top = g.level >= cap;
   levelEl.textContent = `Lv.${g.level} · ${STAGES[g.stage].name}`;
@@ -306,6 +344,7 @@ growEl.addEventListener("click", (e) => {
   if (act === "ascend") onEvents(ascend(world));
   if (act === "reset") ((g.stage = 0), setLevel(world, 1));
   if (act === "max") toMax();
+  if (act === "burst") world.hero.burst = BURST.max;
   if (act === "foe-1") setFoeLevel(world, (f?.level ?? 1) - 1);
   if (act === "foe+1") setFoeLevel(world, (f?.level ?? 1) + 1);
   if (act === "foe+10") setFoeLevel(world, (f?.level ?? 1) + 10);
@@ -350,6 +389,16 @@ function draw(dt: number, alpha: number): void {
   }
   // 반격이 나갈 수 있는 동안은 그것부터 알린다
   skillEl.textContent = world.hero.counter > 0 ? "픽사티오 가능 (공격)" : world.hero.cool > 0 ? `디솔루티오 ${(world.hero.cool * DT).toFixed(1)}초` : "디솔루티오 준비됨";
+  // 스킬2와 버스트: 열린 단계에서만 보인다
+  const has2 = unlocked(world.grow.stage, "skill2"), hasB = unlocked(world.grow.stage, "burst"), full = world.hero.burst >= BURST.max;
+  const text2 = !has2 ? "" : world.hero.cool2 > 0 ? `트란스무타티오 ${(world.hero.cool2 * DT).toFixed(1)}초` : "트란스무타티오 준비됨 (E)";
+  if (skill2El.textContent !== text2) skill2El.textContent = text2;
+  skill2El.classList.toggle("wait", world.hero.cool2 > 0);
+  burstEl.style.display = hasB ? "" : "none";
+  burstFill.style.width = `${(world.hero.burst / BURST.max) * 100}%`;
+  burstEl.classList.toggle("full", full);
+  // 버스트를 모으다 끊기면(쓰러지거나 해서) 모이던 빛을 거둔다
+  if (gather && !(world.hero.mode === "attack" && world.hero.move === "burst")) (gather(), (gather = null));
   skillEl.classList.toggle("hot", world.hero.counter > 0);
   skillEl.classList.toggle("wait", world.hero.cool > 0);
   // 속성흔: 규칙에 새로 생긴 것은 띄우고, 사라진 것은 거둔다. 끌려오는 흔을 이펙트가 따라간다
@@ -365,7 +414,7 @@ function draw(dt: number, alpha: number): void {
   if (buffEl.innerHTML !== text) buffEl.innerHTML = text;
   const pips = "◆".repeat(world.hero.dashes) + "◇".repeat(DASH.charges - world.hero.dashes);
   if (dashEl.textContent !== `대시 ${pips}`) dashEl.textContent = `대시 ${pips}`;
-  pad?.paint({ cool: world.hero.cool * DT, dashes: world.hero.dashes, charges: DASH.charges, fatal: fatalTarget(world) !== null, counter: world.hero.counter > 0, locked: world.lock >= 0 });
+  pad?.paint({ cool: world.hero.cool * DT, dashes: world.hero.dashes, charges: DASH.charges, fatal: fatalTarget(world) !== null, counter: world.hero.counter > 0, locked: world.lock >= 0, cool2: has2 ? world.hero.cool2 * DT : -1, burst: hasB ? world.hero.burst / BURST.max : -1 });
   hero?.draw(world.hero, dt, alpha, world.stop > 0);
   world.foes.forEach((f, k) => foes[k]?.draw(f, dt, alpha, world.stop > 0));
   // 허수아비: 맞은 쪽으로 기울었다가 몇 번 흔들리며 돌아온다
@@ -378,8 +427,9 @@ function draw(dt: number, alpha: number): void {
     sway.rotation.set(a * lz, 0, -a * lx);
   });
   const p = hero?.root.position;
-  chase.update(p?.x ?? 0, p?.y ?? 0, p?.z ?? 0, dt, world.bounds);
+  chase.update(p?.x ?? 0, p?.y ?? 0, p?.z ?? 0, dt, world.bounds, false, world.blocks);
   fx.update(dt, chase.camera);
+  waves.update(world.stop > 0 ? 0 : dt);
   renderer.render(scene, chase.camera);
   // 체력: 주인공의 것은 화면 아래에, 훈련 기계의 것은 그 머리 위에
   const hp = world.hero.hp / heroStats(world).hp;
@@ -441,7 +491,7 @@ if (shot) {
       panel: toggleGrow,
       lock: (k: number) => (k < 0 ? setLock(-1) : k === 9 ? nextLock() : setLock(k)),
       step: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) (tick({ ...NO_INPUT, ...i }), draw(DT, 1)); },
-      look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, world.bounds, true); draw(0, 1); },
+      look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, world.bounds, true, world.blocks); draw(0, 1); },
     },
   });
 } else {

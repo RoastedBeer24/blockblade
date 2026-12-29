@@ -16,9 +16,11 @@ import * as summon from "../art/fx/summon";
 import * as trace from "../art/fx/trace";
 import * as absorb from "../art/fx/absorb";
 import * as warn from "../art/fx/warn";
+import * as erupt from "../art/fx/erupt";
+import * as spellCharge from "pixelfx/fx/arcane/spell-charge";
 import * as bluntHit from "pixelfx/fx/impacts/blunt-hit";
 
-const REGISTRY: Record<string, FxModule> = { "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry, "impacts/ground-slam": groundSlam, "dust-puff": dustPuff as FxModule, summon: summon as FxModule, shards: shards as FxModule, "lock-mark": lockMark as FxModule, trace: trace as FxModule, absorb: absorb as FxModule, warn: warn as FxModule, "impacts/blunt-hit": bluntHit, "melee/double-slash": doubleSlash, "explosions/plasma-explosion": plasma };
+const REGISTRY: Record<string, FxModule> = { "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry, "impacts/ground-slam": groundSlam, "dust-puff": dustPuff as FxModule, summon: summon as FxModule, shards: shards as FxModule, "lock-mark": lockMark as FxModule, trace: trace as FxModule, absorb: absorb as FxModule, warn: warn as FxModule, "impacts/blunt-hit": bluntHit, "melee/double-slash": doubleSlash, "explosions/plasma-explosion": plasma, erupt: erupt as FxModule, "arcane/spell-charge": spellCharge };
 /** 이펙트의 한 픽셀 (칸). 인물의 텍스처보다 조금 굵다. */
 export const PX = 1 / 56;
 

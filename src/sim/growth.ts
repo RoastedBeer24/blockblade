@@ -44,6 +44,8 @@ export const BOOST = {
   sweep: (stage: number) => (stage >= 2 ? 4 : 0),
   fix: (stage: number) => (stage >= 2 ? 50 : 24),
   residue: (stage: number) => stage >= 3,
+  /** 프로이엑티오가 상대에게 걸린 상태 하나를 터뜨릴 때 더하는 피해의 비율. 루베도에서 는다. */
+  pop: (stage: number) => (stage >= 3 ? 0.6 : 0.4),
   /** 검에 깃든 속성이 기본기에 더하는 피해의 비율. */
   infuse: (stage: number) => (stage >= 3 ? 0.25 : 0),
 };

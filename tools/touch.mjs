@@ -122,6 +122,20 @@ try {
     check(`${name}: 디솔루티오`, skill.mode === "attack" && skill.move === "skill", `${skill.mode} ${skill.move}`);
     await wait(700);
     await page.screenshot({ path: `${OUT}/${name}-skill.png` });
+    // 스킬2와 버스트 (게이지를 채워 두고 누른다)
+    await wait(1500);
+    const trans = await tap("skill2");
+    check(`${name}: 트란스무타티오`, trans.mode === "attack" && trans.move === "trans", `${trans.mode} ${trans.move}`);
+    await wait(1800);
+    await page.evaluate(() => (window.__world.hero.burst = 100));
+    await wait(100);
+    const full = await page.evaluate(() => document.querySelector('[data-b="burst"]').classList.contains("full"));
+    check(`${name}: 게이지가 차면 버스트 단추가 빛난다`, full);
+    const burst = await tap("burst", 400);
+    check(`${name}: 프로이엑티오`, burst.mode === "attack" && burst.move === "burst", `${burst.mode} ${burst.move}`);
+    await wait(1200);
+    await page.screenshot({ path: `${OUT}/${name}-burst.png` });
+    await wait(2200);
     await wait(1500);
     // 표적: 허수아비 쪽을 보게 처음으로 되돌린 뒤 짧게 누르면 고정, 길게 누르면 해제
     await page.evaluate(() => Object.assign(window.__world.hero, { x: 0, z: 3.5 }));

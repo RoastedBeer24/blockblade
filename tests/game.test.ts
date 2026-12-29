@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ascend, createWorld, gainXp, setFoeLevel, setLevel, step } from "../src/sim/game";
 import { damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
-import { BODY, BUFF, COMBO, COUNTER, DASH, FATAL, FOE, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE } from "../src/sim/rules";
+import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE, TRANS } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -435,6 +435,114 @@ describe("레벨과 승급", () => {
   });
 });
 
+describe("스킬2와 버스트", () => {
+  /** 최대 단계의 주인공과 60레벨의 기계가 마주 선다. 기계는 멈춰 있다. */
+  const duel = () => {
+    const w = createWorld();
+    w.grow.stage = 3;
+    setLevel(w, 60);
+    setFoeLevel(w, 60);
+    w.dummies = [];
+    w.emitters = [];
+    const f = w.foes[0];
+    Object.assign(f, { mode: "stun", t: 0, hold: 99999 });
+    Object.assign(w.hero, { x: f.x - 2.2, z: f.z, yaw: -Math.PI / 2, safe: 99999 });
+    return { w, f };
+  };
+  it("스킬2는 치트리니타스에서, 버스트는 알베도에서 열린다", () => {
+    const w = createWorld();
+    w.hero.burst = BURST.max;
+    expect(run(w, 3, { skill2: true }).some((e) => e.kind === "swing")).toBe(false);
+    expect(run(w, 3, { burst: true }).some((e) => e.kind === "swing")).toBe(false);
+    // 니그레도에서는 게이지도 차지 않는다
+    w.hero.burst = 0;
+    run(w, 40, { attack: true });
+    expect(w.hero.burst).toBe(0);
+    w.grow.stage = 1;
+    w.hero.burst = BURST.max;
+    expect(run(w, 3, { skill2: true }).some((e) => e.kind === "swing")).toBe(false);
+    expect(run(w, 3, { burst: true }).some((e) => e.kind === "swing" && e.move === "burst")).toBe(true);
+    const w2 = createWorld();
+    w2.grow.stage = 2;
+    expect(run(w2, 3, { skill2: true }).some((e) => e.kind === "swing" && e.move === "trans")).toBe(true);
+  });
+  it("트란스무타티오는 지닌 속성을 모두 태우고, 태운 만큼 아프다", () => {
+    const hit = (buffs: Partial<Record<"fire" | "water" | "air" | "earth" | "ether", number>>) => {
+      const { w, f } = duel();
+      Object.assign(w.hero.buffs, buffs);
+      // 불의 강화는 피해도 올리므로, 여기서는 불을 빼고 견준다
+      step(w, { ...NO_INPUT, skill2: true });
+      const ev = run(w, TRANS.hits[0] + 1);
+      return { w, f, ev, dmg: (ev.find((e) => e.kind === "hit") as { dmg: number }).dmg };
+    };
+    const none = hit({}), two = hit({ water: 100, earth: 100 });
+    expect(two.dmg / none.dmg).toBeCloseTo(1 + TRANS.per * 2, 1);
+    expect(two.w.hero.buffs.water + two.w.hero.buffs.earth).toBe(0);
+    expect(two.w.hero.cool2).toBeGreaterThan(0);
+    // 태울 것이 없으면 에테르의 파동이다
+    expect(none.ev.find((e) => e.kind === "wave")).toMatchObject({ el: "ether", els: [] });
+    expect(two.ev.find((e) => e.kind === "wave")).toMatchObject({ els: ["water", "earth"] });
+  });
+  it("태운 속성마다 효과가 붙는다: 불은 용해, 물은 스킬1, 공기는 대시, 흙은 굳힘, 에테르는 버스트", () => {
+    const { w, f } = duel();
+    Object.assign(f, { mode: "chase", t: 0, rest: 9999 });
+    Object.assign(w.hero.buffs, { fire: 100, water: 100, air: 100, earth: 100, ether: 100 });
+    Object.assign(w.hero, { cool: 200, dashes: 0, burst: 0 });
+    step(w, { ...NO_INPUT, skill2: true });
+    const ev = run(w, TRANS.hits[0] + 1), wave = ev.find((e) => e.kind === "wave") as { reach: number };
+    expect(f.melt).toBeGreaterThan(0);
+    expect(w.hero.cool).toBe(0);
+    expect(w.hero.dashes).toBe(DASH.charges);
+    expect(wave.reach).toBeCloseTo(TRANS.reach + TRANS.far);
+    expect(f.mode).toBe("stun");
+    expect(f.hold).toBe(TRANS.hold);
+    expect(w.hero.burst).toBeGreaterThanOrEqual(TRANS.ether);
+  });
+  it("버스트의 게이지는 때리고, 받아치고, 속성흔을 흡수하면 찬다", () => {
+    const { w } = duel();
+    run(w, COMBO[0].hits[0] + 2, { attack: true });
+    expect(w.hero.burst).toBeCloseTo(BURST.gain.hit);
+    const before = w.hero.burst;
+    w.traces = [{ x: w.hero.x, z: w.hero.z, el: "ether", life: TRACE.life }];
+    step(w, NO_INPUT);
+    expect(w.hero.burst).toBeCloseTo(before + BURST.gain.ether);
+    // 다 차지 않으면 나가지 않는다
+    expect(run(w, 20, { burst: true }).some((e) => e.kind === "swing" && e.move === "burst")).toBe(false);
+  });
+  it("프로이엑티오는 게이지를 다 쓰고, 네 번 닿고, 쓰는 동안은 맞지 않는다", () => {
+    const { w, f } = duel();
+    w.hero.burst = BURST.max;
+    w.hero.safe = 0;
+    // 에테르의 속성흔이 남으면 흡수해서 게이지가 찬다. 여기서는 남지 않게 한다
+    w.traceGap.ether = 99999;
+    const hp = f.hp, ev = [...run(w, 2, { burst: true }), ...run(w, BURST.len + 30)];
+    expect(w.hero.burst).toBe(0);
+    expect(ev.filter((e) => e.kind === "hit" && e.move === "burst").length).toBe(BURST.hits.length);
+    expect(ev.filter((e) => e.kind === "erupt").length).toBe(BURST.hits.length);
+    expect(hp - f.hp).toBeGreaterThan(0);
+    expect(w.hero.mode).toBe("free");
+    // 버스트 자신은 게이지를 채우지 않는다
+    expect(w.hero.burst).toBe(0);
+  });
+  it("프로이엑티오의 마지막 타격은 용해를 터뜨려 더 아프다", () => {
+    const last = (melt: number) => {
+      const { w, f } = duel();
+      // 굳어 있는 것도 터지는 상태다. 여기서는 용해만 본다
+      Object.assign(f, { mode: "chase", t: 0, rest: 99999, melt, burn: 1 });
+      w.hero.burst = BURST.max;
+      const ev = [...run(w, 2, { burst: true }), ...run(w, BURST.len)];
+      const hits = ev.filter((e) => e.kind === "hit") as { dmg: number }[];
+      return { dmg: hits[hits.length - 1].dmg, f, ev };
+    };
+    const plain = last(0), molten = last(9999);
+    // 용해의 방어력 감소(45%)에 더해 터뜨린 만큼(루베도 60%) 더 아프다
+    expect(molten.dmg / plain.dmg).toBeGreaterThan(1.6);
+    expect(molten.f.melt).toBe(0);
+    expect(molten.ev.some((e) => e.kind === "detonate")).toBe(true);
+    expect(plain.ev.some((e) => e.kind === "detonate")).toBe(false);
+  });
+});
+
 describe("아무렇게나 눌러 보기", () => {
   // 씨앗이 정해진 난수로 조작을 마구 넣어도 규칙이 어긋나지 않는지 본다
   it("벽과 상자를 뚫지 않고, 숫자가 어긋나지 않는다", () => {
@@ -448,7 +556,7 @@ describe("아무렇게나 눌러 보기", () => {
         if (k % 53 === 0) w.lock = Math.floor(rnd() * 5) - 1;
         // 레벨과 승급도 아무 때나 바뀐다
         if (k % 401 === 0) (setLevel(w, 1 + Math.floor(rnd() * 60)), ascend(w), setFoeLevel(w, 1 + Math.floor(rnd() * 60)));
-        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05 });
+        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05, skill2: rnd() < 0.03, burst: rnd() < 0.05 });
         const h = w.hero;
         for (const v of [h.x, h.z, h.y, h.vy, h.yaw, h.speed]) expect(Number.isFinite(v)).toBe(true);
         expect(h.x).toBeGreaterThanOrEqual(w.bounds.x0);
@@ -461,6 +569,9 @@ describe("아무렇게나 눌러 보기", () => {
         expect(h.dashes).toBeLessThanOrEqual(DASH.charges);
         expect(h.hp).toBeGreaterThanOrEqual(0);
         expect(h.hp).toBeLessThanOrEqual(heroStats(w).hp);
+        expect(h.burst).toBeGreaterThanOrEqual(0);
+        expect(h.burst).toBeLessThanOrEqual(BURST.max);
+        expect(h.cool2).toBeGreaterThanOrEqual(0);
         expect(w.traces.length).toBeLessThanOrEqual(TRACE.max + w.emitters.length);
         for (const f of w.foes) {
           expect(Number.isFinite(f.x + f.z + f.yaw)).toBe(true);

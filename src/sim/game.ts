@@ -4,8 +4,8 @@
 // 답답하지 않게: 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 하고, 대시는 거의 모든 동작을 끊고 나간다.
 
 import { BLOCKS, BOUNDS, EMITTERS } from "./arena";
-import { BOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, xpFor, xpNeed } from "./growth";
-import { AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COMBO, COUNTER, DASH, EMIT, FATAL, FOE, HEAVY, HERO, JUMP, LOCK, MELT, MOVE, PARRY, PLUNGE, RUSH, SKILL, TRACE, WALK_OUT, type Blow } from "./rules";
+import { BOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, unlocked, xpFor, xpNeed } from "./growth";
+import { AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COMBO, BURST, COUNTER, DASH, EMIT, FATAL, FOE, HEAVY, HERO, JUMP, LOCK, MELT, MOVE, PARRY, PLUNGE, RUSH, SKILL, TRACE, TRANS, WALK_OUT, type Blow } from "./rules";
 /** 주인공의 키. 이보다 높이 뜬 덩어리 밑으로는 지나간다. */
 const TALL = 1;
 import { DT, type Dummy, type Element, type Event, type Fighter, type Foe, type Input, type Move, type World } from "./types";
@@ -16,7 +16,7 @@ export const yawOf = (x: number, z: number) => Math.atan2(-x, -z);
 /** 각도의 차이를 -π..π로. */
 export const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** 지금 하고 있는 공격의 숫자. */
-const BLOWS: Record<Exclude<Move, "combo">, Blow> = { heavy: HEAVY, skill: SKILL, rush: RUSH, counter: COUNTER, fatal: FATAL };
+const BLOWS: Record<Exclude<Move, "combo">, Blow> = { heavy: HEAVY, skill: SKILL, rush: RUSH, counter: COUNTER, fatal: FATAL, trans: TRANS, burst: BURST };
 export const blowOf = (h: Fighter): Blow => (h.move === "combo" ? COMBO[h.combo] : BLOWS[h.move]);
 
 /** 벨 수 있는 것들: 허수아비 다음에 훈련 기계. 고정한 표적의 번호가 이 차례다. */
@@ -32,7 +32,7 @@ export function createWorld(): World {
     tick: 0,
     stop: 0,
     lock: -1,
-    hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, hp: heroStats({ grow: { level: 1, xp: 0, stage: 0 } } as World).hp, safe: 0, kx: 0, kz: 0, counter: 0, buffs: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 }, infuse: null, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0 } },
+    hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, cool2: 0, spent: [], tone: "ether", burst: 0, hp: heroStats({ grow: { level: 1, xp: 0, stage: 0 } } as World).hp, safe: 0, kx: 0, kz: 0, counter: 0, buffs: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 }, infuse: null, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0, skill2: 0, burst: 0 } },
     dummies: [dummy(0, -1.5), dummy(-3.2, -3.2), dummy(3.2, -3.2)],
     foes: [foe(7.5, -2)],
     grow: { level: 1, xp: 0, stage: 0 },
@@ -143,7 +143,7 @@ export function fatalTarget(w: World): Foe | null {
 function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out: Event[]): void {
   // 받아치거나 흘린 직후의 공격은 반격 스킬로 나간다
   if (h.counter > 0 && (kind === "combo" || kind === "rush")) kind = "counter";
-  h.buf[kind === "combo" || kind === "rush" || kind === "counter" ? "attack" : kind] = 0;
+  h.buf[kind === "combo" || kind === "rush" || kind === "counter" ? "attack" : kind === "trans" ? "skill2" : kind] = 0;
   h.rushOk = h.counter = 0;
   Object.assign(h, { move: kind, combo: n });
   const prey = kind === "fatal" ? fatalTarget(w) : null, b = blowOf(h);
@@ -151,10 +151,20 @@ function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out:
   // 치명 스킬은 멀리서도 단숨에 붙고, 쓰는 동안은 맞지 않는다
   if (kind === "fatal") h.safe = Math.max(h.safe, FATAL.len + 12);
   // 표적이 있으면 칼이 닿는 거리까지 파고든다. 이미 가까우면 제자리에서 벤다
-  const lunge = to.dist === null ? b.lunge : Math.max(0, Math.min(b.lunge + (kind === "fatal" ? FATAL.range : CLOSE.more), to.dist - (b.slam && kind !== "fatal" ? CLOSE.slam : CLOSE.keep)));
+  // 멀리 닿는 공격은 바짝 붙지 않는다: 스킬2는 제 걸음만큼만 가고, 버스트는 솟구치는 자리에 상대가 오도록 거리를 둔다
+  const more = kind === "fatal" ? FATAL.range : kind === "trans" ? 0 : CLOSE.more, keep = kind === "burst" ? CLOSE.far : kind === "trans" ? CLOSE.far * 0.7 : b.slam && kind !== "fatal" ? CLOSE.slam : CLOSE.keep;
+  const lunge = to.dist === null ? b.lunge : Math.max(0, Math.min(b.lunge + more, to.dist - keep));
   if (h.armed === 0) out.push({ kind: "draw" });
   Object.assign(h, { mode: "attack", t: 0, queued: false, armed: ARMED, speed: 0, yaw: to.yaw, lunge });
   if (kind === "skill") h.cool = SKILL.cool;
+  if (kind === "trans") {
+    // 지닌 속성의 강화를 모두 태운다. 파동은 마지막에 흡수한 속성의 것이고, 태울 것이 없으면 에테르다
+    const spent = (Object.keys(h.buffs) as Element[]).filter((el) => h.buffs[el] > 0);
+    Object.assign(h, { cool2: TRANS.cool, spent, tone: h.infuse && spent.includes(h.infuse) ? h.infuse : (spent[0] ?? "ether"), infuse: null });
+    for (const el of spent) h.buffs[el] = 0;
+  }
+  // 버스트: 게이지를 다 쓰고, 쓰는 동안은 맞지 않는다. 시작하는 순간 잠깐 모든 것이 멈춘다
+  if (kind === "burst") ((h.burst = 0), (h.safe = Math.max(h.safe, BURST.len + 10)), (w.stop = Math.max(w.stop, 6)));
   // 치트리니타스: 수블리마티오가 둘레의 속성흔을 한꺼번에 끌어온다
   if (kind === "rush") for (const t of w.traces) if (Math.hypot(t.x - h.x, t.z - h.z) < BOOST.sweep(w.grow.stage)) ((t.x = h.x), (t.z = h.z));
   out.push({ kind: "swing", move: kind, n });
@@ -188,7 +198,8 @@ function leave(w: World, el: Element, x: number, z: number, out: Event[], force 
 }
 function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: boolean, last: boolean, reach: number, arc: number, stop: number, base: number, wear: number, el: Element | null, out: Event[]): void {
   // 스킬의 자리에 있는 공격들 (기본기가 아닌 것)
-  const art = kind === "skill" || kind === "rush" || kind === "counter" || kind === "fatal";
+  const art = kind === "skill" || kind === "rush" || kind === "counter" || kind === "fatal" || kind === "trans" || kind === "burst";
+  let any = false;
   // 맞은 세기: 가벼운 베기 1, 묵직한 타격 1.6, 강공격과 무기 스킬의 마지막과 내려찍기 2.3
   const power = !heavy ? 1 : kind === "combo" ? 1.6 : 2.3;
   targets(w).forEach((d, k) => {
@@ -196,6 +207,7 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     if (!standing(d) || dist > reach + d.r || Math.abs(turn(h.yaw, yawOf(ox, oz))) > arc) return;
     Object.assign(d, { flinch: Math.round(14 + (power - 1) * 8), pushX: ox / (dist || 1), pushZ: oz / (dist || 1), power });
     w.stop = Math.max(w.stop, stop);
+    any = true;
     let dmg = 0;
     if (!isFoe(d)) d.hits++;
     else {
@@ -203,7 +215,10 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
       const f = k - w.dummies.length, a = FOE.attacks[d.kind];
       // 피해 = 세기 × 공격력 ÷ 10, 거기서 상대의 방어력만큼 막힌다. 용해는 방어력을 깎는다.
       // 흐트러진 상대는 더 아프게 맞고, 불의 강화는 모든 피해를, 에테르의 강화는 스킬의 피해를 올린다. 검에 깃든 속성은 기본기에 피해를 더한다
-      const me = heroStats(w), them = foeStats(d.level), more = (d.mode === "broken" ? FOE.weak : 1) * (h.buffs.fire > 0 ? BUFF.fire : 1) * (art && h.buffs.ether > 0 ? BUFF.ether : 1) * (!art && h.infuse ? 1 + BOOST.infuse(w.grow.stage) : 1);
+      // 프로이엑티오의 마지막 타격은 걸려 있는 상태(용해, 굳음)를 터뜨려 그만큼 더 아프다
+      const states = kind === "burst" && last ? (d.melt > 0 ? 1 : 0) + (d.mode === "stun" ? 1 : 0) : 0;
+      if (states > 0) ((d.melt = 0), out.push({ kind: "detonate", foe: f, n: states, x: d.x, z: d.z }));
+      const me = heroStats(w), them = foeStats(d.level), more = (d.mode === "broken" ? FOE.weak : 1) * (h.buffs.fire > 0 ? BUFF.fire : 1) * (art && h.buffs.ether > 0 ? BUFF.ether : 1) * (!art && h.infuse ? 1 + BOOST.infuse(w.grow.stage) : 1) * (1 + BOOST.pop(w.grow.stage) * states);
       dmg = damage(base, me.atk, them.def * (d.melt > 0 ? 1 - MELT.shred : 1), more, w.grow.level);
       d.hp = Math.max(0, d.hp - dmg);
       if (d.hp === 0) (Object.assign(d, { mode: "down", t: 0, slide: 3, poise: FOE.poise, melt: 0 }), out.push({ kind: "foeDown", foe: f }), gainXp(w, xpFor(d.level), out));
@@ -220,19 +235,27 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
         if (d.poise === 0) (Object.assign(d, { mode: "broken", t: 0, slide: heavy ? 2.4 : 1 }), out.push({ kind: "broken", foe: f }));
         // 픽사티오는 맞은 상대를 잠깐 굳혀 세운다
         else if (kind === "counter") Object.assign(d, { mode: "stun", t: 0, hold: BOOST.fix(w.grow.stage), slide: 0.4 });
+        // 흙을 태운 트란스무타티오도 굳힌다
+        else if (kind === "trans" && h.spent.includes("earth")) Object.assign(d, { mode: "stun", t: 0, hold: TRANS.hold, slide: 1.2 });
         else if (d.mode === "stun") d.slide = heavy ? 1.6 : 0.5;
         // 신호가 뜬 뒤의 공격은 가벼운 베기로는 끊기지 않는다. 묵직한 타격은 무엇이든 끊는다
         else if (heavy || d.mode !== "attack" || d.t < a.cue) Object.assign(d, { mode: "hurt", t: 0, slide: heavy ? 3.4 : 1.3 });
       }
     }
     // 디솔루티오는 용해를 건다
-    if (kind === "skill" && isFoe(d) && d.hp > 0) ((d.melt = Math.round(MELT.ticks * BOOST.melt(w.grow.stage))), (d.burn = heroStats(w).atk), out.push({ kind: "melt", foe: k - w.dummies.length }));
+    if ((kind === "skill" || (kind === "trans" && h.spent.includes("fire"))) && isFoe(d) && d.hp > 0) ((d.melt = Math.round(MELT.ticks * BOOST.melt(w.grow.stage))), (d.burn = heroStats(w).atk), out.push({ kind: "melt", foe: k - w.dummies.length }));
     // 검에 속성이 깃들어 있으면 기본기도 그 속성의 피해를 낸다 (마그눔 오푸스)
     const tone = el ?? (BOOST.infuse(w.grow.stage) > 0 ? h.infuse : null);
     out.push({ kind: "hit", move: kind, n, heavy, last, dummy: k, x: d.x, z: d.z, foe: isFoe(d), dmg, el: tone });
     // 깃든 속성의 피해는 흔을 남기지 않는다. 남기면 흡수한 흔 하나가 저 스스로를 끝없이 잇는다
     if (el) leave(w, el, d.x, d.z, out);
   });
+  // 닿으면 버스트가 찬다 (버스트 자신은 채우지 않는다). 한 번의 타격에 한 번만 센다
+  if (any && kind !== "burst") charge(w, art ? BURST.gain.art : heavy ? BURST.gain.heavy : BURST.gain.hit);
+}
+/** 버스트의 게이지를 채운다. 버스트가 열린 단계(알베도)부터다. */
+function charge(w: World, n: number): void {
+  if (unlocked(w.grow.stage, "burst")) w.hero.burst = Math.min(BURST.max, w.hero.burst + n);
 }
 
 /** 훈련 기계가 움직인다. 벽 안에 머물고 주인공을 밀고 들어가지 않는다. */
@@ -254,6 +277,7 @@ function foeHit(w: World, f: Foe, k: number, out: Event[]): void {
     Object.assign(f, { mode: f.poise === 0 ? "broken" : "stun", t: 0, hold: FOE.stun, calm: 0, flinch: 20, power: 2, pushX: -ox / dist, pushZ: -oz / dist, slide: 3 });
     Object.assign(h, { mode: "free", t: 0, armed: ARMED, counter: COUNTER.window, safe: Math.max(h.safe, 10), yaw: yawOf(-ox, -oz) });
     w.stop = Math.max(w.stop, 7);
+    charge(w, BURST.gain.parry);
     out.push({ kind: "parried", foe: k, x: h.x - (ox / dist) * 0.45, z: h.z - (oz / dist) * 0.45 });
     if (f.mode === "broken") out.push({ kind: "broken", foe: k });
   } else if (slip) {
@@ -261,6 +285,7 @@ function foeHit(w: World, f: Foe, k: number, out: Event[]): void {
     h.counter = COUNTER.window;
     h.safe = Math.max(h.safe, 8);
     w.stop = Math.max(w.stop, 4);
+    charge(w, BURST.gain.dodge);
     out.push({ kind: "dodged", foe: k });
   }
   else if (h.safe === 0) {
@@ -342,9 +367,10 @@ export function step(w: World, i: Input): Event[] {
   w.tick++;
   for (const d of w.dummies) if (d.flinch > 0) d.flinch--;
   // 누른 조작은 잠깐 기억해 둔다
-  for (const k of ["dodge", "jump", "heavy", "skill", "attack", "fatal"] as const) buf[k] = i[k] ? BUFFER : Math.max(0, buf[k] - 1);
+  for (const k of ["dodge", "jump", "heavy", "skill", "attack", "fatal", "skill2", "burst"] as const) buf[k] = i[k] ? BUFFER : Math.max(0, buf[k] - 1);
   // 물의 강화: 스킬을 다시 쓰는 시간이 빨리 간다. 공기의 강화: 대시가 빨리 찬다
   if (h.cool > 0) h.cool = Math.max(0, h.cool - (h.buffs.water > 0 ? BUFF.water : 1));
+  if (h.cool2 > 0) h.cool2 = Math.max(0, h.cool2 - (h.buffs.water > 0 ? BUFF.water : 1));
   if (h.buffs.air > 0 && h.dashes < DASH.charges) h.dashFill -= BUFF.air.dash - 1;
   for (const el of Object.keys(h.buffs) as Element[]) (h.buffs[el] > 0 && h.buffs[el]--, w.traceGap[el] > 0 && w.traceGap[el]--);
   if (h.infuse && h.buffs[h.infuse] === 0) h.infuse = null;
@@ -356,6 +382,7 @@ export function step(w: World, i: Input): Event[] {
       w.traces.splice(w.traces.indexOf(t), 1);
       h.buffs[t.el] = TRACE.buff;
       h.infuse = t.el;
+      charge(w, t.el === "ether" ? BURST.gain.ether : BURST.gain.absorb);
       out.push({ kind: "absorb", el: t.el });
     } else if (dist < BOOST.pull(w.grow.stage)) ((t.x += (ox / dist) * 4.5 * DT), (t.z += (oz / dist) * 4.5 * DT));
   }
@@ -381,8 +408,11 @@ export function step(w: World, i: Input): Event[] {
   if (w.stop > 0 && (h.mode === "hurt" || h.mode === "down")) return out;
   if (h.armed > 0 && h.mode === "free" && --h.armed === 0) out.push({ kind: "sheathe" });
   const canDash = buf.dodge > 0 && h.dashes > 0 && !h.air, canSkill = buf.skill > 0 && h.cool === 0;
+  const canTrans = buf.skill2 > 0 && h.cool2 === 0 && unlocked(w.grow.stage, "skill2"), busy = h.mode === "attack" && (h.move === "fatal" || h.move === "burst");
+  // 버스트: 게이지가 다 찼으면 서 있든 베는 중이든 곧바로 나간다
+  if (buf.burst > 0 && h.burst >= BURST.max && unlocked(w.grow.stage, "burst") && !h.air && (h.mode === "free" || h.mode === "dash" || h.mode === "parry" || (h.mode === "attack" && !busy))) return startStrike(w, h, "burst", 0, i, out), out;
   // 치명 스킬: 흐트러진 상대가 거리 안에 있으면, 서 있든 베는 중이든 곧바로 나간다
-  if (buf.fatal > 0 && !h.air && (h.mode === "free" || h.mode === "dash" || h.mode === "parry" || (h.mode === "attack" && h.move !== "fatal")) && fatalTarget(w)) return startStrike(w, h, "fatal", 0, i, out), out;
+  if (buf.fatal > 0 && !h.air && (h.mode === "free" || h.mode === "dash" || h.mode === "parry" || (h.mode === "attack" && !busy)) && fatalTarget(w)) return startStrike(w, h, "fatal", 0, i, out), out;
 
   if (h.mode === "free") {
     const len = Math.hypot(i.mx, i.mz), ground = floorAt(w, h);
@@ -398,6 +428,7 @@ export function step(w: World, i: Input): Event[] {
     if (!h.air) {
       if (canDash) return startDash(h, i, out), out;
       if (canSkill) return startStrike(w, h, "skill", 0, i, out), out;
+      if (canTrans) return startStrike(w, h, "trans", 0, i, out), out;
       if (buf.heavy > 0) return startStrike(w, h, "heavy", 0, i, out), out;
       if (buf.jump > 0) startJump(h, out);
       else if (buf.attack > 0) return startStrike(w, h, h.rushOk > 0 ? "rush" : "combo", 0, i, out), out;
@@ -473,14 +504,27 @@ export function step(w: World, i: Input): Event[] {
     }
     const k = b.hits.indexOf(h.t);
     if (k >= 0) {
-      const last = k === b.hits.length - 1, heavy = last && (h.move === "heavy" || h.move === "skill" || h.move === "counter" || h.move === "fatal" || (h.move === "combo" && h.combo >= 2));
+      const last = k === b.hits.length - 1, heavy = last && (h.move !== "combo" ? h.move !== "rush" : h.combo >= 2);
       if (b.slam && last) out.push({ kind: "slam", x: h.x + fx * 1.1, z: h.z + fz * 1.1, power: h.move === "fatal" ? 1.8 : h.move === "heavy" ? 1.5 : 1 });
-      strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" ? 2 : 1, b.dmg[k], b.poise[k], b.el ?? null, out);
+      if (h.move === "trans") {
+        // 파동이 나간다. 태운 속성마다 효과가 붙는다 (상대에게 닿아야 하는 것은 strike가 건다)
+        const n = h.spent.length, has = (el: Element) => h.spent.includes(el), reach = b.reach + (has("air") ? TRANS.far : 0);
+        if (has("water")) h.cool = 0;
+        if (has("air")) ((h.dashes = DASH.charges), (h.dashFill = DASH.fill));
+        if (has("ether")) charge(w, TRANS.ether);
+        out.push({ kind: "wave", els: [...h.spent], el: h.tone, x: h.x, z: h.z, yaw: h.yaw, reach });
+        strike(w, h, "trans", 0, true, true, reach, b.arc, b.stop, b.dmg[0] * (1 + TRANS.per * n), b.poise[0] * (has("earth") ? TRANS.wear : 1), h.tone, out);
+      } else {
+        // 버스트는 앞으로 줄지어 솟구친다
+        if (h.move === "burst") out.push({ kind: "erupt", n: k, last, x: h.x + fx * (last ? 2.5 : 1.3 + 1.2 * k), z: h.z + fz * (last ? 2.5 : 1.3 + 1.2 * k) });
+        strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" || h.move === "burst" ? 2 : 1, b.dmg[k], b.poise[k], b.el ?? null, out);
+      }
     }
     const open = h.t >= b.chain;
     // 대시는 베는 도중에도 끊고 나간다. 무기 스킬만은 다 쓰고 나서야 끊긴다
-    if (canDash && ((h.move !== "skill" && h.move !== "fatal") || open)) startDash(h, i, out);
+    if (canDash && ((h.move !== "skill" && h.move !== "fatal" && h.move !== "trans" && h.move !== "burst") || open)) startDash(h, i, out);
     else if (open && canSkill && h.move !== "skill") startStrike(w, h, "skill", 0, i, out);
+    else if (open && canTrans && h.move !== "trans") startStrike(w, h, "trans", 0, i, out);
     else if (open && buf.heavy > 0 && h.move === "combo") startStrike(w, h, "heavy", 0, i, out);
     else if (open && buf.jump > 0) startJump(h, out);
     // 대시 공격 뒤에는 이어 베기의 두 번째로 넘어간다

@@ -44,7 +44,7 @@ export const MELT = { ticks: 240, every: 30, dmg: 6, shred: 0.45 };
 /** 속성흔: 남아 있는 틱, 흡수되는 거리와 끌려오기 시작하는 거리, 흡수한 강화가 남는 틱, 같은 속성의 흔이 피해로 다시 남기까지의 틱, 한꺼번에 남아 있을 수 있는 수. */
 export const TRACE = { life: 450, reach: 0.9, pull: 2.6, buff: 300, gap: 50, max: 10 };
 /** 속성흔을 흡수한 동안의 강화. 불: 피해가 는다. 물: 스킬을 다시 쓰는 시간이 빨리 간다. 공기: 빨리 움직이고 대시가 빨리 찬다.
- *  흙: 덜 아프게 맞고 강인도를 더 깎는다. 에테르: 스킬의 피해가 는다 (버스트가 생기면 버스트를 채운다). */
+ *  흙: 덜 아프게 맞고 강인도를 더 깎는다. 에테르: 스킬의 피해가 늘고, 흡수할 때 버스트가 더 찬다. */
 export const BUFF = { fire: 1.2, water: 2, air: { speed: 1.15, dash: 2 }, earth: { guard: 0.75, wear: 1.4 }, ether: 1.25 };
 /** 훈련장의 속성 발생기가 속성흔을 만들어 내는 간격 (틱). */
 export const EMIT = 180;
@@ -54,6 +54,17 @@ export const RUSH: Blow = { len: 24, hits: [5], chain: 11, lunge: 1.5, step: [1,
 export const COUNTER: Blow & { window: number } = { len: 30, hits: [7], chain: 16, lunge: 2.4, step: [3, 7], stop: 6, reach: 2.0, arc: 1.5, trail: [4, 12], el: "ether", dmg: [32], poise: [26], window: 60 };
 /** 치명 스킬 카푸트 모르투움: 흐트러진 상대에게만 쓴다. 올려 긋고, 돌며 두 번 긋고, 뛰어올라 한 바퀴 돌아 내리쪼갠다. 쓰는 동안은 맞지 않는다. range는 쓸 수 있는 거리. */
 export const FATAL: Blow & { range: number } = { len: 74, hits: [6, 12, 17, 41], chain: 62, lunge: 1.0, step: [1, 5], stop: 12, reach: 2.6, arc: Math.PI, trail: [3, 45], slam: true, el: "ether", dmg: [12, 10, 10, 70], poise: [0, 0, 0, 0], range: 5 };
+/** 스킬2 트란스무타티오: 지닌 속성의 강화를 모두 태워 그 속성의 참격 파동을 내보낸다. 태운 속성 하나에 피해가 per만큼 늘고, 속성마다 효과가 붙는다:
+ *  불은 용해를 걸고, 물은 스킬1을 곧바로 다시 쓰게 하고, 공기는 대시를 다 채우고 파동이 far만큼 멀리 가고, 흙은 강인도를 wear배로 깎고 hold틱 굳히고, 에테르는 버스트를 ether만큼 채운다.
+ *  태울 것이 없으면 에테르의 파동이 그냥 나간다. */
+export const TRANS: Blow & { cool: number; per: number; far: number; wear: number; hold: number; ether: number } = { len: 40, hits: [13], chain: 27, lunge: 0.6, step: [10, 13], stop: 6, reach: 4.6, arc: 0.95, trail: [10, 17], dmg: [30], poise: [16], cool: 360, per: 0.45, far: 1.6, wear: 2.5, hold: 40, ether: 20 };
+/** 버스트 프로이엑티오: 검에 모은 것을 앞으로 내쏜다. 에테르가 세 번 줄지어 솟구치고 마지막에 크게 터진다. 쓰는 동안은 맞지 않는다.
+ *  마지막 타격은 상대에게 걸린 상태(용해, 굳음)를 터뜨려 하나에 pop만큼 더 아프다 (루베도에서는 더 는다. growth.ts).
+ *  max는 게이지의 끝, gain은 게이지가 차는 양: 기본기가 닿을 때, 묵직한 타격, 스킬, 받아치기, 흘리기, 속성흔의 흡수, 에테르 속성흔의 흡수. */
+export const BURST: Blow & { max: number; gain: { hit: number; heavy: number; art: number; parry: number; dodge: number; absorb: number; ether: number } } = {
+  len: 82, hits: [28, 32, 36, 48], chain: 68, lunge: 0.9, step: [25, 28], stop: 12, reach: 6.2, arc: 0.75, trail: [24, 31], el: "ether", dmg: [14, 14, 14, 90], poise: [8, 8, 8, 40],
+  max: 100, gain: { hit: 2.5, heavy: 5, art: 6, parry: 12, dodge: 8, absorb: 5, ether: 12 },
+};
 /** 공중 내려찍기: 잠깐 머무는 틱, 떨어지는 빠르기, 닿는 반경, 바닥에서 일어나는 틱, 멈추는 틱. */
 export const PLUNGE = { hang: 5, fall: 17, radius: 2.3, rise: 14, stop: 5, dmg: 24, poise: 16 };
 
@@ -94,7 +105,7 @@ export const FOE = {
 };
 /** 검이 손에 남는 틱, 검이 사라지는 연출의 길이(틱), 공격이 가까운 표적을 스스로 향하는 거리, 고정한 표적을 향하는 거리. */
 export const ARMED = 105, DISMISS = 16, AIM = 3.6, LOCK = 9;
-/** 표적에게 파고들 때: 남겨 두는 거리(표적의 겉에서), 내려찍기가 남겨 두는 거리, 제 걸음보다 더 갈 수 있는 거리. */
-export const CLOSE = { keep: 0.8, slam: 1.06, more: 1.5 };
+/** 표적에게 파고들 때: 남겨 두는 거리(표적의 겉에서), 내려찍기가 남겨 두는 거리, 제 걸음보다 더 갈 수 있는 거리, 멀리 닿는 공격(버스트)이 남겨 두는 거리. */
+export const CLOSE = { keep: 0.8, slam: 1.06, more: 1.5, far: 2.1 };
 /** 주인공의 몸통 반지름, 미리 누른 조작을 기억하는 틱, 베기의 뒷동작을 걸음으로 끊을 수 있는 때 (이어 갈 수 있는 때에서 몇 틱 뒤). */
 export const BODY = 0.2, BUFFER = 8, WALK_OUT = 3;

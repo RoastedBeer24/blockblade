@@ -29,13 +29,16 @@ export interface Input {
   heavy: boolean;
   skill: boolean;
   fatal: boolean;
+  /** 스킬2 (트란스무타티오)와 버스트 (프로이엑티오). */
+  skill2: boolean;
+  burst: boolean;
 }
-export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false };
+export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false };
 
 /** dash는 회피, plunge는 공중에서 내려찍기, hurt는 맞고 밀리는 중, down은 쓰러짐. */
 export type Mode = "free" | "attack" | "dash" | "parry" | "plunge" | "hurt" | "down";
-/** 공격의 종류: 이어 베기, 강공격, 무기 스킬, 대시 공격, 반격 스킬, 치명 스킬. */
-export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal";
+/** 공격의 종류: 이어 베기, 강공격, 스킬1, 대시 공격, 반격 스킬, 치명 스킬, 스킬2, 버스트. */
+export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal" | "trans" | "burst";
 export interface Fighter {
   x: number;
   z: number;
@@ -77,6 +80,12 @@ export interface Fighter {
   landed: number;
   /** 무기 스킬을 다시 쓸 수 있을 때까지 남은 틱. */
   cool: number;
+  /** 스킬2를 다시 쓸 수 있을 때까지 남은 틱, 이번 스킬2가 태운 속성들과 그 파동의 속성. */
+  cool2: number;
+  spent: Element[];
+  tone: Element;
+  /** 버스트의 게이지 (0에서 BURST.max까지). */
+  burst: number;
   /** 체력, 맞지 않는 남은 틱(맞은 직후와 일어난 직후), 맞고 밀리는 방향. */
   hp: number;
   safe: number;
@@ -89,7 +98,7 @@ export interface Fighter {
   /** 검에 깃든 속성 (마그눔 오푸스). 마지막에 흡수한 속성이고, 그 강화가 남아 있는 동안만 깃든다. */
   infuse: Element | null;
   /** 미리 눌러 둔 조작이 남아 있는 틱. 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 한다. */
-  buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number; fatal: number };
+  buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number; fatal: number; skill2: number; burst: number };
 }
 export interface Dummy {
   x: number;
@@ -146,6 +155,11 @@ export type Event =
   | { kind: "trace"; el: Element; x: number; z: number }
   | { kind: "absorb"; el: Element }
   | { kind: "melt"; foe: number }
+  /** 스킬2의 파동이 나갔다 (태운 속성들, 파동의 속성, 나간 자리와 방향과 닿는 거리). */
+  | { kind: "wave"; els: Element[]; el: Element; x: number; z: number; yaw: number; reach: number }
+  /** 버스트가 앞으로 솟구친 자리 (n번째, last면 마지막의 큰 폭발). 상대에게 걸린 상태를 n개 터뜨렸다. */
+  | { kind: "erupt"; n: number; last: boolean; x: number; z: number }
+  | { kind: "detonate"; foe: number; n: number; x: number; z: number }
   | { kind: "burn"; foe: number; dmg: number; x: number; z: number }
   /** 훈련 기계가 곧 휘두른다는 신호 (받아칠 때를 알린다), 그 공격을 받아쳤다, 대시로 흘렸다. */
   | { kind: "warn"; foe: number; heavy: boolean }

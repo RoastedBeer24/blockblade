@@ -13,9 +13,10 @@ export interface Pad {
   /** 마지막으로 화면을 끌어 둘러본 때 (performance.now). 그 뒤 한동안은 카메라가 저절로 돌지 않는다. */
   looked: number;
   /** 한 번 누른 것. 읽은 쪽이 지운다. */
-  taps: { dodge: boolean; parry: boolean; jump: boolean; heavy: boolean; skill: boolean; fatal: boolean };
+  taps: { dodge: boolean; parry: boolean; jump: boolean; heavy: boolean; skill: boolean; fatal: boolean; skill2: boolean; burst: boolean };
   /** 단추에 지금의 상태를 그린다. */
-  paint(s: { cool: number; dashes: number; charges: number; fatal: boolean; counter: boolean; locked: boolean }): void;
+  /** cool2는 스킬2가 다시 될 때까지의 초, burst는 버스트의 게이지(0..1). 아직 열리지 않았으면 -1이고 단추가 숨는다. */
+  paint(s: { cool: number; dashes: number; charges: number; fatal: boolean; counter: boolean; locked: boolean; cool2: number; burst: number }): void;
   /** 짧게 떨린다 (되는 기기에서만). */
   buzz(ms: number): void;
 }
@@ -37,13 +38,13 @@ const HOLD = 0.4;
 /** 끌어서 둘러볼 때 마우스보다 이만큼 더 돈다. 엄지가 움직이는 거리는 짧다. */
 const LOOK = 1.7;
 
-type Name = "attack" | "dash" | "parry" | "skill" | "jump" | "heavy" | "fatal" | "lock";
+type Name = "attack" | "dash" | "parry" | "skill" | "skill2" | "burst" | "jump" | "heavy" | "fatal" | "lock";
 type Spots = Record<Name, [right: number, bottom: number, size: number]>;
-const TEXT: Record<Name, string> = { attack: "베기", dash: "대시", parry: "받아치기", skill: "디솔루티오", jump: "점프", heavy: "강공격", fatal: "치명", lock: "표적" };
+const TEXT: Record<Name, string> = { attack: "베기", dash: "대시", parry: "받아치기", skill: "디솔루티오", skill2: "트란스무타", burst: "버스트", jump: "점프", heavy: "강공격", fatal: "치명", lock: "표적" };
 /** 단추의 자리: 화면 오른쪽 아래에서 잰 가운데와 지름 (픽셀, 묶음 전체가 화면에 맞춰 줄고 는다).
  *  가로로 든 화면에서는 베기의 둘레에 옆으로 퍼지고, 세로로 든 화면에서는 스틱의 자리를 남기려고 위로 쌓는다. */
-const WIDE: Spots = { attack: [74, 72, 94], dash: [184, 52, 66], parry: [160, 150, 66], skill: [80, 186, 66], jump: [274, 44, 54], heavy: [250, 124, 56], fatal: [176, 244, 72], lock: [62, 266, 48] };
-const TALL: Spots = { attack: [72, 72, 94], dash: [176, 54, 64], parry: [152, 148, 64], skill: [76, 184, 64], heavy: [178, 226, 56], jump: [80, 262, 54], lock: [172, 300, 46], fatal: [108, 350, 72] };
+const WIDE: Spots = { attack: [74, 72, 94], dash: [184, 52, 66], parry: [160, 150, 66], skill: [80, 186, 66], skill2: [226, 198, 62], burst: [76, 274, 70], jump: [274, 44, 54], heavy: [254, 118, 56], fatal: [156, 254, 70], lock: [240, 270, 46] };
+const TALL: Spots = { attack: [72, 72, 94], skill: [76, 184, 64], skill2: [76, 256, 62], burst: [76, 332, 70], dash: [176, 54, 64], parry: [160, 136, 64], heavy: [176, 212, 56], jump: [176, 280, 54], lock: [176, 344, 46], fatal: [126, 410, 72] };
 
 /** 손가락을 그 요소에 붙잡아 둔다. 밖으로 미끄러져도 떼는 순간을 놓치지 않는다. 거절되면 그냥 넘어간다. */
 const hold = (el: Element, id: number): void => {
@@ -60,7 +61,7 @@ export function mountTouch(canvas: HTMLCanvasElement, hooks: PadHooks): Pad {
   const el = Object.fromEntries(names.map((n) => [n, btns.querySelector<HTMLElement>(`[data-b="${n}"]`)!])) as Record<Name, HTMLElement>;
   const pad: Pad = {
     x: 0, y: 0, run: false, attack: false, jumpHeld: false, looked: -1e9,
-    taps: { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false },
+    taps: { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false },
     paint(s) {
       const sec = s.cool > 0 ? String(Math.ceil(s.cool)) : "";
       if (el.skill.lastElementChild!.textContent !== sec) el.skill.lastElementChild!.textContent = sec;
@@ -74,6 +75,14 @@ export function mountTouch(canvas: HTMLCanvasElement, hooks: PadHooks): Pad {
       const text = s.counter ? "픽사티오" : TEXT.attack;
       if (el.attack.firstElementChild!.textContent !== text) el.attack.firstElementChild!.textContent = text;
       el.lock.classList.toggle("hot", s.locked);
+      // 스킬2와 버스트는 열린 단계에서만 보인다. 버스트 단추는 게이지만큼 채워진다
+      el.skill2.classList.toggle("off", s.cool2 < 0);
+      const sec2 = s.cool2 > 0 ? String(Math.ceil(s.cool2)) : "";
+      if (el.skill2.lastElementChild!.textContent !== sec2) el.skill2.lastElementChild!.textContent = sec2;
+      el.skill2.classList.toggle("wait", s.cool2 > 0);
+      el.burst.classList.toggle("off", s.burst < 0);
+      el.burst.style.setProperty("--p", String(Math.round(Math.max(0, s.burst) * 100)));
+      el.burst.classList.toggle("full", s.burst >= 1);
     },
     buzz(ms) {
       try { navigator.vibrate?.(ms); } catch { /* 막힌 곳에서는 떨리지 않는다 */ }
