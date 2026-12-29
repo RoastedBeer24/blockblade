@@ -5,7 +5,7 @@
 
 import { placeFaces } from "./faces";
 import { flex, hex, leather, mat, on, type Paint, pick, R, ramp, sculpt, silk, steel, strands } from "./kit";
-import { placeSword } from "./prima";
+import { placeSword } from "./materia";
 import { arts } from "./arts";
 import { merged } from "./moves";
 import { heroAnims } from "./strides";

@@ -43,6 +43,7 @@
 - 칼의 궤적은 `src/render/trail.ts`다. 공격마다 궤적이 남는 틱은 `rules.ts`의 `trail`에 적는다.
 - 훈련장에 물건을 놓거나 옮길 때는 `src/sim/arena.ts`를 고친다. 화면(`stage.ts`)과 부딪힘(`BLOCKS`)이 그 값을 함께 쓴다.
 - 한 팔에만 덮어씌우는 동작(검을 거두기 `dismiss`)은 `actor.ts`의 `LAYERS`에 이름을 넣는다. 걷고 달리는 동작에는 쓰지 않는다 (몸과 따로 논다). 검을 든 걷기와 달리기는 `walkArmed`, `runArmed`로 따로 있다.
+- 속성의 이름과 색은 `src/render/elements.ts`, 강화의 숫자는 `rules.ts`의 `BUFF`, 속성흔은 `TRACE`, 용해는 `MELT`에 있다. 공격의 속성은 `Blow`의 `el`이다 (없으면 물리).
 - 훈련 기계의 숫자(체력, 공격의 준비와 신호와 닿는 틱)는 `rules.ts`의 `FOE`에 있다. 동작(`sparbot.ts`)이 그 값을 읽으므로 바꾸면 `npm run model -- sparbot`으로 다시 뽑는다.
 - `npm run play -- foe`는 기계가 휘두르기 시작할 때까지 돌린 뒤, 맞는 장면, 받아치는 장면, 대시로 흘리는 장면을 찍는다.
 - `npm test`에는 조작을 아무렇게나 넣어 보는 시험이 들어 있다. 규칙을 고치면 벽과 상자를 뚫는지, 숫자가 어긋나는지를 이것이 잡는다.

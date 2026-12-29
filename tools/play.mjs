@@ -42,7 +42,10 @@ const SCENES = [
   { name: "run-armed", kind: "lifir", look: [1.3, 0.16, 3.6], at: [3, 4], run: [[1, { parry: true }], [14, {}], [16, { ...FWD, run: true }], ...every(2, 6, { ...FWD, run: true })] },
   { name: "run-back", kind: "lifir", look: [0, 0.2, 3.6], at: [3, 6], run: [[1, { parry: true }], [14, {}], [16, { ...FWD, run: true }], ...every(2, 6, { ...FWD, run: true })] },
   { name: "heavy", kind: "lifir", look: [1.2, 0.18, 4.6], at: [0, 1.6], run: [[1, { heavy: true }], [4, {}, true], [5, {}, true], [4, {}, true], ...every(1, 5), ...every(3, 4), ...every(5, 3)] },
-  { name: "skill", kind: "lifir", look: [1.2, 0.18, 4.4], at: [0, 1.6], run: [[1, { skill: true }], [3, {}, true], [5, {}, true], ...every(2, 16)] },
+  { name: "skill", kind: "lifir", look: [1.2, 0.18, 4.4], at: [0, 1.6], run: [[1, { skill: true }], [3, {}, true], [5, {}, true], [3, {}, true], ...every(1, 5), ...every(3, 4)] },
+  // 디솔루티오로 훈련 기계를 용해시키고, 불의 속성흔이 남아 흡수되는 데까지
+  { name: "melt", kind: "lifir", look: [0.2, 0.22, 4.8], at: [6.1, -2, -Math.PI / 2], foe: true, js: "g.world.hero.safe = 99999; g.world.foes[0].mode = 'stun'; g.world.foes[0].t = 0", run: () => [[1, { skill: true }], [12, {}, true], [3, {}, true], [6, {}, true], [20, {}, true], [30, {}, true], [30, {}, true], [20, { mz: 1 }, true], [20, {}, true], [30, {}, true]] },
+  { name: "emitters", kind: "lif", look: [Math.PI / 2, 0.3, 5.5], at: [-5, 0, Math.PI / 2], run: [[200, {}, true], [30, { mx: -1 }, true], [20, { mx: -1, mz: -1 }, true]] },
   { name: "lock", kind: "lifir", lock: 2, at: [1, 2], run: [[30, {}, true]] },
   { name: "crate", kind: "lifir", look: [0.6, 0.35, 5], at: [-4, 4], run: [[40, { mx: -1, mz: 0.55, run: true }, true]] },
   // 훈련 기계: 가만히 서서 맞기, 받아치고 반격하기, 대시로 흘리기. run은 닿는 틱까지 남은 틱을 받아 차례를 만든다

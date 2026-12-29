@@ -2,6 +2,13 @@
 
 import type { Block } from "./arena";
 
+/** 속성. 처음의 다섯이다 (뒤에 번개, 얼음, 자연, 빛, 어둠, 금속이 더해질 수 있다). 주인공 프리마는 에테르다. */
+export type Element = "fire" | "water" | "air" | "earth" | "ether";
+/** 속성흔: 속성 피해가 난 자리에 남는 흔적. 다가가면 흡수된다. */
+export interface Trace { x: number; z: number; el: Element; life: number }
+/** 훈련장의 속성 발생기: 정해진 속성의 속성흔을 때마다 만들어 낸다. */
+export interface Emitter { x: number; z: number; el: Element; t: number }
+
 /** 게임 규칙이 도는 빈도 (1초에 몇 번). */
 export const TICK_HZ = 30;
 export const DT = 1 / TICK_HZ;
@@ -77,6 +84,8 @@ export interface Fighter {
   kz: number;
   /** 받아치거나 흘린 뒤, 다음 공격이 반격 스킬로 나가는 남은 틱. */
   counter: number;
+  /** 흡수한 속성흔의 강화가 남은 틱 (속성마다). */
+  buffs: Record<Element, number>;
   /** 미리 눌러 둔 조작이 남아 있는 틱. 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 한다. */
   buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number; fatal: number };
 }
@@ -103,6 +112,8 @@ export interface Foe {
   /** 강인도와, 깎이지 않고 지난 틱. */
   poise: number;
   calm: number;
+  /** 용해가 남은 틱. 그동안 불 피해를 받고 피해를 더 받는다. */
+  melt: number;
   mode: FoeMode;
   t: number;
   /** 지금 하는 공격의 번호와, 다음 공격까지 남은 틱. */
@@ -121,7 +132,12 @@ export interface Foe {
 export type Event =
   | { kind: "swing"; move: Move; n: number }
   /** move는 어느 공격인가 (내려찍기는 plunge), n은 그 공격의 몇 번째 타격인가, heavy는 묵직한 타격인가, last는 그 공격의 마지막 타격인가. */
-  | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number }
+  | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number; el: Element | null }
+  /** 속성흔이 남았다, 흡수했다. 용해가 걸렸다, 용해의 불 피해가 들어갔다. */
+  | { kind: "trace"; el: Element; x: number; z: number }
+  | { kind: "absorb"; el: Element }
+  | { kind: "melt"; foe: number }
+  | { kind: "burn"; foe: number; dmg: number; x: number; z: number }
   /** 훈련 기계가 곧 휘두른다는 신호 (받아칠 때를 알린다), 그 공격을 받아쳤다, 대시로 흘렸다. */
   | { kind: "warn"; foe: number; heavy: boolean }
   | { kind: "parried"; foe: number; x: number; z: number }
@@ -149,6 +165,10 @@ export interface World {
   hero: Fighter;
   dummies: Dummy[];
   foes: Foe[];
+  traces: Trace[];
+  emitters: Emitter[];
+  /** 속성마다, 피해로 다음 속성흔이 남을 수 있을 때까지 남은 틱. */
+  traceGap: Record<Element, number>;
   /** 훈련 기계의 변덕을 정하는 난수의 씨앗. */
   seed: number;
   /** 훈련장의 벽 안쪽과, 지나갈 수 없는 덩어리들. */

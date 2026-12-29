@@ -1,4 +1,4 @@
-// 롱소드 프리마 마테리아. 설정화: docs/character/sheets/prima-materia.webp
+// 프리마의 전용 무기인 롱소드 마테리아. 설정화: docs/character/sheets/materia.webp
 // 은백색 양날에 칼몸 가운데가 뚫려 있고(끌어온 속성이 이 틈을 채운다), 날밑은 칼끝 쪽으로 젖혀진 날개꼴이다.
 // 칼은 -Z(앞)를 본다. 날의 폭은 Y, 두께는 X다. 쥐는 자리의 가운데가 [X, G, 0]이다.
 
@@ -80,4 +80,4 @@ export function placeSword(add0: Add, bar0: Bar, bone: string, X: number, G: num
 const { boxes, add, bar } = sculpt();
 placeSword(add, bar, "blade", 0, 0, 0.72, 1 / 6);
 const bones: BoneDef[] = [{ name: "root", pivot: [0, 0, 0] }, { name: "blade", parent: "root", pivot: [0, 0, 0] as V3, rot: [90, 0, 0] }];
-export const prima: ModelDef = { name: "prima", bones, boxes, anims: [], density: 6 };
+export const materia: ModelDef = { name: "materia", bones, boxes, anims: [], density: 6 };

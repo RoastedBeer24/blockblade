@@ -74,8 +74,12 @@ export class FoeActor {
       a.time = name !== clip ? a.time : timed ? Math.min(sec, len - 0.001) : this.loopT % len;
     }
     this.mixer.update(0);
-    // 맞은 순간 몸이 하얗게 번쩍인다
-    if (this.skin) this.skin.emissive.setScalar(f.flinch > Math.round(14 + (f.power - 1) * 8) - 3 && f.mode !== "down" ? 0.28 : 0);
+    if (this.skin) {
+      // 맞은 순간 하얗게 번쩍이고, 용해된 동안은 달아오른 듯 붉게 일렁인다
+      const hit = f.flinch > Math.round(14 + (f.power - 1) * 8) - 3 && f.mode !== "down", glow = f.melt > 0 ? 0.16 + 0.08 * Math.sin(performance.now() * 0.012) : 0;
+      if (hit) this.skin.emissive.setScalar(0.28);
+      else this.skin.emissive.setRGB(glow * 1.6, glow * 0.5, glow * 0.1);
+    }
     // 휘두르는 동안 칼의 궤적을 남긴다
     const a = FOE.attacks[f.kind], swing = f.mode === "attack" && f.t >= a.wind - 4 && f.t <= a.wind + 3;
     if (swing && this.blade && this.ends && !frozen) {

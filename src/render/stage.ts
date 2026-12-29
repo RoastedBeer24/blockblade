@@ -2,7 +2,8 @@
 // 실내 28×22칸, 벽 높이 4.6칸. 뒷벽에 기구의 깃발, 벽을 따라 하늘색 표시등, 구석에 훈련용 물건.
 
 import * as THREE from "three";
-import { CRATES, D, RACK, W } from "../sim/arena";
+import { CRATES, D, EMITTERS, RACK, W } from "../sim/arena";
+import { ELEMENTS } from "./elements";
 
 const PPU = 32;
 const hash = (a: number, b: number, c = 0) => {
@@ -175,6 +176,16 @@ export function buildStage(): THREE.Group {
   box(2.6, 0.12, 0.3, wood, RX, 1.25, RZ), box(2.6, 0.12, 0.3, wood, RX, 0.35, RZ);
   for (const x of [-1.1, 1.1]) box(0.14, 1.5, 0.3, wood, RX + x, 0.75, RZ);
   for (const x of [-0.7, -0.2, 0.3, 0.8]) box(0.09, 1.5, 0.05, pale, RX + x, 0.95, RZ + 0.15).rotation.z = 0.06;
+  // 속성 발생기 (훈련용): 쇠 기둥 위에 속성의 색으로 빛나는 결정
+  for (const e of EMITTERS) {
+    const tone = new THREE.MeshBasicMaterial({ color: ELEMENTS[e.el].mid });
+    box(0.6, 0.16, 0.6, cap, e.x, 0.08, e.z);
+    box(0.36, 0.9, 0.36, pillar, e.x, 0.61, e.z);
+    box(0.5, 0.1, 0.5, cap, e.x, 1.08, e.z);
+    box(0.4, 0.05, 0.4, tone, e.x, 1.15, e.z, false);
+    const gem = box(0.2, 0.2, 0.2, tone, e.x, 1.36, e.z, false);
+    gem.rotation.set(Math.PI / 4, 0, Math.PI / 4);
+  }
   return stage;
 }
 

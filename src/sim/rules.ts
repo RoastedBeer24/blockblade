@@ -1,3 +1,5 @@
+import type { Element } from "./types";
+
 // 전투의 숫자. 동작(src/art/model/arts.ts)이 공격의 길이와 닿는 순간을 여기서 읽으므로, 바꾸면 모델을 다시 뽑는다.
 
 export interface Blow {
@@ -19,6 +21,8 @@ export interface Blow {
   trail: [number, number];
   /** 바닥을 내리치는 공격인가 (닿는 순간 바닥에 충격이 인다). */
   slam?: boolean;
+  /** 이 공격의 속성. 없으면 물리다 (기본기). 속성 피해는 속성흔을 남긴다. */
+  el?: Element;
   /** 타격마다의 피해와, 상대의 강인도를 깎는 양. */
   dmg: number[];
   poise: number[];
@@ -33,14 +37,23 @@ export const COMBO: Blow[] = [
 ];
 /** 강공격 (가르기): 두 손으로 검을 머리 뒤까지 치켜들어 힘을 모았다가, 뛰어들며 바닥까지 내리쪼갠다. 준비가 길고 한 방이 무겁다. */
 export const HEAVY: Blow = { len: 46, hits: [16], chain: 33, lunge: 1.7, step: [13, 16], stop: 9, reach: 2.3, arc: 1.4, trail: [12, 21], slam: true, dmg: [46], poise: [34] };
-/** 무기 스킬: 검에 빛을 모으고, 세 번 긋고, 찔러서 터뜨린다. cool은 다시 쓸 수 있을 때까지의 틱. */
-export const SKILL: Blow & { cool: number } = { len: 52, hits: [13, 17, 21, 31], chain: 40, lunge: 2.2, step: [9, 12], stop: 8, reach: 2.0, arc: 1.5, trail: [9, 34], cool: 240, dmg: [9, 9, 9, 36], poise: [6, 6, 6, 24] };
-/** 대시 공격: 대시의 기세로 낮게 파고들며, 뒤로 늘어뜨린 검을 바닥을 스치듯 앞으로 올려 긋는다. */
-export const RUSH: Blow = { len: 24, hits: [5], chain: 11, lunge: 1.5, step: [1, 5], stop: 3, reach: 1.8, arc: 1.3, trail: [2, 10], dmg: [13], poise: [9] };
-/** 반격 스킬 (일섬): 받아치거나 흘린 직후의 공격. 허리에 모은 검을 단숨에 파고들며 가로로 긋는다. 빠르고 강인도를 크게 깎는다. window는 받아치거나 흘린 뒤 반격이 나가는 틱. */
-export const COUNTER: Blow & { window: number } = { len: 30, hits: [7], chain: 16, lunge: 2.4, step: [3, 7], stop: 6, reach: 2.0, arc: 1.5, trail: [4, 12], dmg: [32], poise: [26], window: 60 };
-/** 치명 스킬: 흐트러진 상대에게만 쓴다. 올려 긋고, 돌며 두 번 긋고, 뛰어올라 한 바퀴 돌아 내리쪼갠다. 쓰는 동안은 맞지 않는다. range는 쓸 수 있는 거리. */
-export const FATAL: Blow & { range: number } = { len: 74, hits: [6, 12, 17, 41], chain: 62, lunge: 1.0, step: [1, 5], stop: 12, reach: 2.6, arc: Math.PI, trail: [3, 45], slam: true, dmg: [12, 10, 10, 70], poise: [0, 0, 0, 0], range: 5 };
+/** 스킬1 디솔루티오: 검을 끓는 온도까지 달구고 정면을 크게 긋는다. 맞은 대상에게 용해를 건다. cool은 다시 쓸 수 있을 때까지의 틱. */
+export const SKILL: Blow & { cool: number } = { len: 42, hits: [14], chain: 28, lunge: 1.5, step: [11, 14], stop: 8, reach: 2.4, arc: 1.6, trail: [11, 19], cool: 240, el: "ether", dmg: [50], poise: [22] };
+/** 용해: 남는 틱, 불 피해가 들어가는 간격과 그 피해, 그동안 피해를 더 받는 배수 (방어력 감소. 방어력과 보호막이 생기면 그쪽으로 옮긴다). */
+export const MELT = { ticks: 240, every: 30, dmg: 7, weak: 1.2 };
+/** 속성흔: 남아 있는 틱, 흡수되는 거리와 끌려오기 시작하는 거리, 흡수한 강화가 남는 틱, 같은 속성의 흔이 피해로 다시 남기까지의 틱, 한꺼번에 남아 있을 수 있는 수. */
+export const TRACE = { life: 450, reach: 0.9, pull: 2.6, buff: 300, gap: 50, max: 10 };
+/** 속성흔을 흡수한 동안의 강화. 불: 피해가 는다. 물: 스킬을 다시 쓰는 시간이 빨리 간다. 공기: 빨리 움직이고 대시가 빨리 찬다.
+ *  흙: 덜 아프게 맞고 강인도를 더 깎는다. 에테르: 스킬의 피해가 는다 (버스트가 생기면 버스트를 채운다). */
+export const BUFF = { fire: 1.2, water: 2, air: { speed: 1.15, dash: 2 }, earth: { guard: 0.75, wear: 1.4 }, ether: 1.25 };
+/** 훈련장의 속성 발생기가 속성흔을 만들어 내는 간격 (틱). */
+export const EMIT = 180;
+/** 대시 스킬 수블리마티오: 대시의 기세로 낮게 파고들며, 뒤로 늘어뜨린 검을 바닥을 스치듯 앞으로 올려 긋는다. */
+export const RUSH: Blow = { len: 24, hits: [5], chain: 11, lunge: 1.5, step: [1, 5], stop: 3, reach: 1.8, arc: 1.3, trail: [2, 10], el: "ether", dmg: [13], poise: [9] };
+/** 반격 스킬 픽사티오 (일섬): 받아치거나 흘린 직후의 공격. 허리에 모은 검을 단숨에 파고들며 가로로 긋는다. 빠르고 강인도를 크게 깎는다. window는 받아치거나 흘린 뒤 반격이 나가는 틱. */
+export const COUNTER: Blow & { window: number } = { len: 30, hits: [7], chain: 16, lunge: 2.4, step: [3, 7], stop: 6, reach: 2.0, arc: 1.5, trail: [4, 12], el: "ether", dmg: [32], poise: [26], window: 60 };
+/** 치명 스킬 카푸트 모르투움: 흐트러진 상대에게만 쓴다. 올려 긋고, 돌며 두 번 긋고, 뛰어올라 한 바퀴 돌아 내리쪼갠다. 쓰는 동안은 맞지 않는다. range는 쓸 수 있는 거리. */
+export const FATAL: Blow & { range: number } = { len: 74, hits: [6, 12, 17, 41], chain: 62, lunge: 1.0, step: [1, 5], stop: 12, reach: 2.6, arc: Math.PI, trail: [3, 45], slam: true, el: "ether", dmg: [12, 10, 10, 70], poise: [0, 0, 0, 0], range: 5 };
 /** 공중 내려찍기: 잠깐 머무는 틱, 떨어지는 빠르기, 닿는 반경, 바닥에서 일어나는 틱, 멈추는 틱. */
 export const PLUNGE = { hang: 5, fall: 17, radius: 2.3, rise: 14, stop: 5, dmg: 24, poise: 16 };
 

@@ -18,7 +18,9 @@ canvas#view { display: block; width: 100%; height: 100%; }
 #pick button:hover { background: #fff0a8; }
 #pick button:disabled { background: #566277; color: #2b3240; cursor: default; }
 #start.gone { display: none; }
-#hp { position: absolute; left: 22px; bottom: 120px; width: 240px; height: 10px; background: #0b0d14cc; border: 1px solid #3a4456; }
+#buffs { position: absolute; left: 22px; bottom: 164px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; }
+#foehp.melt > span { color: #ff8a3a; }
+#hp { position: absolute; left: 22px; bottom: 144px; width: 240px; height: 10px; background: #0b0d14cc; border: 1px solid #3a4456; }
 #hp i { display: block; height: 100%; background: #6fe3a0; transition: width 0.12s; }
 #hp.low i { background: #ff6a5a; }
 #foehp { position: absolute; display: none; width: 96px; height: 7px; margin: -4px 0 0 -48px; background: #0b0d14cc; border: 1px solid #5a4a30; }

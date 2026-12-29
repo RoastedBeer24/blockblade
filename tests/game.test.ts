@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createWorld, step } from "../src/sim/game";
-import { BODY, COMBO, COUNTER, DASH, FATAL, FOE, HEAVY, HERO, JUMP, MOVE, PARRY, SKILL } from "../src/sim/rules";
+import { BODY, BUFF, COMBO, COUNTER, DASH, FATAL, FOE, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -181,15 +181,44 @@ describe("훈련장의 규칙", () => {
     expect(hit[0]).toMatchObject({ move: "heavy", heavy: true });
     expect(w.hero.mode).toBe("free");
   });
-  it("무기 스킬은 네 번 맞히고, 다시 쓰려면 기다려야 한다", () => {
+  it("디솔루티오는 한 번 크게 맞히고, 다시 쓰려면 기다려야 한다", () => {
     const w = createWorld();
+    w.foes = [];
     Object.assign(w.hero, { x: 0, z: 1 });
     const ev = [...step(w, { ...NO_INPUT, skill: true }), ...run(w, SKILL.len + 20)];
-    expect(ev.filter((e) => e.kind === "hit" && e.move === "skill" && e.dummy === 0)).toHaveLength(4);
+    expect(ev.filter((e) => e.kind === "hit" && e.move === "skill" && e.dummy === 0)).toHaveLength(1);
+    // 속성 피해이므로 속성흔이 남는다
+    expect(ev.find((e) => e.kind === "trace")).toMatchObject({ el: "ether" });
     expect(w.hero.cool).toBeGreaterThan(0);
     expect(step(w, { ...NO_INPUT, skill: true }).some((e) => e.kind === "swing")).toBe(false);
     run(w, SKILL.cool);
     expect(step(w, { ...NO_INPUT, skill: true }).some((e) => e.kind === "swing")).toBe(true);
+  });
+  it("기본기는 속성흔을 남기지 않는다", () => {
+    const w = createWorld();
+    w.emitters = [];
+    Object.assign(w.hero, { x: 0, z: 0.4 });
+    expect(run(w, 60, { attack: true }).some((e) => e.kind === "trace")).toBe(false);
+  });
+  it("속성흔에 다가가면 흡수되어 그 속성의 강화가 걸린다", () => {
+    const w = createWorld();
+    w.dummies = [];
+    w.emitters = [];
+    w.traces = [{ x: 0, z: 1.5, el: "air", life: TRACE.life }];
+    const ev = run(w, 40, { mz: -1 });
+    expect(ev).toContainEqual({ kind: "absorb", el: "air" });
+    expect(w.traces).toHaveLength(0);
+    expect(w.hero.buffs.air).toBeGreaterThan(0);
+    // 공기의 강화: 빨리 걷는다
+    run(w, 20, { mz: -1 });
+    expect(w.hero.speed).toBeCloseTo(MOVE.walk * BUFF.air.speed, 1);
+    run(w, TRACE.buff);
+    expect(w.hero.buffs.air).toBe(0);
+  });
+  it("속성 발생기는 제 속성의 속성흔을 만들어 낸다", () => {
+    const w = createWorld();
+    const ev = run(w, 400);
+    expect(new Set(ev.filter((e) => e.kind === "trace").map((e) => (e as { el: string }).el))).toEqual(new Set(["water", "air", "earth"]));
   });
   it("검은 한동안 쓰지 않으면 사라진다", () => {
     const w = createWorld();
@@ -260,7 +289,8 @@ describe("훈련 기계", () => {
     const ev = run(w, 30, { attack: true });
     expect(ev.some((e) => e.kind === "broken")).toBe(true);
     expect(f.mode).toBe("broken");
-    // 흐트러진 동안에는 더 아프게 맞는다
+    // 흐트러진 동안에는 더 아프게 맞는다 (속성흔의 강화가 끼지 않게 흔이 남지 않도록 해 둔다)
+    w.traceGap.ether = 99999;
     w.hero.safe = 999;
     const hp = f.hp, out = [...step(w, { ...NO_INPUT, fatal: true }), ...run(w, FATAL.len + 40)];
     expect(out.find((e) => e.kind === "swing")).toMatchObject({ move: "fatal" });
@@ -284,6 +314,23 @@ describe("훈련 기계", () => {
     f.calm = 0;
     run(w, FOE.calm + 100);
     expect(f.poise).toBeGreaterThan(55);
+  });
+  it("디솔루티오에 맞으면 용해된다: 불 피해가 이어지고 불의 속성흔이 남으며, 피해를 더 받는다", () => {
+    const { w, f } = face();
+    w.hero.safe = 99999;
+    w.emitters = [];
+    const ev = [...step(w, { ...NO_INPUT, skill: true }), ...run(w, SKILL.len + 4)];
+    expect(ev.some((e) => e.kind === "melt")).toBe(true);
+    expect(f.melt).toBeGreaterThan(0);
+    const later = run(w, MELT.every * 3);
+    expect(later.filter((e) => e.kind === "burn").length).toBeGreaterThanOrEqual(2);
+    expect(later.find((e) => e.kind === "trace")).toMatchObject({ el: "fire" });
+    f.mode = "stun";
+    f.t = 0;
+    const hit = run(w, 20, { attack: true }).find((e) => e.kind === "hit" && e.foe) as { dmg: number };
+    expect(hit.dmg).toBe(Math.round(COMBO[0].dmg[0] * MELT.weak * (w.hero.buffs.fire > 0 ? BUFF.fire : 1)));
+    run(w, MELT.ticks);
+    expect(f.melt).toBe(0);
   });
   it("체력이 다하면 쓰러졌다가 제자리에서 다시 켜진다", () => {
     const { w, f } = face();
@@ -331,6 +378,7 @@ describe("아무렇게나 눌러 보기", () => {
         expect(h.dashes).toBeLessThanOrEqual(DASH.charges);
         expect(h.hp).toBeGreaterThanOrEqual(0);
         expect(h.hp).toBeLessThanOrEqual(HERO.hp);
+        expect(w.traces.length).toBeLessThanOrEqual(TRACE.max + w.emitters.length);
         for (const f of w.foes) {
           expect(Number.isFinite(f.x + f.z + f.yaw)).toBe(true);
           expect(f.hp).toBeGreaterThanOrEqual(0);

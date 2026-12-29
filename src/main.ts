@@ -9,10 +9,11 @@ import { Chase } from "./render/chase";
 import { FxLayer, PX as FX_PX } from "./render/fx";
 import type { Model } from "./render/models";
 import { addLights, buildStage } from "./render/stage";
+import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
 import { createWorld, facing, fatalTarget, standing, step, targets, turn, yawOf } from "./sim/game";
 import { DASH, FOE, HERO, LOCK } from "./sim/rules";
-import { DT, NO_INPUT, type Event, type Input } from "./sim/types";
+import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
 
 type Kind = "lifir" | "lif";
 const canvas = document.getElementById("view") as HTMLCanvasElement, shot = new URLSearchParams(location.search).has("shot");
@@ -28,11 +29,11 @@ const actors = new Map<Kind, Actor>();
 let kind: Kind = "lifir", hero: Actor | null = null;
 const dummies: Model[] = [], foes: FoeActor[] = [];
 function pick(k: Kind): void {
-  if (hero) scene.remove(hero.root, hero.trail.mesh, hero.ghosts);
+  if (hero) scene.remove(hero.root, hero.trail.mesh, hero.trailHot.mesh, hero.ghosts);
   kind = k;
   const a = (hero = actors.get(k)!);
   a.tick(world.hero, true);
-  scene.add(a.root, a.trail.mesh, a.ghosts);
+  scene.add(a.root, a.trail.mesh, a.trailHot.mesh, a.ghosts);
   // 칼날이 흩어지는 순간, 화면에 놓인 칼날을 따라 조각이 나온다
   a.onScatter = () => {
     const b = bladeOnScreen(a);
@@ -147,6 +148,7 @@ if (!shot) {
 }
 
 // ---- 한 틱과 한 장
+const marks = new Map<Trace, () => void>(), buffEl = document.getElementById("buffs")!;
 const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!, dashEl = document.getElementById("dash")!;
 const hpEl = document.getElementById("hp")!, hpFill = hpEl.firstElementChild as HTMLElement, foeEl = document.getElementById("foehp")!, foeFill = foeEl.children[0] as HTMLElement, poiseFill = foeEl.children[1].firstElementChild as HTMLElement, tagEl = foeEl.children[2] as HTMLElement, toastEl = document.getElementById("toast")!, painEl = document.getElementById("pain")!;
 const feet = () => new THREE.Vector3(world.hero.x, world.hero.y + 0.02, world.hero.z);
@@ -166,11 +168,9 @@ function onEvents(events: Event[]): void {
       // 불꽃은 허수아비의 몸통, 주인공 쪽 면에서 튄다
       const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1, at = (y: number) => new THREE.Vector3(e.x - (ox / d) * 0.3, y, e.z - (oz / d) * 0.3);
       if (e.move === "fatal" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 1.1 }), chase.jolt(0.3, true));
-      else if (e.move === "skill" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 0.75 }), chase.jolt(0.14, true));
-      else if (e.move === "skill" && e.n === 1) fx.spawn("melee/double-slash", at(0.62), { seed: hits, scale: 0.7, with: { palette: PAL.ice } });
-      // 강공격은 불꽃도 흔들림도 가장 크다
-      const big = e.move === "heavy" || (e.move === "fatal" && e.last);
-      fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7 });
+      // 강공격과 디솔루티오는 불꽃도 흔들림도 크다. 디솔루티오의 불꽃은 달궈진 칼의 색이다
+      const hot = e.move === "skill", big = e.move === "heavy" || hot || (e.move === "fatal" && e.last);
+      fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7, with: hot ? { palette: PAL.fire } : undefined });
       chase.jolt(big ? 0.2 : e.heavy ? 0.07 : 0.03, e.heavy);
     } else if (e.kind === "slam") {
       fx.spawn("impacts/ground-slam", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: 0.5 * e.power });
@@ -185,11 +185,13 @@ function onEvents(events: Event[]): void {
       // 강공격: 치켜드는 검으로 빛이 모여든다
       const a = hero;
       fx.spawn("summon", feet(), { seed: world.tick + 5, scale: 0.85, follow: () => a.bladeAt()?.tip ?? feet() });
-    } else if (e.kind === "swing" && e.move === "skill" && hero) {
-      // 무기 스킬: 세운 검으로 결정 조각이 크게 모여든다
-      const a = hero;
-      fx.spawn("summon", feet(), { seed: world.tick + 3, scale: 1.1, follow: () => a.bladeAt()?.mid ?? feet() });
-    } else if (e.kind === "sheathe") hero?.sheathe();
+    } else if (e.kind === "swing" && e.move === "skill") toast("디솔루티오");
+    else if (e.kind === "swing" && e.move === "rush") toast("수블리마티오");
+    else if (e.kind === "absorb" && hero) {
+      const a = hero, c = ELEMENTS[e.el];
+      fx.spawn("absorb", feet(), { seed: world.tick, scale: 0.75, with: { hot: c.hot, mid: c.mid, deep: c.deep }, follow: () => a.root.position.clone() });
+    } else if (e.kind === "melt") toast("용해");
+    else if (e.kind === "burn") fx.spawn("impacts/hit-spark", new THREE.Vector3(e.x, 0.6, e.z), { seed: world.tick, scale: 0.5, with: { palette: PAL.fire } }); else if (e.kind === "sheathe") hero?.sheathe();
     else if (e.kind === "warn") {
       // 곧 휘두른다는 신호: 기계의 눈에서 번쩍인다. 이때부터 받아치기 자세를 잡으면 된다
       const a = foes[e.foe];
@@ -207,8 +209,8 @@ function onEvents(events: Event[]): void {
     } else if (e.kind === "swing" && e.move === "fatal" && hero) {
       const a = hero;
       fx.spawn("summon", feet(), { seed: world.tick + 9, scale: 1.3, follow: () => a.bladeAt()?.mid ?? feet() });
-      toast("치명 스킬");
-    } else if (e.kind === "swing" && e.move === "counter") toast("반격");
+      toast("카푸트 모르투움");
+    } else if (e.kind === "swing" && e.move === "counter") toast("픽사티오");
     else if (e.kind === "hurt") {
       fx.spawn("impacts/blunt-hit", new THREE.Vector3(e.x, 0.6 + h.y, e.z), { seed: world.tick, scale: 0.7 });
       chase.jolt(0.1 + e.dmg * 0.004);
@@ -253,9 +255,20 @@ function draw(dt: number, alpha: number): void {
     else if (dist > 1) chase.yaw += turn(chase.yaw, yawOf(ox, oz)) * Math.min(1, dt * 4.5);
   }
   // 반격이 나갈 수 있는 동안은 그것부터 알린다
-  skillEl.textContent = world.hero.counter > 0 ? "반격 가능 (공격)" : world.hero.cool > 0 ? `무기 스킬 ${(world.hero.cool * DT).toFixed(1)}초` : "무기 스킬 준비됨";
+  skillEl.textContent = world.hero.counter > 0 ? "픽사티오 가능 (공격)" : world.hero.cool > 0 ? `디솔루티오 ${(world.hero.cool * DT).toFixed(1)}초` : "디솔루티오 준비됨";
   skillEl.classList.toggle("hot", world.hero.counter > 0);
   skillEl.classList.toggle("wait", world.hero.cool > 0);
+  // 속성흔: 규칙에 새로 생긴 것은 띄우고, 사라진 것은 거둔다. 끌려오는 흔을 이펙트가 따라간다
+  for (const t of world.traces) {
+    if (marks.has(t)) continue;
+    const c = ELEMENTS[t.el];
+    marks.set(t, fx.spawn("trace", new THREE.Vector3(t.x, 0.5, t.z), { hold: true, scale: 0.85, with: { hot: c.hot, mid: c.mid, deep: c.deep }, follow: () => new THREE.Vector3(t.x, 0.5, t.z) }));
+  }
+  for (const [t, stop] of marks) if (!world.traces.includes(t)) (stop(), marks.delete(t));
+  // 걸려 있는 강화
+  const on = (Object.keys(world.hero.buffs) as Element[]).filter((el) => world.hero.buffs[el] > 0);
+  const text = on.map((el) => `<span style="color:${ELEMENTS[el].mid}">◆ ${ELEMENTS[el].name} ${ELEMENTS[el].buff} ${Math.ceil(world.hero.buffs[el] * DT)}초</span>`).join("");
+  if (buffEl.innerHTML !== text) buffEl.innerHTML = text;
   const pips = "◆".repeat(world.hero.dashes) + "◇".repeat(DASH.charges - world.hero.dashes);
   if (dashEl.textContent !== `대시 ${pips}`) dashEl.textContent = `대시 ${pips}`;
   hero?.draw(world.hero, dt, alpha, world.stop > 0);
@@ -290,7 +303,8 @@ function draw(dt: number, alpha: number): void {
       poiseFill.style.width = `${(broken ? 1 - f.t / FOE.broken : f.poise / FOE.poise) * 100}%`;
       foeEl.classList.toggle("stun", f.mode === "stun");
       foeEl.classList.toggle("broken", broken);
-      tagEl.textContent = broken ? (fatalTarget(world) === f ? "흐트러짐 · F 치명 스킬" : "흐트러짐") : "";
+      tagEl.textContent = broken ? (fatalTarget(world) === f ? "흐트러짐 · F 카푸트 모르투움" : "흐트러짐") : f.melt > 0 ? `용해 ${(f.melt * DT).toFixed(0)}초` : "";
+      foeEl.classList.toggle("melt", !broken && f.melt > 0);
     }
   }
 }

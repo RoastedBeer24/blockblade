@@ -18,12 +18,20 @@ export const CRATES: { x: number; y: number; z: number; size: number; turn: numb
 /** 목검 걸이의 가운데. */
 export const RACK = { x: W / 2 - 2.8, z: -D / 2 + 0.4 };
 
+/** 속성 발생기 (훈련용): 물, 공기, 흙의 속성흔을 만들어 낸다. 불과 에테르는 주인공의 스킬에서 난다. */
+export const EMITTERS: { x: number; z: number; el: "water" | "air" | "earth" }[] = [
+  { x: -8, z: -3, el: "water" },
+  { x: -8, z: 0, el: "air" },
+  { x: -8, z: 3, el: "earth" },
+];
+
 /** 지나갈 수 없는 덩어리: 가운데와 반쪽 크기, 윗면과 밑면의 높이. 윗면에는 올라설 수 있다. */
 export interface Block { x: number; z: number; hw: number; hd: number; top: number; base: number }
 export const BLOCKS: Block[] = [
   // 상자: 조금 돌아가 있으므로 반쪽 크기를 그만큼 넉넉히 잡는다. 쌓인 상자는 밑면이 떠 있다
   ...CRATES.map((c) => ({ x: c.x, z: c.z, hw: (c.size / 2) * (1 + Math.abs(Math.sin(c.turn)) * 0.35), hd: (c.size / 2) * (1 + Math.abs(Math.sin(c.turn)) * 0.35), top: c.y + c.size / 2, base: c.y - c.size / 2 })),
   { x: RACK.x, z: RACK.z, hw: 1.35, hd: 0.25, top: 1.5, base: 0 },
+  ...EMITTERS.map((e) => ({ x: e.x, z: e.z, hw: 0.3, hd: 0.3, top: 1.3, base: 0 })),
   // 긴 벽의 사이사이에 선 기둥. 덩어리를 벽 너머까지 길게 잡는다: 벽과 기둥 사이에 끼어 기둥 안으로 밀려 들어가지 않는다
   ...[-W / 6, W / 6].flatMap((x) => [-1, 1].map((s) => ({ x, z: s * (D / 2 + 1.7), hw: 0.37, hd: 2.37, top: 9, base: 0 }))),
 ];
