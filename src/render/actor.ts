@@ -17,7 +17,7 @@ export const openModel = async (name: string): Promise<Model> => loadModel(await
 /** 한 걸음 한 바퀴가 제 속도로 도는 이동 속도. 이보다 빠르면 동작도 그만큼 빨라진다. */
 const PACE = { walk: 2.2, run: 4.4 };
 /** 규칙의 진행에 맞춰 트는 동작들. 나머지는 되풀이해 튼다. */
-const TIMED = /^(attack|heavy|skill|rush|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
+const TIMED = /^(attack|heavy|skill|rush|counter|fatal|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
 /** 한 팔에만 덮어씌우는 동작들. 온몸의 동작과 섞지 않고 따로 돌린다. */
 const LAYERS = ["dismiss"];
 const ARM = ["armR", "foreR", "blade"];
@@ -205,7 +205,7 @@ export class Actor {
         this.pose(clip, cont ? l.sec + (at! - l.sec) * f : at);
         this.root.updateMatrixWorld(true);
         // 강공격은 칼날 전체가 굵은 띠를 남긴다
-        this.trail.add(s.bone.localToWorld((h.move === "heavy" && h.mode === "attack" ? s.root : s.inner).clone()), s.bone.localToWorld(s.tip.clone()));
+        this.trail.add(s.bone.localToWorld(((h.move === "heavy" || h.move === "fatal") && h.mode === "attack" ? s.root : s.inner).clone()), s.bone.localToWorld(s.tip.clone()));
       }
     } else {
       this.place(x, y, z, yaw);
@@ -244,7 +244,7 @@ export class Actor {
     for (const [name, bone] of this.model.bones) if (name.startsWith("face_")) bone.visible = name === `face_${mood}`;
     // 검: 싸울 때 손잡이부터 채워지며 나타나고, 거둘 때 칼끝부터 사라진다
     if (s) {
-      const going = this.dismissT >= 0, charged = h.mode === "attack" && ((h.move === "skill" && h.t < SKILL.hits[3] + 4) || (h.move === "heavy" && h.t > 3 && h.t < HEAVY.hits[0] + 3));
+      const going = this.dismissT >= 0, charged = h.mode === "attack" && (h.move === "fatal" || h.move === "counter" || (h.move === "skill" && h.t < SKILL.hits[3] + 4) || (h.move === "heavy" && h.t > 3 && h.t < HEAVY.hits[0] + 3));
       s.bone.visible = h.armed > 0 || going;
       s.u.uReveal.value = going ? 1 - Math.max(0, Math.min(1, (this.dismissT - SCATTER[0]) / (SCATTER[1] - SCATTER[0]))) : Math.min(1, this.summonT / SUMMON);
       // 무기 스킬을 쓰는 동안과 강공격의 힘을 모으는 동안은 칼날이 빛을 머금고 맥박처럼 뛴다

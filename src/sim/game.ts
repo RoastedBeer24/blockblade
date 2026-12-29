@@ -4,7 +4,7 @@
 // 답답하지 않게: 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 하고, 대시는 거의 모든 동작을 끊고 나간다.
 
 import { BLOCKS, BOUNDS } from "./arena";
-import { AIM, ARMED, BODY, BUFFER, CLOSE, COMBO, DASH, FOE, HEAVY, HERO, JUMP, LOCK, MOVE, PARRY, PLUNGE, RUSH, SKILL, WALK_OUT, type Blow } from "./rules";
+import { AIM, ARMED, BODY, BUFFER, CLOSE, COMBO, COUNTER, DASH, FATAL, FOE, HEAVY, HERO, JUMP, LOCK, MOVE, PARRY, PLUNGE, RUSH, SKILL, WALK_OUT, type Blow } from "./rules";
 /** 주인공의 키. 이보다 높이 뜬 덩어리 밑으로는 지나간다. */
 const TALL = 1;
 import { DT, type Dummy, type Event, type Fighter, type Foe, type Input, type Move, type World } from "./types";
@@ -15,7 +15,8 @@ export const yawOf = (x: number, z: number) => Math.atan2(-x, -z);
 /** 각도의 차이를 -π..π로. */
 export const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** 지금 하고 있는 공격의 숫자. */
-export const blowOf = (h: Fighter): Blow => (h.move === "heavy" ? HEAVY : h.move === "skill" ? SKILL : h.move === "rush" ? RUSH : COMBO[h.combo]);
+const BLOWS: Record<Exclude<Move, "combo">, Blow> = { heavy: HEAVY, skill: SKILL, rush: RUSH, counter: COUNTER, fatal: FATAL };
+export const blowOf = (h: Fighter): Blow => (h.move === "combo" ? COMBO[h.combo] : BLOWS[h.move]);
 
 /** 벨 수 있는 것들: 허수아비 다음에 훈련 기계. 고정한 표적의 번호가 이 차례다. */
 export const targets = (w: World): (Dummy | Foe)[] => [...w.dummies, ...w.foes];
@@ -25,12 +26,12 @@ export const standing = (t: Dummy | Foe): boolean => !isFoe(t) || (t.mode !== "d
 
 export function createWorld(): World {
   const dummy = (x: number, z: number): Dummy => ({ x, z, r: 0.24, flinch: 0, pushX: 0, pushZ: 0, power: 1, hits: 0 });
-  const foe = (x: number, z: number): Foe => ({ x, z, yaw: Math.PI / 2, r: FOE.r, hp: FOE.hp, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
+  const foe = (x: number, z: number): Foe => ({ x, z, yaw: Math.PI / 2, r: FOE.r, hp: FOE.hp, poise: FOE.poise, calm: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
   return {
     tick: 0,
     stop: 0,
     lock: -1,
-    hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, hp: HERO.hp, safe: 0, kx: 0, kz: 0, riposte: 0, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0 } },
+    hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, hp: HERO.hp, safe: 0, kx: 0, kz: 0, counter: 0, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0 } },
     dummies: [dummy(0, -1.5), dummy(-3.2, -3.2), dummy(3.2, -3.2)],
     foes: [foe(7.5, -2)],
     seed: 20260101,
@@ -46,10 +47,8 @@ function floorAt(w: World, h: Fighter, y = h.y): number {
   return top;
 }
 
-function move(w: World, h: Fighter, dx: number, dz: number): void {
-  h.x = Math.max(w.bounds.x0, Math.min(w.bounds.x1, h.x + dx));
-  h.z = Math.max(w.bounds.z0, Math.min(w.bounds.z1, h.z + dz));
-  // 상자와 기둥: 몸통(원)이 덩어리(네모)에 겹치면 가장 가까운 면 밖으로 밀어낸다. 윗면에 올라서 있거나 밑면보다 아래에 있으면 지나간다
+/** 상자와 기둥: 몸통(원)이 덩어리(네모)에 겹치면 가장 가까운 면 밖으로 밀어낸다. 윗면에 올라서 있거나 밑면보다 아래에 있으면 지나간다. */
+function unblock(w: World, h: Fighter): void {
   for (const b of w.blocks) {
     if (h.y >= b.top - 0.02 || h.y + TALL <= b.base) continue;
     const cx = Math.max(b.x - b.hw, Math.min(b.x + b.hw, h.x)), cz = Math.max(b.z - b.hd, Math.min(b.z + b.hd, h.z)), ox = h.x - cx, oz = h.z - cz, dist = Math.hypot(ox, oz);
@@ -62,16 +61,26 @@ function move(w: World, h: Fighter, dx: number, dz: number): void {
       else h.z = b.z + Math.sign(h.z - b.z || 1) * (b.hd + BODY);
     }
   }
+}
+function move(w: World, h: Fighter, dx: number, dz: number): void {
+  const x0 = h.x, z0 = h.z;
+  h.x = Math.max(w.bounds.x0, Math.min(w.bounds.x1, h.x + dx));
+  h.z = Math.max(w.bounds.z0, Math.min(w.bounds.z1, h.z + dz));
+  unblock(w, h);
   // 허수아비와 훈련 기계는 밀고 지나갈 수 없다 (머리 위로는 넘어간다)
-  if (h.y > 1.1) return;
-  for (const d of targets(w)) {
-    if (!standing(d)) continue;
-    const ox = h.x - d.x, oz = h.z - d.z, dist = Math.hypot(ox, oz), min = d.r + BODY;
-    if (dist < min && dist > 1e-6) (h.x = d.x + (ox / dist) * min), (h.z = d.z + (oz / dist) * min);
+  if (h.y <= 1.1) {
+    for (const d of targets(w)) {
+      if (!standing(d)) continue;
+      const ox = h.x - d.x, oz = h.z - d.z, dist = Math.hypot(ox, oz), min = d.r + BODY;
+      if (dist < min && dist > 1e-6) (h.x = d.x + (ox / dist) * min), (h.z = d.z + (oz / dist) * min);
+    }
+    // 밀려난 끝에 상자에 박히거나 벽을 넘지 않는다 (구석에서 훈련 기계에 밀릴 때)
+    unblock(w, h);
   }
-  // 밀려난 끝에 벽을 넘지 않는다 (벽 가에서 훈련 기계에 밀릴 때)
   h.x = Math.max(w.bounds.x0, Math.min(w.bounds.x1, h.x));
   h.z = Math.max(w.bounds.z0, Math.min(w.bounds.z1, h.z));
+  // 맞붙은 덩어리 사이의 구석에서는 서로 반대로 밀어 끝내 한쪽에 박힌다. 그럴 때는 이번 걸음을 없던 것으로 한다
+  if (w.blocks.some((b) => h.y < b.top - 0.02 && h.y + TALL > b.base && Math.abs(h.x - b.x) < b.hw && Math.abs(h.z - b.z) < b.hd)) (h.x = x0), (h.z = z0);
 }
 
 /** 공격이 향할 방향과 표적까지의 거리: 고정한 표적이 있으면 그 표적. 없으면 누른 쪽(누르지 않았으면 보는 쪽)에서 가까운 표적. */
@@ -92,13 +101,24 @@ function aim(w: World, h: Fighter, i: Input): { yaw: number; dist: number | null
   return best;
 }
 
+/** 치명 스킬을 쓸 수 있는 상대: 거리 안의 흐트러진 기계. 고정한 표적이 그렇다면 그것부터. */
+export function fatalTarget(w: World): Foe | null {
+  const h = w.hero, near = (f: Foe) => f.mode === "broken" && Math.hypot(f.x - h.x, f.z - h.z) <= FATAL.range, locked = targets(w)[w.lock];
+  if (locked && isFoe(locked) && near(locked)) return locked;
+  return w.foes.filter(near).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0] ?? null;
+}
 function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out: Event[]): void {
-  h.buf[kind === "combo" || kind === "rush" ? "attack" : kind] = 0;
-  h.rushOk = 0;
+  // 받아치거나 흘린 직후의 공격은 반격 스킬로 나간다
+  if (h.counter > 0 && (kind === "combo" || kind === "rush")) kind = "counter";
+  h.buf[kind === "combo" || kind === "rush" || kind === "counter" ? "attack" : kind] = 0;
+  h.rushOk = h.counter = 0;
   Object.assign(h, { move: kind, combo: n });
-  const to = aim(w, h, i), b = blowOf(h);
+  const prey = kind === "fatal" ? fatalTarget(w) : null, b = blowOf(h);
+  const to = prey ? { yaw: yawOf(prey.x - h.x, prey.z - h.z), dist: Math.hypot(prey.x - h.x, prey.z - h.z) - prey.r } : aim(w, h, i);
+  // 치명 스킬은 멀리서도 단숨에 붙고, 쓰는 동안은 맞지 않는다
+  if (kind === "fatal") h.safe = Math.max(h.safe, FATAL.len + 12);
   // 표적이 있으면 칼이 닿는 거리까지 파고든다. 이미 가까우면 제자리에서 벤다
-  const lunge = to.dist === null ? b.lunge : Math.max(0, Math.min(b.lunge + CLOSE.more, to.dist - (b.slam ? CLOSE.slam : CLOSE.keep)));
+  const lunge = to.dist === null ? b.lunge : Math.max(0, Math.min(b.lunge + (kind === "fatal" ? FATAL.range : CLOSE.more), to.dist - (b.slam && kind !== "fatal" ? CLOSE.slam : CLOSE.keep)));
   if (h.armed === 0) out.push({ kind: "draw" });
   Object.assign(h, { mode: "attack", t: 0, queued: false, armed: ARMED, speed: 0, yaw: to.yaw, lunge });
   if (kind === "skill") h.cool = SKILL.cool;
@@ -107,6 +127,7 @@ function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out:
 function startDash(h: Fighter, i: Input, out: Event[]): void {
   // 누른 쪽으로 나간다. 누르지 않았으면 보는 방향을 둔 채 뒤로 물러난다
   const pressed = Math.hypot(i.mx, i.mz) > 0.3;
+  Object.assign(h, { fromX: h.x, fromZ: h.z });
   Object.assign(h, { mode: "dash", t: 0, back: !pressed, dashYaw: pressed ? yawOf(i.mx, i.mz) : h.yaw, speed: 0, queued: false, combo: 0 });
   if (pressed) h.yaw = h.dashYaw;
   h.buf.dodge = 0;
@@ -120,7 +141,7 @@ function startJump(h: Fighter, out: Event[]): void {
   h.buf.jump = 0;
   out.push({ kind: "jump" });
 }
-function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: boolean, last: boolean, reach: number, arc: number, stop: number, base: number, out: Event[]): void {
+function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: boolean, last: boolean, reach: number, arc: number, stop: number, base: number, wear: number, out: Event[]): void {
   // 맞은 세기: 가벼운 베기 1, 묵직한 타격 1.6, 강공격과 무기 스킬의 마지막과 내려찍기 2.3
   const power = !heavy ? 1 : kind === "combo" ? 1.6 : 2.3;
   targets(w).forEach((d, k) => {
@@ -131,14 +152,24 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     let dmg = 0;
     if (!isFoe(d)) d.hits++;
     else {
-      // 받아치기에 당해 멈춘 기계는 더 아프게 맞고, 받아친 직후의 반격도 세다
-      dmg = Math.round(base * (d.mode === "stun" ? FOE.weak : 1) * (h.riposte > 0 ? PARRY.bonus : 1));
-      d.hp = Math.max(0, d.hp - dmg);
+      // 흐트러진 기계는 더 아프게 맞는다
       const f = k - w.dummies.length, a = FOE.attacks[d.kind];
-      if (d.hp === 0) (Object.assign(d, { mode: "down", t: 0, slide: 3 }), out.push({ kind: "foeDown", foe: f }));
-      else if (d.mode === "stun") d.slide = heavy ? 1.6 : 0.5;
-      // 신호가 뜬 뒤의 공격은 가벼운 베기로는 끊기지 않는다. 묵직한 타격은 무엇이든 끊는다
-      else if (heavy || d.mode !== "attack" || d.t < a.cue) Object.assign(d, { mode: "hurt", t: 0, slide: heavy ? 3.4 : 1.3 });
+      dmg = Math.round(base * (d.mode === "broken" ? FOE.weak : 1));
+      d.hp = Math.max(0, d.hp - dmg);
+      if (d.hp === 0) (Object.assign(d, { mode: "down", t: 0, slide: 3, poise: FOE.poise }), out.push({ kind: "foeDown", foe: f }));
+      else if (d.mode === "broken") {
+        // 치명 스킬의 마지막 타격이 흐트러짐을 끝낸다
+        d.slide = heavy ? 1.2 : 0.3;
+        if (kind === "fatal" && last) (Object.assign(d, { mode: "hurt", t: 0, slide: 5, poise: FOE.poise, calm: 0 }), out.push({ kind: "recovered", foe: f }));
+      } else {
+        // 강인도가 다하면 흐트러진다
+        d.poise = Math.max(0, d.poise - wear);
+        d.calm = 0;
+        if (d.poise === 0) (Object.assign(d, { mode: "broken", t: 0, slide: heavy ? 2.4 : 1 }), out.push({ kind: "broken", foe: f }));
+        else if (d.mode === "stun") d.slide = heavy ? 1.6 : 0.5;
+        // 신호가 뜬 뒤의 공격은 가벼운 베기로는 끊기지 않는다. 묵직한 타격은 무엇이든 끊는다
+        else if (heavy || d.mode !== "attack" || d.t < a.cue) Object.assign(d, { mode: "hurt", t: 0, slide: heavy ? 3.4 : 1.3 });
+      }
     }
     out.push({ kind: "hit", move: kind, n, heavy, last, dummy: k, x: d.x, z: d.z, foe: isFoe(d), dmg });
   });
@@ -155,15 +186,24 @@ function shove(w: World, f: Foe, dx: number, dz: number): void {
 }
 /** 훈련 기계의 공격이 닿는 순간: 받아쳤는가, 흘렸는가, 맞았는가. */
 function foeHit(w: World, f: Foe, k: number, out: Event[]): void {
-  const h = w.hero, a = FOE.attacks[f.kind], ox = h.x - f.x, oz = h.z - f.z, dist = Math.hypot(ox, oz) || 1;
+  // 대시의 처음이면, 대시로 빠져나오기 전의 자리에서 맞았을지를 본다 (맞았을 것을 빠져나왔으면 흘린 것이다)
+  const h = w.hero, a = FOE.attacks[f.kind], slip = h.mode === "dash" && h.t <= DASH.safe, ox = (slip ? h.fromX : h.x) - f.x, oz = (slip ? h.fromZ : h.z) - f.z, dist = Math.hypot(ox, oz) || 1;
   if (h.mode === "down" || h.y > 1.3 || dist > a.reach + BODY || Math.abs(turn(f.yaw, yawOf(ox, oz))) > a.arc) return;
   if (h.mode === "parry" && h.t <= PARRY.window) {
-    // 받아쳤다: 기계는 튕겨 나가 멈추고, 주인공은 곧바로 움직일 수 있다
-    Object.assign(f, { mode: "stun", t: 0, flinch: 20, power: 2, pushX: -ox / dist, pushZ: -oz / dist, slide: 3 });
-    Object.assign(h, { mode: "free", t: 0, armed: ARMED, riposte: PARRY.riposte, safe: Math.max(h.safe, 10), yaw: yawOf(-ox, -oz) });
+    // 받아쳤다: 기계는 튕겨 나가 멈추고 강인도가 크게 깎인다. 주인공은 곧바로 움직일 수 있고, 다음 공격이 반격 스킬로 나간다
+    f.poise = Math.max(0, f.poise - FOE.parried);
+    Object.assign(f, { mode: f.poise === 0 ? "broken" : "stun", t: 0, calm: 0, flinch: 20, power: 2, pushX: -ox / dist, pushZ: -oz / dist, slide: 3 });
+    Object.assign(h, { mode: "free", t: 0, armed: ARMED, counter: COUNTER.window, safe: Math.max(h.safe, 10), yaw: yawOf(-ox, -oz) });
     w.stop = Math.max(w.stop, 7);
     out.push({ kind: "parried", foe: k, x: h.x - (ox / dist) * 0.45, z: h.z - (oz / dist) * 0.45 });
-  } else if (h.mode === "dash" && h.t <= DASH.safe) out.push({ kind: "dodged", foe: k });
+    if (f.mode === "broken") out.push({ kind: "broken", foe: k });
+  } else if (slip) {
+    // 흘렸다: 잠깐 시간이 멈추고, 다음 공격이 반격 스킬로 나간다
+    h.counter = COUNTER.window;
+    h.safe = Math.max(h.safe, 8);
+    w.stop = Math.max(w.stop, 4);
+    out.push({ kind: "dodged", foe: k });
+  }
   else if (h.safe === 0) {
     h.hp = Math.max(0, h.hp - a.dmg);
     Object.assign(h, { mode: h.hp === 0 ? "down" : "hurt", t: 0, safe: HERO.safe, kx: ox / dist, kz: oz / dist, speed: 0, queued: false, combo: 0, landed: -1, yaw: yawOf(-ox, -oz) });
@@ -178,6 +218,8 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     f.yaw += Math.max(-max, Math.min(max, d));
   };
   if (f.flinch > 0) f.flinch--;
+  // 한동안 맞지 않으면 강인도가 되찬다
+  if (f.mode !== "broken" && f.mode !== "down" && ++f.calm > FOE.calm) f.poise = Math.min(FOE.poise, f.poise + FOE.regen);
   if (f.slide > 0.05) (shove(w, f, f.pushX * f.slide * DT, f.pushZ * f.slide * DT), (f.slide *= 0.8));
   f.t++;
   if (f.mode === "idle") {
@@ -202,6 +244,9 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     if (f.t >= FOE.hurt) Object.assign(f, { mode: "chase", t: 0, rest: Math.max(f.rest, 14) });
   } else if (f.mode === "stun") {
     if (f.t >= FOE.stun) Object.assign(f, { mode: "chase", t: 0, rest: 22 });
+  } else if (f.mode === "broken") {
+    // 흐트러짐이 끝나면 강인도가 다 찬다
+    if (f.t >= FOE.broken) (Object.assign(f, { mode: "chase", t: 0, rest: 30, poise: FOE.poise, calm: 0 }), out.push({ kind: "recovered", foe: k }));
   } else if (f.mode === "down") {
     // 쓰러진 기계는 제자리로 돌아가 다시 켜진다
     if (f.t >= FOE.down) (Object.assign(f, { mode: "rise", t: 0, hp: FOE.hp, x: f.homeX, z: f.homeZ, slide: 0 }), out.push({ kind: "foeRise", foe: k }));
@@ -226,7 +271,7 @@ export function step(w: World, i: Input): Event[] {
   w.tick++;
   for (const d of w.dummies) if (d.flinch > 0) d.flinch--;
   // 누른 조작은 잠깐 기억해 둔다
-  for (const k of ["dodge", "jump", "heavy", "skill", "attack"] as const) buf[k] = i[k] ? BUFFER : Math.max(0, buf[k] - 1);
+  for (const k of ["dodge", "jump", "heavy", "skill", "attack", "fatal"] as const) buf[k] = i[k] ? BUFFER : Math.max(0, buf[k] - 1);
   if (h.cool > 0) h.cool--;
   // 대시는 한 번씩 차례로 채워진다
   if (h.dashes < DASH.charges && --h.dashFill <= 0) (h.dashes++, (h.dashFill = DASH.fill));
@@ -239,11 +284,13 @@ export function step(w: World, i: Input): Event[] {
   }
   w.foes.forEach((f, k) => stepFoe(w, f, k, out));
   if (h.safe > 0) h.safe--;
-  if (h.riposte > 0) h.riposte--;
+  if (h.counter > 0) h.counter--;
   // 맞았으면 이번 틱에는 다른 것을 하지 못한다
   if (w.stop > 0 && (h.mode === "hurt" || h.mode === "down")) return out;
   if (h.armed > 0 && h.mode === "free" && --h.armed === 0) out.push({ kind: "sheathe" });
   const canDash = buf.dodge > 0 && h.dashes > 0 && !h.air, canSkill = buf.skill > 0 && h.cool === 0;
+  // 치명 스킬: 흐트러진 상대가 거리 안에 있으면, 서 있든 베는 중이든 곧바로 나간다
+  if (buf.fatal > 0 && !h.air && (h.mode === "free" || h.mode === "dash" || h.mode === "parry" || (h.mode === "attack" && h.move !== "fatal")) && fatalTarget(w)) return startStrike(w, h, "fatal", 0, i, out), out;
 
   if (h.mode === "free") {
     const len = Math.hypot(i.mx, i.mz), ground = floorAt(w, h);
@@ -320,7 +367,7 @@ export function step(w: World, i: Input): Event[] {
         Object.assign(h, { y: under, air: false, vy: 0 });
         h.landed = h.t;
         out.push({ kind: "slam", x: h.x + fx * 0.7, z: h.z + fz * 0.7, power: 1 });
-        strike(w, h, "plunge", 0, true, true, PLUNGE.radius, Math.PI, PLUNGE.stop, PLUNGE.dmg, out);
+        strike(w, h, "plunge", 0, true, true, PLUNGE.radius, Math.PI, PLUNGE.stop, PLUNGE.dmg, PLUNGE.poise, out);
       }
     } else if (h.landed >= 0 && h.t - h.landed >= PLUNGE.rise) Object.assign(h, { mode: "free", t: 0, landed: -1 });
     else if (h.landed >= 0 && h.t - h.landed >= 6 && canDash) (h.landed = -1), startDash(h, i, out);
@@ -334,13 +381,13 @@ export function step(w: World, i: Input): Event[] {
     }
     const k = b.hits.indexOf(h.t);
     if (k >= 0) {
-      const last = k === b.hits.length - 1, heavy = last && (h.move === "heavy" || h.move === "skill" || (h.move === "combo" && h.combo >= 2));
-      if (b.slam) out.push({ kind: "slam", x: h.x + fx * 1.1, z: h.z + fz * 1.1, power: h.move === "heavy" ? 1.5 : 1 });
-      strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach, b.arc, last ? b.stop : h.move === "skill" ? 2 : 1, b.dmg[k], out);
+      const last = k === b.hits.length - 1, heavy = last && (h.move === "heavy" || h.move === "skill" || h.move === "counter" || h.move === "fatal" || (h.move === "combo" && h.combo >= 2));
+      if (b.slam && last) out.push({ kind: "slam", x: h.x + fx * 1.1, z: h.z + fz * 1.1, power: h.move === "fatal" ? 1.8 : h.move === "heavy" ? 1.5 : 1 });
+      strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" ? 2 : 1, b.dmg[k], b.poise[k], out);
     }
     const open = h.t >= b.chain;
     // 대시는 베는 도중에도 끊고 나간다. 무기 스킬만은 다 쓰고 나서야 끊긴다
-    if (canDash && (h.move !== "skill" || open)) startDash(h, i, out);
+    if (canDash && ((h.move !== "skill" && h.move !== "fatal") || open)) startDash(h, i, out);
     else if (open && canSkill && h.move !== "skill") startStrike(w, h, "skill", 0, i, out);
     else if (open && buf.heavy > 0 && h.move === "combo") startStrike(w, h, "heavy", 0, i, out);
     else if (open && buf.jump > 0) startJump(h, out);

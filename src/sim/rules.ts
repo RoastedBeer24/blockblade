@@ -19,25 +19,30 @@ export interface Blow {
   trail: [number, number];
   /** 바닥을 내리치는 공격인가 (닿는 순간 바닥에 충격이 인다). */
   slam?: boolean;
-  /** 타격마다의 피해. */
+  /** 타격마다의 피해와, 상대의 강인도를 깎는 양. */
   dmg: number[];
+  poise: number[];
 }
 /** 주인공의 이어 베기 다섯 번: 사선 베기, 가로 되베기, 회전 베기, 올려베기, 도약 내려찍기. */
 export const COMBO: Blow[] = [
-  { len: 16, hits: [5], chain: 9, lunge: 0.7, step: [1, 5], stop: 2, reach: 1.7, arc: 1.2, trail: [2, 8], dmg: [9] },
-  { len: 16, hits: [5], chain: 9, lunge: 0.55, step: [1, 5], stop: 2, reach: 1.7, arc: 1.3, trail: [2, 8], dmg: [9] },
-  { len: 23, hits: [5, 10], chain: 14, lunge: 1.0, step: [1, 10], stop: 2, reach: 1.75, arc: 3.2, trail: [2, 13], dmg: [7, 8] },
-  { len: 22, hits: [6], chain: 13, lunge: 0.5, step: [1, 6], stop: 3, reach: 1.7, arc: 1.1, trail: [3, 10], dmg: [13] },
-  { len: 38, hits: [16], chain: 31, lunge: 1.3, step: [5, 16], stop: 6, reach: 2.2, arc: 1.5, trail: [10, 19], slam: true, dmg: [22] },
+  { len: 16, hits: [5], chain: 9, lunge: 0.7, step: [1, 5], stop: 2, reach: 1.7, arc: 1.2, trail: [2, 8], dmg: [9], poise: [6] },
+  { len: 16, hits: [5], chain: 9, lunge: 0.55, step: [1, 5], stop: 2, reach: 1.7, arc: 1.3, trail: [2, 8], dmg: [9], poise: [6] },
+  { len: 23, hits: [5, 10], chain: 14, lunge: 1.0, step: [1, 10], stop: 2, reach: 1.75, arc: 3.2, trail: [2, 13], dmg: [7, 8], poise: [5, 5] },
+  { len: 22, hits: [6], chain: 13, lunge: 0.5, step: [1, 6], stop: 3, reach: 1.7, arc: 1.1, trail: [3, 10], dmg: [13], poise: [9] },
+  { len: 38, hits: [16], chain: 31, lunge: 1.3, step: [5, 16], stop: 6, reach: 2.2, arc: 1.5, trail: [10, 19], slam: true, dmg: [22], poise: [15] },
 ];
 /** 강공격 (가르기): 두 손으로 검을 머리 뒤까지 치켜들어 힘을 모았다가, 뛰어들며 바닥까지 내리쪼갠다. 준비가 길고 한 방이 무겁다. */
-export const HEAVY: Blow = { len: 46, hits: [16], chain: 33, lunge: 1.7, step: [13, 16], stop: 9, reach: 2.3, arc: 1.4, trail: [12, 21], slam: true, dmg: [46] };
+export const HEAVY: Blow = { len: 46, hits: [16], chain: 33, lunge: 1.7, step: [13, 16], stop: 9, reach: 2.3, arc: 1.4, trail: [12, 21], slam: true, dmg: [46], poise: [34] };
 /** 무기 스킬: 검에 빛을 모으고, 세 번 긋고, 찔러서 터뜨린다. cool은 다시 쓸 수 있을 때까지의 틱. */
-export const SKILL: Blow & { cool: number } = { len: 52, hits: [13, 17, 21, 31], chain: 40, lunge: 2.2, step: [9, 12], stop: 8, reach: 2.0, arc: 1.5, trail: [9, 34], cool: 240, dmg: [9, 9, 9, 36] };
+export const SKILL: Blow & { cool: number } = { len: 52, hits: [13, 17, 21, 31], chain: 40, lunge: 2.2, step: [9, 12], stop: 8, reach: 2.0, arc: 1.5, trail: [9, 34], cool: 240, dmg: [9, 9, 9, 36], poise: [6, 6, 6, 24] };
 /** 대시 공격: 대시의 기세로 낮게 파고들며, 뒤로 늘어뜨린 검을 바닥을 스치듯 앞으로 올려 긋는다. */
-export const RUSH: Blow = { len: 24, hits: [5], chain: 11, lunge: 1.5, step: [1, 5], stop: 3, reach: 1.8, arc: 1.3, trail: [2, 10], dmg: [13] };
+export const RUSH: Blow = { len: 24, hits: [5], chain: 11, lunge: 1.5, step: [1, 5], stop: 3, reach: 1.8, arc: 1.3, trail: [2, 10], dmg: [13], poise: [9] };
+/** 반격 스킬 (일섬): 받아치거나 흘린 직후의 공격. 허리에 모은 검을 단숨에 파고들며 가로로 긋는다. 빠르고 강인도를 크게 깎는다. window는 받아치거나 흘린 뒤 반격이 나가는 틱. */
+export const COUNTER: Blow & { window: number } = { len: 30, hits: [7], chain: 16, lunge: 2.4, step: [3, 7], stop: 6, reach: 2.0, arc: 1.5, trail: [4, 12], dmg: [32], poise: [26], window: 60 };
+/** 치명 스킬: 흐트러진 상대에게만 쓴다. 올려 긋고, 돌며 두 번 긋고, 뛰어올라 한 바퀴 돌아 내리쪼갠다. 쓰는 동안은 맞지 않는다. range는 쓸 수 있는 거리. */
+export const FATAL: Blow & { range: number } = { len: 74, hits: [6, 12, 17, 41], chain: 62, lunge: 1.0, step: [1, 5], stop: 12, reach: 2.6, arc: Math.PI, trail: [3, 45], slam: true, dmg: [12, 10, 10, 70], poise: [0, 0, 0, 0], range: 5 };
 /** 공중 내려찍기: 잠깐 머무는 틱, 떨어지는 빠르기, 닿는 반경, 바닥에서 일어나는 틱, 멈추는 틱. */
-export const PLUNGE = { hang: 5, fall: 17, radius: 2.3, rise: 14, stop: 5, dmg: 24 };
+export const PLUNGE = { hang: 5, fall: 17, radius: 2.3, rise: 14, stop: 5, dmg: 24, poise: 16 };
 
 // alles에서 가져온 동작 파일(moves.ts)이 읽는 값이다. 그 동작들은 쓰지 않지만 읽히기는 하므로 alles의 값을 그대로 둔다
 interface Old { len: number; hit: number; chain: number; lunge: number; stop: number; leap?: { air: number } }
@@ -56,15 +61,18 @@ export const MOVE = { walk: 2.5, run: 5.4, turn: 16, gain: 0.45 };
 export const JUMP = { v: 6.5, g: 19, fall: 1.4, cut: 2.4, coyote: 4 };
 /** 대시: 길이(틱), 가는 거리, 뒤로 물러나는 거리, 모아 둘 수 있는 횟수, 한 번이 채워지는 틱, 끝난 뒤 공격이 대시 공격으로 나가는 틱, 처음 몇 틱 동안 맞지 않는가. */
 export const DASH = { ticks: 8, dist: 3.1, back: 2.3, charges: 2, fill: 45, rush: 7, safe: 6 };
-/** 받아치기: 자세의 길이(틱), 그중 받아쳐지는 처음 몇 틱, 받아친 뒤 반격이 세지는 틱과 그 배수. */
-export const PARRY = { ticks: 16, window: 8, riposte: 50, bonus: 1.3 };
+/** 받아치기: 자세의 길이(틱), 그중 받아쳐지는 처음 몇 틱. */
+export const PARRY = { ticks: 16, window: 8 };
 /** 주인공의 몸: 체력, 맞고 밀리는 틱, 맞은 뒤 맞지 않는 틱, 쓰러져 있는 틱. */
 export const HERO = { hp: 100, hurt: 12, safe: 26, down: 70 };
 /** 훈련 기계의 공격 하나: 준비의 길이(이 틱에 닿는다), 신호가 뜨는 틱, 전체 길이, 닿는 거리와 앞쪽의 반각, 피해, 내딛는 거리. */
 export interface FoeBlow { wind: number; cue: number; len: number; reach: number; arc: number; dmg: number; lunge: number }
-/** 훈련 기계 (임시): 체력, 몸의 반지름, 다가오는 빠르기, 알아채는 거리, 서는 거리, 공격 사이에 쉬는 틱의 범위, 맞고 휘청이는 틱, 받아치기에 당해 멈추는 틱(이때는 피해를 더 받는다), 쓰러져 있는 틱, 다시 켜지는 틱. */
+/** 훈련 기계 (임시): 체력, 몸의 반지름, 다가오는 빠르기, 알아채는 거리, 서는 거리, 공격 사이에 쉬는 틱의 범위, 맞고 휘청이는 틱, 받아치기에 당해 멈추는 틱, 쓰러져 있는 틱, 다시 켜지는 틱.
+ *  강인도(poise): 맞을 때마다 깎이고, 받아치기에 당하면 parried만큼 깎인다. 다 깎이면 broken틱 동안 흐트러져서 아무것도 못 하고 피해를 weak배로 받는다. 흐트러짐이 끝나면 다 찬다.
+ *  calm틱 동안 깎이지 않으면 한 틱에 regen씩 되찬다. */
 export const FOE = {
-  hp: 240, r: 0.34, speed: 2.1, sight: 6.5, range: 1.5, rest: [34, 64] as [number, number], hurt: 14, stun: 80, weak: 1.5, down: 110, rise: 26,
+  hp: 640, r: 0.34, speed: 2.1, sight: 6.5, range: 1.5, rest: [34, 64] as [number, number], hurt: 14, stun: 45, down: 110, rise: 26,
+  poise: 100, parried: 40, broken: 170, weak: 1.5, calm: 150, regen: 0.12,
   // 가로로 휘두르기와, 준비가 길고 아픈 내려치기
   attacks: [
     { wind: 22, cue: 10, len: 48, reach: 1.9, arc: 1.0, dmg: 12, lunge: 0.5 },

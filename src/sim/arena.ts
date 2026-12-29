@@ -24,6 +24,6 @@ export const BLOCKS: Block[] = [
   // 상자: 조금 돌아가 있으므로 반쪽 크기를 그만큼 넉넉히 잡는다. 쌓인 상자는 밑면이 떠 있다
   ...CRATES.map((c) => ({ x: c.x, z: c.z, hw: (c.size / 2) * (1 + Math.abs(Math.sin(c.turn)) * 0.35), hd: (c.size / 2) * (1 + Math.abs(Math.sin(c.turn)) * 0.35), top: c.y + c.size / 2, base: c.y - c.size / 2 })),
   { x: RACK.x, z: RACK.z, hw: 1.35, hd: 0.25, top: 1.5, base: 0 },
-  // 긴 벽의 사이사이에 선 기둥
-  ...[-W / 6, W / 6].flatMap((x) => [-D / 2 + 0.3, D / 2 - 0.3].map((z) => ({ x, z, hw: 0.37, hd: 0.37, top: 9, base: 0 }))),
+  // 긴 벽의 사이사이에 선 기둥. 덩어리를 벽 너머까지 길게 잡는다: 벽과 기둥 사이에 끼어 기둥 안으로 밀려 들어가지 않는다
+  ...[-W / 6, W / 6].flatMap((x) => [-1, 1].map((s) => ({ x, z: s * (D / 2 + 1.7), hw: 0.37, hd: 2.37, top: 9, base: 0 }))),
 ];

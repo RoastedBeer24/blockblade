@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createWorld, step } from "../src/sim/game";
-import { BODY, COMBO, DASH, FOE, HEAVY, HERO, JUMP, MOVE, PARRY, SKILL } from "../src/sim/rules";
+import { BODY, COMBO, COUNTER, DASH, FATAL, FOE, HEAVY, HERO, JUMP, MOVE, PARRY, SKILL } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -228,9 +228,12 @@ describe("훈련 기계", () => {
     expect(ev.some((e) => e.kind === "hurt")).toBe(false);
     expect(w.hero.hp).toBe(HERO.hp);
     expect(f.mode).toBe("stun");
-    // 멈춘 기계는 더 아프게 맞는다
-    const hit = run(w, 30, { attack: true }).find((e) => e.kind === "hit") as { dmg: number };
-    expect(hit.dmg).toBe(Math.round(COMBO[0].dmg[0] * FOE.weak * PARRY.bonus));
+    expect(f.poise).toBe(FOE.poise - FOE.parried);
+    // 받아친 뒤의 공격은 반격 스킬로 나간다
+    const after = run(w, 30, { attack: true });
+    expect(after.find((e) => e.kind === "swing")).toMatchObject({ move: "counter" });
+    expect(after.find((e) => e.kind === "hit")).toMatchObject({ move: "counter", dmg: COUNTER.dmg[0] });
+    expect(f.poise).toBeLessThanOrEqual(FOE.poise - FOE.parried - COUNTER.poise[0]);
   });
   it("너무 일찍 자세를 잡으면 받아치지 못하고 맞는다", () => {
     const { w, left } = face();
@@ -242,9 +245,45 @@ describe("훈련 기계", () => {
   it("대시의 처음으로는 흘린다", () => {
     const { w, left } = face();
     run(w, left() - 3);
-    const ev = [...step(w, { ...NO_INPUT, dodge: true, mz: 1 }), ...run(w, 10, { mz: 1 })];
+    const ev = [...step(w, { ...NO_INPUT, dodge: true, mz: 1 }), ...run(w, 12, { mz: 1 })];
     expect(ev.some((e) => e.kind === "hurt")).toBe(false);
+    expect(ev.some((e) => e.kind === "dodged")).toBe(true);
     expect(w.hero.hp).toBe(HERO.hp);
+    // 흘린 뒤의 공격도 반격 스킬로 나간다
+    expect(run(w, 20, { attack: true }).find((e) => e.kind === "swing")).toMatchObject({ move: "counter" });
+  });
+  it("강인도가 다하면 흐트러지고, 그때 치명 스킬을 쓸 수 있다", () => {
+    const { w, f } = face();
+    // 흐트러지기 전에는 치명 스킬이 나가지 않는다
+    expect(step(w, { ...NO_INPUT, fatal: true }).some((e) => e.kind === "swing")).toBe(false);
+    f.poise = 5;
+    const ev = run(w, 30, { attack: true });
+    expect(ev.some((e) => e.kind === "broken")).toBe(true);
+    expect(f.mode).toBe("broken");
+    // 흐트러진 동안에는 더 아프게 맞는다
+    w.hero.safe = 999;
+    const hp = f.hp, out = [...step(w, { ...NO_INPUT, fatal: true }), ...run(w, FATAL.len + 40)];
+    expect(out.find((e) => e.kind === "swing")).toMatchObject({ move: "fatal" });
+    const hits = out.filter((e) => e.kind === "hit" && e.move === "fatal") as { dmg: number }[];
+    expect(hits).toHaveLength(FATAL.hits.length);
+    expect(hits[3].dmg).toBe(Math.round(FATAL.dmg[3] * FOE.weak));
+    expect(hp - f.hp).toBe(hits.reduce((a, e) => a + e.dmg, 0));
+    // 마지막 타격이 흐트러짐을 끝내고 강인도가 다 찬다
+    expect(out.some((e) => e.kind === "recovered")).toBe(true);
+    expect(f.mode).not.toBe("broken");
+    expect(f.poise).toBeGreaterThan(FOE.poise - 1);
+  });
+  it("흐트러짐은 저절로도 끝나고, 한동안 맞지 않으면 강인도가 되찬다", () => {
+    const { w, f } = face();
+    w.hero.safe = 99999;
+    Object.assign(f, { mode: "broken", t: 0, poise: 0 });
+    const ev = run(w, FOE.broken + 2);
+    expect(ev.some((e) => e.kind === "recovered")).toBe(true);
+    expect(f.poise).toBe(FOE.poise);
+    f.poise = 50;
+    f.calm = 0;
+    run(w, FOE.calm + 100);
+    expect(f.poise).toBeGreaterThan(55);
   });
   it("체력이 다하면 쓰러졌다가 제자리에서 다시 켜진다", () => {
     const { w, f } = face();
@@ -278,8 +317,8 @@ describe("아무렇게나 눌러 보기", () => {
       let input: Input = { ...NO_INPUT };
       for (let k = 0; k < 4000; k++) {
         if (k % 7 === 0) input = { ...NO_INPUT, mx: Math.round(rnd() * 2 - 1), mz: Math.round(rnd() * 2 - 1), run: rnd() < 0.5, attack: rnd() < 0.3, jumpHeld: rnd() < 0.5 };
-        if (k % 53 === 0) w.lock = Math.floor(rnd() * 4) - 1;
-        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.02 });
+        if (k % 53 === 0) w.lock = Math.floor(rnd() * 5) - 1;
+        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05 });
         const h = w.hero;
         for (const v of [h.x, h.z, h.y, h.vy, h.yaw, h.speed]) expect(Number.isFinite(v)).toBe(true);
         expect(h.x).toBeGreaterThanOrEqual(w.bounds.x0);
@@ -295,11 +334,13 @@ describe("아무렇게나 눌러 보기", () => {
         for (const f of w.foes) {
           expect(Number.isFinite(f.x + f.z + f.yaw)).toBe(true);
           expect(f.hp).toBeGreaterThanOrEqual(0);
+          expect(f.poise).toBeGreaterThanOrEqual(0);
+          expect(f.poise).toBeLessThanOrEqual(FOE.poise);
           expect(Math.abs(f.x)).toBeLessThanOrEqual(w.bounds.x1);
           expect(Math.abs(f.z)).toBeLessThanOrEqual(w.bounds.z1);
         }
         // 덩어리 안에 박혀 있지 않다 (윗면에 선 것은 빼고)
-        for (const b of w.blocks) if (h.y < b.top - 0.02 && h.y + 1 > b.base) expect(Math.abs(h.x - b.x) > b.hw - 1e-6 || Math.abs(h.z - b.z) > b.hd - 1e-6).toBe(true);
+        for (const b of w.blocks) if (h.y < b.top - 0.02 && h.y + 1 > b.base && !(Math.abs(h.x - b.x) > b.hw - 1e-6 || Math.abs(h.z - b.z) > b.hd - 1e-6)) throw new Error(`박힘: 틱 ${k} ${JSON.stringify({ x: h.x, z: h.z, y: h.y, vy: h.vy, mode: h.mode, move: h.move, air: h.air, t: h.t })} ${JSON.stringify(b)}`);
       }
       // 손을 떼면 결국 바닥이나 상자 위에 가만히 선다
       w.foes = [];

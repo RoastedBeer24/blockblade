@@ -10,7 +10,7 @@ import { FxLayer, PX as FX_PX } from "./render/fx";
 import type { Model } from "./render/models";
 import { addLights, buildStage } from "./render/stage";
 import { FoeActor } from "./render/foe";
-import { createWorld, facing, standing, step, targets, turn, yawOf } from "./sim/game";
+import { createWorld, facing, fatalTarget, standing, step, targets, turn, yawOf } from "./sim/game";
 import { DASH, FOE, HERO, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Event, type Input } from "./sim/types";
 
@@ -63,7 +63,7 @@ const ready = (async () => {
 // ---- 조작
 /** 마우스를 잡는다. 막힌 페이지에서는 거절되므로 조용히 넘어간다 (그때는 단추를 누른 채 끌어서 돈다). */
 const grab = () => void Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
-const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false };
+const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false };
 /** 이보다 짧게 눌렀다 떼면 짧게 누른 것이다 (초): 제자리의 Shift는 뒤로 물러나기, Q는 표적 고르기. Q를 이보다 길게 누르면 표적을 푼다. */
 const TAP = 0.22, HOLD = 0.4;
 const now = () => performance.now() / 1000, moving = () => ["KeyW", "KeyA", "KeyS", "KeyD"].some((k) => held.has(k));
@@ -76,7 +76,7 @@ function readInput(): Input {
   const len = Math.hypot(mx, mz);
   if (len > 1) (mx /= len), (mz /= len);
   const i: Input = { mx, mz, run: shiftAt >= 0, attack: attacking, jumpHeld: held.has("Space"), ...tapped };
-  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = false;
+  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = false;
   return i;
 }
 
@@ -115,6 +115,7 @@ if (!shot) {
     }
     if (e.code === "Space") (tapped.jump = true), e.preventDefault();
     if (e.code === "KeyQ") qAt = now();
+    if (e.code === "KeyF") tapped.fatal = true;
     if (e.code === "KeyC" && hero) pick(kind === "lifir" ? "lif" : "lifir");
   });
   addEventListener("keyup", (e) => {
@@ -147,7 +148,7 @@ if (!shot) {
 
 // ---- 한 틱과 한 장
 const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!, dashEl = document.getElementById("dash")!;
-const hpEl = document.getElementById("hp")!, hpFill = hpEl.firstElementChild as HTMLElement, foeEl = document.getElementById("foehp")!, foeFill = foeEl.firstElementChild as HTMLElement, toastEl = document.getElementById("toast")!, painEl = document.getElementById("pain")!;
+const hpEl = document.getElementById("hp")!, hpFill = hpEl.firstElementChild as HTMLElement, foeEl = document.getElementById("foehp")!, foeFill = foeEl.children[0] as HTMLElement, poiseFill = foeEl.children[1].firstElementChild as HTMLElement, tagEl = foeEl.children[2] as HTMLElement, toastEl = document.getElementById("toast")!, painEl = document.getElementById("pain")!;
 const feet = () => new THREE.Vector3(world.hero.x, world.hero.y + 0.02, world.hero.z);
 /** 칼날이 화면에서 놓인 각도와 길이 (이펙트의 픽셀). 흩어지는 조각이 칼날을 따라 나오게 한다. */
 function bladeOnScreen(a: Actor): { at: THREE.Vector3; tilt: number; len: number } | null {
@@ -164,10 +165,11 @@ function onEvents(events: Event[]): void {
       countEl.textContent = e.foe ? `명중 ${hits} · 피해 ${e.dmg}` : `명중 ${hits}`;
       // 불꽃은 허수아비의 몸통, 주인공 쪽 면에서 튄다
       const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1, at = (y: number) => new THREE.Vector3(e.x - (ox / d) * 0.3, y, e.z - (oz / d) * 0.3);
-      if (e.move === "skill" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 0.75 }), chase.jolt(0.14, true));
+      if (e.move === "fatal" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 1.1 }), chase.jolt(0.3, true));
+      else if (e.move === "skill" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 0.75 }), chase.jolt(0.14, true));
       else if (e.move === "skill" && e.n === 1) fx.spawn("melee/double-slash", at(0.62), { seed: hits, scale: 0.7, with: { palette: PAL.ice } });
       // 강공격은 불꽃도 흔들림도 가장 크다
-      const big = e.move === "heavy";
+      const big = e.move === "heavy" || (e.move === "fatal" && e.last);
       fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7 });
       chase.jolt(big ? 0.2 : e.heavy ? 0.07 : 0.03, e.heavy);
     } else if (e.kind === "slam") {
@@ -196,7 +198,17 @@ function onEvents(events: Event[]): void {
       fx.spawn("impacts/parry", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick, scale: 0.85 });
       chase.jolt(0.16, true);
       toast("받아치기!");
-    } else if (e.kind === "dodged") toast("회피");
+    } else if (e.kind === "dodged") toast("회피!");
+    else if (e.kind === "broken") {
+      const a = foes[e.foe];
+      if (a) fx.spawn("impacts/crit-hit", a.head().setY(0.7), { seed: world.tick, scale: 1.2 });
+      chase.jolt(0.18, true);
+      toast("흐트러짐!");
+    } else if (e.kind === "swing" && e.move === "fatal" && hero) {
+      const a = hero;
+      fx.spawn("summon", feet(), { seed: world.tick + 9, scale: 1.3, follow: () => a.bladeAt()?.mid ?? feet() });
+      toast("치명 스킬");
+    } else if (e.kind === "swing" && e.move === "counter") toast("반격");
     else if (e.kind === "hurt") {
       fx.spawn("impacts/blunt-hit", new THREE.Vector3(e.x, 0.6 + h.y, e.z), { seed: world.tick, scale: 0.7 });
       chase.jolt(0.1 + e.dmg * 0.004);
@@ -240,7 +252,9 @@ function draw(dt: number, alpha: number): void {
     // 카메라가 표적 쪽으로 돌아, 주인공 너머로 표적이 보이게 한다
     else if (dist > 1) chase.yaw += turn(chase.yaw, yawOf(ox, oz)) * Math.min(1, dt * 4.5);
   }
-  skillEl.textContent = world.hero.cool > 0 ? `무기 스킬 ${(world.hero.cool * DT).toFixed(1)}초` : "무기 스킬 준비됨";
+  // 반격이 나갈 수 있는 동안은 그것부터 알린다
+  skillEl.textContent = world.hero.counter > 0 ? "반격 가능 (공격)" : world.hero.cool > 0 ? `무기 스킬 ${(world.hero.cool * DT).toFixed(1)}초` : "무기 스킬 준비됨";
+  skillEl.classList.toggle("hot", world.hero.counter > 0);
   skillEl.classList.toggle("wait", world.hero.cool > 0);
   const pips = "◆".repeat(world.hero.dashes) + "◇".repeat(DASH.charges - world.hero.dashes);
   if (dashEl.textContent !== `대시 ${pips}`) dashEl.textContent = `대시 ${pips}`;
@@ -265,13 +279,18 @@ function draw(dt: number, alpha: number): void {
   hpEl.classList.toggle("low", hp < 0.3);
   const f = world.foes[0], fa = foes[0];
   if (f && fa) {
-    const at = fa.head().setY(1.22).project(chase.camera), shown = at.z < 1 && f.mode !== "idle" && f.mode !== "down" && f.mode !== "rise";
+    const at = fa.head().setY(1.26).project(chase.camera), shown = at.z < 1 && f.mode !== "idle" && f.mode !== "down" && f.mode !== "rise";
     foeEl.style.display = shown ? "block" : "none";
     if (shown) {
       foeEl.style.left = `${((at.x + 1) / 2) * w}px`;
       foeEl.style.top = `${((1 - at.y) / 2) * h}px`;
       foeFill.style.width = `${(f.hp / FOE.hp) * 100}%`;
+      // 강인도: 흐트러진 동안에는 남은 시간이 줄어든다
+      const broken = f.mode === "broken";
+      poiseFill.style.width = `${(broken ? 1 - f.t / FOE.broken : f.poise / FOE.poise) * 100}%`;
       foeEl.classList.toggle("stun", f.mode === "stun");
+      foeEl.classList.toggle("broken", broken);
+      tagEl.textContent = broken ? (fatalTarget(world) === f ? "흐트러짐 · F 치명 스킬" : "흐트러짐") : "";
     }
   }
 }

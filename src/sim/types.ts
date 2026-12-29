@@ -18,16 +18,17 @@ export interface Input {
   jump: boolean;
   /** 뛰어오르기를 누르고 있는가. 일찍 떼면 낮게 뛴다. */
   jumpHeld: boolean;
-  /** 강공격과 무기 스킬. */
+  /** 강공격과 무기 스킬, 치명 스킬. */
   heavy: boolean;
   skill: boolean;
+  fatal: boolean;
 }
-export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false };
+export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false };
 
 /** dash는 회피, plunge는 공중에서 내려찍기, hurt는 맞고 밀리는 중, down은 쓰러짐. */
 export type Mode = "free" | "attack" | "dash" | "parry" | "plunge" | "hurt" | "down";
-/** 공격의 종류: 이어 베기, 강공격, 무기 스킬, 대시 공격. */
-export type Move = "combo" | "heavy" | "skill" | "rush";
+/** 공격의 종류: 이어 베기, 강공격, 무기 스킬, 대시 공격, 반격 스킬, 치명 스킬. */
+export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal";
 export interface Fighter {
   x: number;
   z: number;
@@ -55,6 +56,9 @@ export interface Fighter {
   /** 대시의 방향, 뒤로 물러나는 대시인가. */
   dashYaw: number;
   back: boolean;
+  /** 대시를 시작한 자리. */
+  fromX: number;
+  fromZ: number;
   /** 쓸 수 있는 대시의 횟수와, 다음 한 번이 채워질 때까지 남은 틱. */
   dashes: number;
   dashFill: number;
@@ -71,10 +75,10 @@ export interface Fighter {
   safe: number;
   kx: number;
   kz: number;
-  /** 받아친 뒤 반격이 세지는 남은 틱. */
-  riposte: number;
+  /** 받아치거나 흘린 뒤, 다음 공격이 반격 스킬로 나가는 남은 틱. */
+  counter: number;
   /** 미리 눌러 둔 조작이 남아 있는 틱. 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 한다. */
-  buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number };
+  buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number; fatal: number };
 }
 export interface Dummy {
   x: number;
@@ -88,14 +92,17 @@ export interface Dummy {
   power: number;
   hits: number;
 }
-/** 훈련 기계: 다가와서 휘두른다. wake는 깨어나기 전, chase는 다가서는 중, attack은 휘두르는 중(준비 포함), hurt는 맞고 휘청, stun은 받아치기에 당해 멈춤, down은 쓰러짐, rise는 다시 켜지는 중. */
-export type FoeMode = "idle" | "chase" | "attack" | "hurt" | "stun" | "down" | "rise";
+/** 훈련 기계: 다가와서 휘두른다. wake는 깨어나기 전, chase는 다가서는 중, attack은 휘두르는 중(준비 포함), hurt는 맞고 휘청, stun은 받아치기에 당해 멈춤, broken은 강인도가 다해 흐트러짐, down은 쓰러짐, rise는 다시 켜지는 중. */
+export type FoeMode = "idle" | "chase" | "attack" | "hurt" | "stun" | "broken" | "down" | "rise";
 export interface Foe {
   x: number;
   z: number;
   yaw: number;
   r: number;
   hp: number;
+  /** 강인도와, 깎이지 않고 지난 틱. */
+  poise: number;
+  calm: number;
   mode: FoeMode;
   t: number;
   /** 지금 하는 공격의 번호와, 다음 공격까지 남은 틱. */
@@ -124,6 +131,9 @@ export type Event =
   | { kind: "revive" }
   | { kind: "foeSwing"; foe: number; heavy: boolean }
   | { kind: "foeDown"; foe: number }
+  /** 강인도가 다해 흐트러졌다, 흐트러짐에서 벗어났다. */
+  | { kind: "broken"; foe: number }
+  | { kind: "recovered"; foe: number }
   | { kind: "foeRise"; foe: number }
   /** 칼이나 몸이 바닥을 내리친 자리. */
   | { kind: "slam"; x: number; z: number; power: number }

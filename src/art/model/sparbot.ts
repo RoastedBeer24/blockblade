@@ -121,6 +121,12 @@ const anims: AnimDef[] = [
     { at: 18, pose: { tumble: [10, 0, -8], body: [12, 14, 0], head: [26, 0, -14], armR: [140, -44, 34], foreR: [26, 0, 0], blade: [-36, 0, 0], armL: [6, 0, -24], foreL: [14, 0, 0] }, ease: "io" },
     { at: 36, pose: { tumble: [12, 0, 10], body: [10, 20, 0], head: [22, 0, 16], armR: [150, -50, 30], foreR: [20, 0, 0], blade: [-30, 0, 0], armL: [10, 0, -30], foreL: [10, 0, 0] }, ease: "io" },
   ]),
+  // 흐트러짐: 강인도가 다해 무너져 앉는다. 고개와 두 팔이 늘어지고, 몸이 힘없이 흔들린다
+  A("broken", 44, "loop", [
+    { at: 0, pose: { tumble: [-20, 0, 8], body: [-34, 10, 6], head: [40, 0, 18], armR: [30, 0, 22], foreR: [10, 0, 0], blade: [-88, 0, 0], armL: [34, 0, -22], foreL: [10, 0, 0] } },
+    { at: 22, pose: { tumble: [-22, 0, -6], body: [-38, 4, -4], head: [44, 0, -14], armR: [36, 0, 18], foreR: [14, 0, 0], blade: [-86, 0, 0], armL: [28, 0, -26], foreL: [14, 0, 0] }, ease: "io" },
+    { at: 44, pose: { tumble: [-20, 0, 8], body: [-34, 10, 6], head: [40, 0, 18], armR: [30, 0, 22], foreR: [10, 0, 0], blade: [-88, 0, 0], armL: [34, 0, -22], foreL: [10, 0, 0] }, ease: "io" },
+  ]),
   // 쓰러짐: 뒤로 넘어가 눕는다
   A("down", 22, "hold", [
     { at: 0, pose: READY },
@@ -138,7 +144,7 @@ const anims: AnimDef[] = [
 ];
 // 누운 몸이 바닥에 놓이도록 몸을 낮춘다 (tumble의 축이 받침 위에 있어서 그대로 돌리면 뜬다)
 const lie = (a: AnimDef, keys: [number, number][]): AnimDef => ({ ...a, tracks: { ...a.tracks, tumble: { ...a.tracks.tumble, pos: keys.map(([t, y]) => [t / 30, 0, y, 0]) } } });
-anims[6] = lie(anims[6], [[0, 0], [6, -1], [14, -3.4], [22, -3.4]]);
-anims[7] = lie(anims[7], [[0, -3.4], [FOE.rise - 8, 0], [FOE.rise, 0]]);
+anims[7] = lie(anims[7], [[0, 0], [6, -1], [14, -3.4], [22, -3.4]]);
+anims[8] = lie(anims[8], [[0, -3.4], [FOE.rise - 8, 0], [FOE.rise, 0]]);
 
 export const sparbot: ModelDef = { name: "sparbot", bones, boxes, anims, density: 3 };

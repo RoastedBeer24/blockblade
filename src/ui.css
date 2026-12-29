@@ -6,6 +6,7 @@ canvas#view { display: block; width: 100%; height: 100%; }
 #status { position: absolute; top: 44px; right: 22px; display: flex; gap: 14px; font-size: 13px; color: #8cecff; }
 #lock { color: #ffd36a; }
 #skill.wait { color: #7c8794; }
+#skill.hot { color: #ffd36a; font-weight: 700; }
 #keys { position: absolute; left: 22px; bottom: 18px; font-size: 13px; line-height: 1.7; color: #aeb8c6; }
 #keys b { color: #e8ecf2; font-weight: 600; }
 #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #151a26e6; }
@@ -17,11 +18,15 @@ canvas#view { display: block; width: 100%; height: 100%; }
 #pick button:hover { background: #fff0a8; }
 #pick button:disabled { background: #566277; color: #2b3240; cursor: default; }
 #start.gone { display: none; }
-#hp { position: absolute; left: 22px; bottom: 96px; width: 240px; height: 10px; background: #0b0d14cc; border: 1px solid #3a4456; }
+#hp { position: absolute; left: 22px; bottom: 120px; width: 240px; height: 10px; background: #0b0d14cc; border: 1px solid #3a4456; }
 #hp i { display: block; height: 100%; background: #6fe3a0; transition: width 0.12s; }
 #hp.low i { background: #ff6a5a; }
-#foehp { position: absolute; display: none; width: 84px; height: 7px; margin: -4px 0 0 -42px; background: #0b0d14cc; border: 1px solid #5a4a30; }
-#foehp i { display: block; height: 100%; background: #ffae35; transition: width 0.1s; }
+#foehp { position: absolute; display: none; width: 96px; height: 7px; margin: -4px 0 0 -48px; background: #0b0d14cc; border: 1px solid #5a4a30; }
+#foehp > i { display: block; height: 100%; background: #ffae35; transition: width 0.1s; }
+#foehp > b { position: absolute; left: -1px; right: -1px; top: 9px; height: 4px; background: #0b0d14cc; border: 1px solid #3a4456; }
+#foehp > b > i { display: block; height: 100%; background: #e8ecf2; transition: width 0.1s; }
+#foehp.broken > b > i { background: #8cecff; }
+#foehp > span { position: absolute; left: -60px; right: -60px; top: -24px; text-align: center; font-size: 13px; font-weight: 700; color: #8cecff; white-space: nowrap; }
 #foehp.stun { border-color: #8cecff; box-shadow: 0 0 8px #8cecff; }
 #toast { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 0.08em; color: #fff3c4; opacity: 0; }
 #toast.on { animation: toast 0.9s ease-out; }

@@ -7,8 +7,8 @@ import { DT, type Foe } from "../sim/types";
 import type { Model } from "./models";
 import { Trail } from "./trail";
 
-const CLIP: Record<Foe["mode"], string> = { idle: "idle", chase: "move", attack: "attack", hurt: "hurt", stun: "stun", down: "down", rise: "rise" };
-const LOOPS = new Set(["idle", "move", "stun"]);
+const CLIP: Record<Foe["mode"], string> = { idle: "idle", chase: "move", attack: "attack", hurt: "hurt", stun: "stun", broken: "broken", down: "down", rise: "rise" };
+const LOOPS = new Set(["idle", "move", "stun", "broken"]);
 
 export class FoeActor {
   readonly root = new THREE.Group();

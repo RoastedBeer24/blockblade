@@ -48,6 +48,9 @@ const SCENES = [
   // 훈련 기계: 가만히 서서 맞기, 받아치고 반격하기, 대시로 흘리기. run은 닿는 틱까지 남은 틱을 받아 차례를 만든다
   { name: "foe-hit", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 12, {}, true], [5, {}, true], [4, {}, true], [2, {}, true], [1, {}, true], [3, {}, true], [3, {}, true], [5, {}, true], [8, {}, true]] },
   { name: "foe-parry", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}, true], [1, { parry: true }], [2, {}, true], [2, {}, true], [1, {}, true], [4, {}, true], [5, {}, true], [5, HIT, true], [5, HIT, true], [6, HIT, true], [8, HIT, true], [10, HIT, true]] },
+  // 받아친 뒤의 반격 스킬, 강인도를 다 깎아 흐트러뜨린 뒤의 치명 스킬
+  { name: "foe-counter", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}], [1, { parry: true }], [6, {}, true], [8, {}], [1, HIT, true], ...every(1, 3), ...every(2, 5)] },
+  { name: "foe-fatal", kind: "lifir", look: [0.25, 0.2, 5.2], at: [6.1, -2, -Math.PI / 2], foe: true, js: "g.world.foes[0].poise = 5; g.world.hero.safe = 999", run: () => [[1, HIT], [14, {}, true], [1, { fatal: true }], [3, {}, true], ...every(3, 4), ...every(4, 9), ...every(8, 3)] },
   { name: "foe-dodge", kind: "lif", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 3, {}, true], [1, { dodge: true, mz: 1 }, true], [2, { mz: 1 }, true], [2, { mz: 1 }, true], [3, { mz: 1 }, true], [5, {}, true]] },
   { name: "wide", kind: "lif", look: [0.9, 0.5, 7], at: [3, 3], run: [[6, {}, true]] },
 ];
@@ -68,6 +71,7 @@ try {
     await page.evaluate(() => window.__game.ready);
     await page.evaluate(({ kind, at }) => { const g = window.__game; if (at) Object.assign(g.world.hero, { x: at[0], z: at[1], yaw: at[2] ?? 0 }); g.pick(kind); }, { kind: s.kind, at: s.at });
     if (s.foe) s.run = s.run(await page.evaluate(() => window.__game.untilFoe()));
+    if (s.js) await page.evaluate((code) => { const g = window.__game; eval(code); }, s.js);
     if (s.lock !== undefined) await page.evaluate((k) => window.__game.lock(k), s.lock);
     if (shots > 1) await page.addStyleTag({ content: "#hud { display: none }" });
     const frames = [];
