@@ -21,6 +21,8 @@ const SHOTS = [
     const n = Math.min(ticks.length, 8), rows = Math.ceil(ticks.length / n);
     return { name: `strip-${anim}`, size: [n * 250, rows * 600], model: process.env.SHOT_MODEL ?? "lifir", cols: n, ground: GRASS, bg: GRASS, tiles: Array.from({ length: rows }, (_, r) => [[180, 22], [-90, 6]].flatMap(([yaw, pitch]) => Array.from({ length: n }, (_, k) => ticks[r * n + k]).map((t) => (t === undefined ? { hide: ["root"] } : { anim, time: t / 30 + 0.0005, yaw, pitch, span: 2.1, at: 0.72 })))).flat() };
   }),
+  // 본부 지구의 소품
+  ...[["tree", 4.6], ["lamp", 4.4], ["bench", 1.7], ["sign", 2.2], ["post", 1.5]].map(([model, span]) => ({ name: `prop-${model}`, size: [900, 450], model, cols: 2, ground: GRASS, bg: GRASS, tiles: [{ yaw: 30, pitch: 14, span, at: 0.5 }, { yaw: 160, pitch: 14, span, at: 0.5 }] })),
   { name: "lifir-sheet", size: [1800, 900], model: "lifir", cols: 3, tiles: [{ yaw: 0 }, { yaw: -90 }, { yaw: 180 }].map(still) },
   { name: "lifir-turn", size: [2000, 900], model: "lifir", cols: 4, tiles: [{ yaw: 35, pitch: 10 }, { yaw: -40, pitch: 10 }, { yaw: 145, pitch: 10 }, { yaw: -150, pitch: 10 }].map(still) },
   // alles의 화면과 같은 각도(33도 내려다보기)와 땅 위에서

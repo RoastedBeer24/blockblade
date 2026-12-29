@@ -116,3 +116,27 @@ body.touch #toast { top: 20%; font-size: 21px; }
 body.touch #start h1 { font-size: 30px; }
 body.touch #grow > div { padding: 14px 16px; font-size: 13px; max-height: 92dvh; }
 body.touch #grow button { padding: 10px 16px; font-size: 14px; }
+
+/* ---- 본부 지구: 시각, 지도, 문의 안내, 장소가 바뀔 때의 어둠 */
+#clock { position: absolute; top: 40px; left: 22px; font-size: 13px; color: #aeb8c6; }
+#map { position: absolute; top: 74px; right: 22px; display: none; border: 1px solid #3a4456; background: #0b0d1480; image-rendering: pixelated; }
+#keys2 { position: absolute; left: 22px; bottom: 18px; display: none; font-size: 13px; line-height: 1.7; color: #aeb8c6; }
+#keys2 b { color: #e8ecf2; font-weight: 600; }
+body.outdoor #map { display: block; }
+body.outdoor #keys2 { display: block; }
+body.outdoor #keys, body.outdoor #count, body.outdoor #status, body.outdoor #hp, body.outdoor #xp, body.outdoor #level, body.outdoor #buffs, body.outdoor #foehp { display: none !important; }
+body.outdoor #burst { display: none !important; }
+#prompt { position: absolute; left: 0; right: 0; bottom: 24%; text-align: center; font-size: 16px; color: #e8ecf2; opacity: 0; transition: opacity 0.15s; }
+#prompt.on { opacity: 1; }
+#prompt b { display: inline-block; min-width: 22px; margin-right: 6px; padding: 1px 6px; color: #151a26; background: #f3d98c; border-radius: 3px; text-shadow: none; }
+#veil { position: fixed; inset: 0; z-index: 4; background: #0b0d14; opacity: 0; pointer-events: none; }
+#veil.on { animation: veil 0.7s ease-out; }
+@keyframes veil { 0% { opacity: 1; } 35% { opacity: 1; } 100% { opacity: 0; } }
+body.touch #clock { top: calc(env(safe-area-inset-top, 0px) + 28px); left: auto; right: calc(env(safe-area-inset-right, 0px) + 150px); font-size: 12px; }
+body.touch #keys2 { display: none !important; }
+body.touch #prompt b { display: none; }
+body.touch #map { top: calc(env(safe-area-inset-top, 0px) + 54px); right: calc(env(safe-area-inset-right, 0px) + 12px); width: 132px; height: auto; opacity: 0.85; }
+body.touch.outdoor #place { font-size: 12px; }
+#btns [data-b="use"] { display: none; font-size: 13px; color: #151a26; background: #f3d98ce0; border-color: #ffffff; }
+#btns [data-b="use"].on { display: flex; }
+#btns.peace button:not([data-b="dash"]):not([data-b="jump"]):not([data-b="use"]) { display: none !important; }

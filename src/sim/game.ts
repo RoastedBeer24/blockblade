@@ -3,12 +3,13 @@
 // 화면과 떼어 둔 순수 로직이다. 한 틱씩 돌리고, 그 틱에 일어난 일을 돌려준다.
 // 답답하지 않게: 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 하고, 대시는 거의 모든 동작을 끊고 나간다.
 
-import { BLOCKS, BOUNDS, EMITTERS } from "./arena";
+import { BLOCKS, BOUNDS, EMITTERS, ENTER, EXIT } from "./arena";
+import { ARRIVE, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, type Door } from "./district";
 import { BOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, unlocked, xpFor, xpNeed } from "./growth";
-import { AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COMBO, BURST, COUNTER, DASH, EMIT, FATAL, FOE, HEAVY, HERO, JUMP, LOCK, MELT, MOVE, PARRY, PLUNGE, RUSH, SKILL, TRACE, TRANS, WALK_OUT, type Blow } from "./rules";
+import { AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COMBO, BURST, COUNTER, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FATAL, FOE, HEAVY, HERO, JUMP, LOCK, MELT, MOVE, PARRY, PLUNGE, RUSH, SKILL, TRACE, TRANS, WALK_OUT, type Blow } from "./rules";
 /** 주인공의 키. 이보다 높이 뜬 덩어리 밑으로는 지나간다. */
 const TALL = 1;
-import { DT, type Dummy, type Element, type Event, type Fighter, type Foe, type Input, type Move, type World } from "./types";
+import { DT, TICK_HZ, type Dummy, type Element, type Event, type Fighter, type Foe, type Input, type Move, type World, type Zone } from "./types";
 
 /** 보는 방향을 벡터로. */
 export const facing = (yaw: number): [number, number] => [-Math.sin(yaw), -Math.cos(yaw)];
@@ -20,7 +21,32 @@ const BLOWS: Record<Exclude<Move, "combo">, Blow> = { heavy: HEAVY, skill: SKILL
 export const blowOf = (h: Fighter): Blow => (h.move === "combo" ? COMBO[h.combo] : BLOWS[h.move]);
 
 /** 벨 수 있는 것들: 허수아비 다음에 훈련 기계. 고정한 표적의 번호가 이 차례다. */
-export const targets = (w: World): (Dummy | Foe)[] => [...w.dummies, ...w.foes];
+export const targets = (w: World): (Dummy | Foe)[] => (w.zone === "hall" ? [...w.dummies, ...w.foes] : NONE);
+const NONE: (Dummy | Foe)[] = [];
+/** 훈련장의 문 (나가는 문 하나). */
+const HALL_DOORS: Door[] = [{ id: "exit", name: "본부 지구", x: EXIT.x, z: EXIT.z, r: 1.6, to: "district" }];
+/** 가까이 선 문. 없으면 null. */
+export function doorNear(w: World): Door | null {
+  const h = w.hero;
+  let best: Door | null = null, d = Infinity;
+  for (const q of w.doors) {
+    const dist = Math.hypot(q.x - h.x, q.z - h.z);
+    if (dist < q.r && dist < d) (d = dist), (best = q);
+  }
+  return best;
+}
+/** 다른 곳으로 넘어간다. 벽과 덩어리와 문이 그곳의 것으로 바뀌고, 싸우던 것은 모두 걷힌다. */
+export function travel(w: World, zone: Zone, out: Event[] = []): Event[] {
+  const h = w.hero, at = zone === "hall" ? ENTER : ARRIVE;
+  Object.assign(w, { zone, bounds: { ...(zone === "hall" ? BOUNDS : DISTRICT_BOUNDS) }, blocks: zone === "hall" ? BLOCKS : DISTRICT_BLOCKS, doors: zone === "hall" ? HALL_DOORS : DISTRICT_DOORS, peace: zone !== "hall", lock: -1, stop: 0, traces: [], warned: 0 });
+  if (h.armed > 0) out.push({ kind: "sheathe" });
+  Object.assign(h, { x: at.x, z: at.z, yaw: at.yaw, y: 0, vy: 0, air: false, speed: 0, mode: "free", t: 0, combo: 0, queued: false, armed: 0, counter: 0, rushOk: 0, landed: -1, safe: 30 });
+  for (const k of Object.keys(h.buf) as (keyof Fighter["buf"])[]) h.buf[k] = 0;
+  // 훈련 기계는 제자리로 돌아가 다시 켜진다
+  for (const f of w.foes) Object.assign(f, { x: f.homeX, z: f.homeZ, mode: "idle", t: 0, hp: foeStats(f.level).hp, poise: FOE.poise, melt: 0, slide: 0, flinch: 0 });
+  out.push({ kind: "enter", zone });
+  return out;
+}
 const isFoe = (t: Dummy | Foe): t is Foe => "hp" in t;
 /** 쓰러졌거나 다시 켜지는 중인 기계는 벨 수 없다. */
 export const standing = (t: Dummy | Foe): boolean => !isFoe(t) || (t.mode !== "down" && t.mode !== "rise");
@@ -30,6 +56,11 @@ export function createWorld(): World {
   const foe = (x: number, z: number): Foe => ({ x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: 0, melt: 0, burn: 0, hold: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
   return {
     tick: 0,
+    zone: "hall",
+    clock: DAWN,
+    doors: HALL_DOORS,
+    peace: false,
+    warned: 0,
     stop: 0,
     lock: -1,
     hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, cool2: 0, spent: [], tone: "ether", burst: 0, hp: heroStats({ grow: { level: 1, xp: 0, stage: 0 } } as World).hp, safe: 0, kx: 0, kz: 0, counter: 0, buffs: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 }, infuse: null, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0, skill2: 0, burst: 0 } },
@@ -83,7 +114,8 @@ function floorAt(w: World, h: Fighter, y = h.y): number {
 /** 상자와 기둥: 몸통(원)이 덩어리(네모)에 겹치면 가장 가까운 면 밖으로 밀어낸다. 윗면에 올라서 있거나 밑면보다 아래에 있으면 지나간다. */
 function unblock(w: World, h: Fighter): void {
   for (const b of w.blocks) {
-    if (h.y >= b.top - 0.02 || h.y + TALL <= b.base) continue;
+    // 발을 딛고 있을 때는 낮은 단에 막히지 않는다 (디디고 오른다)
+    if (h.y >= b.top - 0.02 - (h.air ? 0 : STEP_UP) || h.y + TALL <= b.base) continue;
     const cx = Math.max(b.x - b.hw, Math.min(b.x + b.hw, h.x)), cz = Math.max(b.z - b.hd, Math.min(b.z + b.hd, h.z)), ox = h.x - cx, oz = h.z - cz, dist = Math.hypot(ox, oz);
     if (dist >= BODY) continue;
     if (dist > 1e-6) (h.x = cx + (ox / dist) * BODY), (h.z = cz + (oz / dist) * BODY);
@@ -113,7 +145,12 @@ function move(w: World, h: Fighter, dx: number, dz: number): void {
   h.x = Math.max(w.bounds.x0, Math.min(w.bounds.x1, h.x));
   h.z = Math.max(w.bounds.z0, Math.min(w.bounds.z1, h.z));
   // 맞붙은 덩어리 사이의 구석에서는 서로 반대로 밀어 끝내 한쪽에 박힌다. 그럴 때는 이번 걸음을 없던 것으로 한다
-  if (w.blocks.some((b) => h.y < b.top - 0.02 && h.y + TALL > b.base && Math.abs(h.x - b.x) < b.hw && Math.abs(h.z - b.z) < b.hd)) (h.x = x0), (h.z = z0);
+  if (w.blocks.some((b) => h.y < b.top - 0.02 - (h.air ? 0 : STEP_UP) && h.y + TALL > b.base && Math.abs(h.x - b.x) < b.hw && Math.abs(h.z - b.z) < b.hd)) (h.x = x0), (h.z = z0);
+  // 낮은 단은 그대로 디디고 오른다
+  if (!h.air) {
+    const up = floorAt(w, h, h.y + STEP_UP);
+    if (up > h.y) h.y = up;
+  }
 }
 
 /** 공격이 향할 방향과 표적까지의 거리: 고정한 표적이 있으면 그 표적. 없으면 누른 쪽(누르지 않았으면 보는 쪽)에서 가까운 표적. */
@@ -365,6 +402,16 @@ function fall(w: World, h: Fighter, held: boolean): boolean {
 export function step(w: World, i: Input): Event[] {
   const out: Event[] = [], h = w.hero, buf = h.buf;
   w.tick++;
+  w.clock = (w.clock + 24 / (DAY_MINUTES * 60 * TICK_HZ)) % 24;
+  // 본부 지구에서는 검을 꺼내지 못한다. 걷고, 달리고, 대시하고, 뛰는 것만 된다
+  if (w.peace) i = { ...i, attack: false, parry: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false };
+  if (w.warned > 0) w.warned--;
+  // 문: 서 있을 때 가까이에서 쓰면 넘어간다. 아직 들어갈 수 없는 문은 그 까닭을 알린다
+  if (i.use && h.mode === "free" && !h.air && w.stop === 0) {
+    const q = doorNear(w);
+    if (q?.to) return travel(w, q.to, out);
+    if (q) out.push({ kind: "closed", name: q.name, note: q.note ?? "아직 들어갈 수 없다" });
+  }
   for (const d of w.dummies) if (d.flinch > 0) d.flinch--;
   // 누른 조작은 잠깐 기억해 둔다
   for (const k of ["dodge", "jump", "heavy", "skill", "attack", "fatal", "skill2", "burst"] as const) buf[k] = i[k] ? BUFFER : Math.max(0, buf[k] - 1);
@@ -387,7 +434,7 @@ export function step(w: World, i: Input): Event[] {
     } else if (dist < BOOST.pull(w.grow.stage)) ((t.x += (ox / dist) * 4.5 * DT), (t.z += (oz / dist) * 4.5 * DT));
   }
   // 속성 발생기: 제 곁에 속성흔이 없으면 때마다 하나를 만든다
-  for (const e of w.emitters) {
+  for (const e of w.zone === "hall" ? w.emitters : []) {
     if (--e.t > 0) continue;
     e.t = EMIT;
     if (!w.traces.some((t) => t.el === e.el && Math.hypot(t.x - e.x, t.z - e.z) < 2)) leave(w, e.el, e.x, e.z, out, true);
@@ -401,7 +448,7 @@ export function step(w: World, i: Input): Event[] {
     if (i.attack && h.mode === "attack") h.queued = true;
     return out;
   }
-  w.foes.forEach((f, k) => stepFoe(w, f, k, out));
+  if (w.zone === "hall") w.foes.forEach((f, k) => stepFoe(w, f, k, out));
   if (h.safe > 0) h.safe--;
   if (h.counter > 0) h.counter--;
   // 맞았으면 이번 틱에는 다른 것을 하지 못한다
@@ -416,7 +463,8 @@ export function step(w: World, i: Input): Event[] {
 
   if (h.mode === "free") {
     const len = Math.hypot(i.mx, i.mz), ground = floorAt(w, h);
-    // 딛던 데서 벗어나면 떨어진다. 벗어난 직후에는 아직 뛰어오를 수 있다
+    // 딛던 데서 벗어나면 떨어진다. 벗어난 직후에는 아직 뛰어오를 수 있다. 낮은 단은 그냥 내려선다
+    if (!h.air && h.y > ground + 0.01 && h.y - ground <= STEP_UP) h.y = ground;
     if (!h.air && h.y > ground + 0.01) Object.assign(h, { air: true, vy: 0, t: 0, cut: true, coyote: JUMP.coyote });
     if (h.air && buf.attack > 0 && h.y - ground > 0.35) {
       if (h.armed === 0) out.push({ kind: "draw" });
@@ -449,10 +497,12 @@ export function step(w: World, i: Input): Event[] {
     }
     const [fx, fz] = facing(h.yaw);
     move(w, h, fx * h.speed * DT, fz * h.speed * DT);
+    // 지구의 경계: 선을 넘으려 하면 돌려보낸다 (장벽은 없다. 규칙이 막는다)
+    if (w.peace && w.warned === 0 && h.speed > 0.5 && ((h.x <= w.bounds.x0 + 0.05 && fx < -0.3) || (h.x >= w.bounds.x1 - 0.05 && fx > 0.3) || (h.z <= w.bounds.z0 + 0.05 && fz < -0.3) || (h.z >= w.bounds.z1 - 0.05 && fz > 0.3))) ((w.warned = TURNBACK), out.push({ kind: "turnback" }));
     if (h.air) {
       h.t++;
       if (fall(w, h, i.jumpHeld)) ((h.t = 0), out.push({ kind: "land" }));
-    } else h.y = ground;
+    } else if (h.y < ground) h.y = ground;
     return out;
   }
 

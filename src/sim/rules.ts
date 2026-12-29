@@ -107,5 +107,7 @@ export const FOE = {
 export const ARMED = 105, DISMISS = 16, AIM = 3.6, LOCK = 9;
 /** 표적에게 파고들 때: 남겨 두는 거리(표적의 겉에서), 내려찍기가 남겨 두는 거리, 제 걸음보다 더 갈 수 있는 거리, 멀리 닿는 공격(버스트)이 남겨 두는 거리. */
 export const CLOSE = { keep: 0.8, slam: 1.06, more: 1.5, far: 2.1 };
+/** 하루의 길이 (실제의 분), 게임이 시작하는 시각 (시), 디디고 오를 수 있는 단의 높이 (칸), 경계에서 돌려보낸 것을 다시 알리기까지의 틱. */
+export const DAY_MINUTES = 72, DAWN = 9, STEP_UP = 0.3, TURNBACK = 120;
 /** 주인공의 몸통 반지름, 미리 누른 조작을 기억하는 틱, 베기의 뒷동작을 걸음으로 끊을 수 있는 때 (이어 갈 수 있는 때에서 몇 틱 뒤). */
 export const BODY = 0.2, BUFFER = 8, WALK_OUT = 3;

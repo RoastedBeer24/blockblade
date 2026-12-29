@@ -2,16 +2,16 @@
 // 실내 28×22칸, 벽 높이 4.6칸. 뒷벽에 기구의 깃발, 벽을 따라 하늘색 표시등, 구석에 훈련용 물건.
 
 import * as THREE from "three";
-import { CRATES, D, EMITTERS, RACK, W } from "../sim/arena";
+import { CRATES, D, EMITTERS, EXIT, RACK, W } from "../sim/arena";
 import { ELEMENTS } from "./elements";
 
 const PPU = 32;
-const hash = (a: number, b: number, c = 0) => {
+export const hash = (a: number, b: number, c = 0) => {
   const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
   return s - Math.floor(s);
 };
 /** 칸 단위의 크기로 그림을 칠해 텍스처로 만든다. */
-function paint(w: number, h: number, draw: (g: CanvasRenderingContext2D, W: number, H: number) => void): THREE.CanvasTexture {
+export function paint(w: number, h: number, draw: (g: CanvasRenderingContext2D, W: number, H: number) => void): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = Math.round(w * PPU);
   c.height = Math.round(h * PPU);
@@ -25,17 +25,44 @@ function paint(w: number, h: number, draw: (g: CanvasRenderingContext2D, W: numb
   t.generateMipmaps = false;
   return t;
 }
-const mix = (a: string, b: string, k: number) => {
+export const mix = (a: string, b: string, k: number) => {
   const p = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)), x = p(a), y = p(b);
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join(",")})`;
 };
 /** 픽셀이 뭉개지지 않는 원의 테두리. */
-function ring(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, w: number, color: string): void {
+export function ring(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, w: number, color: string): void {
   g.fillStyle = color;
   for (let y = Math.floor(cy - r - w); y <= cy + r + w; y++) for (let x = Math.floor(cx - r - w); x <= cx + r + w; x++) if (Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - r) < w / 2) g.fillRect(x, y, 1, 1);
 }
 
 const H = 4.6, GLOW = "#6fe3f5";
+/** 기구의 문장: 고리 안의 가지 셋과 뿌리. (cx, cy)가 가운데, r이 고리의 반지름 (픽셀). */
+export function emblem(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string): void {
+  const k = r / 15, px = (x: number, y: number, w: number, h: number) => g.fillRect(Math.round(cx + x * k), Math.round(cy + y * k), Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+  ring(g, cx, cy, r, Math.max(2, 2 * k), color);
+  g.fillStyle = color;
+  px(-1, -9, 2, 20);
+  for (let i = 0; i < 8; i++) (px(-2 - i, -2 - i, 2, 2), px(i, -2 - i, 2, 2));
+  for (let i = 0; i < 5; i++) (px(-2 - i, 3 - i, 2, 1), px(i, 3 - i, 2, 1), px(-2 - i, 8 + i, 2, 1), px(i, 8 + i, 2, 1));
+}
+/** 글자가 적힌 판 (간판, 문패). 칸 단위의 크기와 글, 글의 색과 바탕의 색. 글자는 픽셀이 살아 있게 작게 그려 키운다. */
+export function label(w: number, h: number, text: string, ink: string, bg: string | null, px = 20): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = Math.round(w * px);
+  c.height = Math.round(h * px);
+  const g = c.getContext("2d")!;
+  if (bg) ((g.fillStyle = bg), g.fillRect(0, 0, c.width, c.height));
+  g.fillStyle = ink;
+  g.font = `700 ${Math.round(c.height * 0.62)}px "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, c.width / 2, c.height * 0.54, c.width * 0.92);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  return t;
+}
 
 function floorTexture(): THREE.Texture {
   return paint(W, D, (g, w, h) => {
@@ -168,6 +195,17 @@ export function buildStage(): THREE.Group {
     stage.add(b);
     box(1.8, 0.1, 0.1, cap, x, 4.28, -D / 2 + 0.1);
   }
+  // 나가는 문: 남쪽 벽의 가운데. 문틀이 하늘색으로 빛나고 위에 가는 곳이 적혀 있다
+  const dz = D / 2 - 0.06, frame = new THREE.MeshLambertMaterial({ color: "#20252f" });
+  box(3.0, 3.3, 0.12, frame, EXIT.x, 1.65, dz, false);
+  box(2.4, 2.9, 0.06, new THREE.MeshLambertMaterial({ color: "#3a4658" }), EXIT.x, 1.45, dz - 0.07, false);
+  box(0.05, 2.9, 0.07, frame, EXIT.x, 1.45, dz - 0.09, false);
+  for (const s of [1, -1]) box(0.08, 3.0, 0.05, glow, EXIT.x + s * 1.3, 1.5, dz - 0.09, false);
+  box(2.68, 0.08, 0.05, glow, EXIT.x, 3.0, dz - 0.09, false);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), new THREE.MeshBasicMaterial({ map: label(2.6, 0.5, "본부 지구", GLOW, "#141a26", 40) }));
+  plate.position.set(EXIT.x, 3.62, dz - 0.08);
+  plate.rotation.y = Math.PI;
+  stage.add(plate);
   // 구석의 상자들과 목검 걸이
   const crate = lit(crateTexture());
   for (const c of CRATES) box(c.size, c.size, c.size, crate, c.x, c.y, c.z).rotation.y = c.turn;
@@ -190,9 +228,9 @@ export function buildStage(): THREE.Group {
 }
 
 /** 훈련장의 빛: 푸른 하늘빛과 높은 창에서 비스듬히 드는 따뜻한 빛. 그림자를 드리운다. */
-export function addLights(scene: THREE.Scene): void {
-  scene.background = new THREE.Color("#151a26");
-  scene.add(new THREE.HemisphereLight("#b4c0ee", "#4a4258", 1.9));
+export function addLights(scene: THREE.Scene): THREE.Light[] {
+  const hemi = new THREE.HemisphereLight("#b4c0ee", "#4a4258", 1.9);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight("#ffe9cf", 2.6);
   sun.position.set(-7, 13, 8);
   sun.castShadow = true;
@@ -207,4 +245,5 @@ export function addLights(scene: THREE.Scene): void {
   sun.shadow.bias = -0.0012;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
+  return [hemi, sun];
 }

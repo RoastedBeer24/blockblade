@@ -11,9 +11,12 @@ import type { Model } from "./render/models";
 import { addLights, buildStage } from "./render/stage";
 import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
-import { ascend, createWorld, facing, fatalTarget, setFoeLevel, setLevel, standing, step, targets, turn, yawOf } from "./sim/game";
+import { ascend, createWorld, facing, fatalTarget, setFoeLevel, setLevel, standing, step, targets, turn, yawOf, doorNear, travel } from "./sim/game";
 import { mountTouch, type Pad } from "./touch";
 import { Waves } from "./render/wave";
+import { buildDistrict, type District } from "./render/district";
+import { Sky } from "./render/sky";
+import { BUILDINGS, DD, DW, GATE, GREEN, PATHS, placeAt, PLAZA, ROADS } from "./sim/district";
 import { BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
 import { BURST, DASH, FOE, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
@@ -27,9 +30,27 @@ const scene = new THREE.Scene(), chase = new Chase(), fx = new FxLayer(), world 
 // 훈련장의 시험 기준은 최대 단계다 (사용자): 60레벨 루베도, 훈련 기계도 60레벨로 시작한다. 성장의 창에서 낮출 수 있다
 const toMax = (): void => { world.grow.stage = STAGES.length - 1; setLevel(world, MAX_LEVEL); setFoeLevel(world, MAX_LEVEL); };
 toMax();
-addLights(scene);
+// 장소마다 제 묶음과 제 빛이 있다. 있는 곳의 것만 보인다
+const hallLights = addLights(scene), hall = new THREE.Group(), sky = new Sky(), INDOOR = new THREE.Color("#151a26"), fog = new THREE.Fog("#c8e6fa", 110, 400);
+let district: District | null = null;
+hall.add(buildStage());
+scene.add(sky.group, sky.hemi, sky.sun, sky.sun.target);
 const waves = new Waves();
-scene.add(buildStage(), fx.group, waves.group);
+scene.add(hall, fx.group, waves.group);
+/** 지금 있는 곳에 맞춰 보이는 것과 빛, 카메라가 보는 거리, HUD를 바꾼다. */
+function applyZone(): void {
+  const out = world.zone === "district";
+  hall.visible = !out;
+  for (const l of hallLights) l.visible = !out;
+  if (district) district.group.visible = out;
+  sky.group.visible = sky.hemi.visible = sky.sun.visible = out;
+  scene.fog = out ? fog : null;
+  if (!out) scene.background = INDOOR;
+  Object.assign(chase.camera, { near: out ? 0.25 : 0.1, far: out ? 900 : 120 });
+  chase.camera.updateProjectionMatrix();
+  document.body.classList.toggle("outdoor", out);
+  pad?.zone(out);
+}
 
 // ---- 모델
 const actors = new Map<Kind, Actor>();
@@ -55,15 +76,20 @@ const ready = (async () => {
     m.scene.scale.setScalar(1.15);
     // 허수아비는 훈련장의 가운데를 본다
     m.scene.rotation.y = Math.atan2(-(0 - d.x), -(3.5 - d.z));
-    scene.add(m.scene);
+    hall.add(m.scene);
     dummies.push(m);
   }
   for (const f of world.foes) {
     const a = new FoeActor(await openModel("sparbot"));
     a.tick(f, true);
-    scene.add(a.root, a.trail.mesh);
+    hall.add(a.root, a.trail.mesh);
     foes.push(a);
   }
+  // 본부 지구: 소품의 모델을 읽어 자리마다 놓는다
+  const [tree, lamp, bench, sign, post] = await Promise.all(["tree", "lamp", "bench", "sign", "post"].map((n) => openModel(n)));
+  district = buildDistrict({ tree, lamp, bench, sign, post });
+  scene.add(district.group);
+  applyZone();
   pick(kind);
   chase.update(world.hero.x, 0, world.hero.z, 0, world.bounds, true);
 })();
@@ -71,7 +97,7 @@ const ready = (async () => {
 // ---- 조작
 /** 마우스를 잡는다. 막힌 페이지에서는 거절되므로 조용히 넘어간다 (그때는 단추를 누른 채 끌어서 돈다). */
 const grab = () => void (pad || Promise.resolve(canvas.requestPointerLock?.()).catch(() => {}));
-const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false };
+const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false };
 /** 이보다 짧게 눌렀다 떼면 짧게 누른 것이다 (초): 제자리의 Shift는 뒤로 물러나기, Q는 표적 고르기. Q를 이보다 길게 누르면 표적을 푼다. */
 const TAP = 0.22, HOLD = 0.4;
 /** 스틱을 옆으로 끝까지 밀었을 때 카메라가 따라 도는 빠르기 (라디안/초). */
@@ -103,7 +129,9 @@ function readInput(): Input {
   const len = Math.hypot(mx, mz);
   if (len > 1) (mx /= len), (mz /= len);
   const i: Input = { mx, mz, run: shiftAt >= 0 || !!pad?.run, attack: attacking || !!pad?.attack, jumpHeld: held.has("Space") || !!pad?.jumpHeld, ...tapped };
-  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = tapped.skill2 = tapped.burst = false;
+  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = tapped.skill2 = tapped.burst = tapped.use = false;
+  // F는 치명 스킬이면서 문을 여는 단추다. 치명 스킬을 쓸 수 있을 때는 문을 열지 않는다
+  if (i.use && fatalTarget(world)) i.use = false;
   if (pad) for (const k of Object.keys(pad.taps) as (keyof Pad["taps"])[]) (pad.taps[k] && (i[k] = true), (pad.taps[k] = false));
   return i;
 }
@@ -149,7 +177,7 @@ if (!shot) {
     }
     if (e.code === "Space") (tapped.jump = true), e.preventDefault();
     if (e.code === "KeyQ") qAt = now();
-    if (e.code === "KeyF") tapped.fatal = true;
+    if (e.code === "KeyF") tapped.fatal = tapped.use = true;
     if (e.code === "KeyE") tapped.skill2 = true;
     if (e.code === "KeyR") tapped.burst = true;
     if (e.code === "Tab") (e.preventDefault(), toggleGrow());
@@ -185,6 +213,7 @@ if (!shot) {
 
 // ---- 한 틱과 한 장
 const marks = new Map<Trace, () => void>(), buffEl = document.getElementById("buffs")!;
+const veilEl = document.getElementById("veil")!, placeEl = document.getElementById("place")!, clockEl = document.getElementById("clock")!, promptEl = document.getElementById("prompt")!, mapEl = document.getElementById("map") as HTMLCanvasElement;
 const skill2El = document.getElementById("skill2")!, burstEl = document.getElementById("burst")!, burstFill = burstEl.firstElementChild as HTMLElement;
 const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!, dashEl = document.getElementById("dash")!;
 const hpEl = document.getElementById("hp")!, hpFill = hpEl.firstElementChild as HTMLElement, foeEl = document.getElementById("foehp")!, foeFill = foeEl.children[0] as HTMLElement, poiseFill = foeEl.children[1].firstElementChild as HTMLElement, tagEl = foeEl.children[2] as HTMLElement, toastEl = document.getElementById("toast")!, popsEl = document.getElementById("pops")!, growEl = document.getElementById("grow")!, levelEl = document.getElementById("level")!, xpFill = document.getElementById("xp")!.firstElementChild as HTMLElement, foeLv = foeEl.children[3] as HTMLElement, painEl = document.getElementById("pain")!;
@@ -296,6 +325,23 @@ function onEvents(events: Event[]): void {
       void painEl.offsetWidth;
       painEl.classList.add("on");
     } else if (e.kind === "down") toast("쓰러짐");
+    else if (e.kind === "enter") {
+      // 다른 곳으로 넘어갔다: 화면이 잠깐 어두워졌다 밝아지고, 카메라는 주인공의 등 뒤에 선다
+      applyZone();
+      hero?.tick(world.hero, true);
+      hero?.tick(world.hero, true);
+      // 문을 등지고 서므로 카메라가 곧장 뒤에 서면 벽에 눌린다. 비스듬히 옆에서 본다
+      chase.yaw = world.hero.yaw + 0.95;
+      chase.pitch = 0.26;
+      chase.update(world.hero.x, world.hero.y, world.hero.z, 0, camBounds(), true, camBlocks());
+      for (const [, stop] of marks) stop();
+      marks.clear();
+      setLock(-1);
+      // 찍을 때는 어둠을 드리우지 않는다 (틱만 돌리므로 걷힐 시간이 흐르지 않는다)
+      if (!shot) (veilEl.classList.remove("on"), void veilEl.offsetWidth, veilEl.classList.add("on"));
+      toast(e.zone === "hall" ? "훈련동 · 훈련장" : "위그드라실 본부 지구");
+    } else if (e.kind === "closed") toast(`${e.name}: ${e.note}`);
+    else if (e.kind === "turnback") toast("허가 없이 지구를 벗어날 수 없다");
     else if (e.kind === "foeDown") toast("훈련 기계 정지");
   }
 }
@@ -345,6 +391,7 @@ growEl.addEventListener("click", (e) => {
   if (act === "reset") ((g.stage = 0), setLevel(world, 1));
   if (act === "max") toMax();
   if (act === "burst") world.hero.burst = BURST.max;
+  if (act.startsWith("clock")) world.clock = Number(act.slice(5));
   if (act === "foe-1") setFoeLevel(world, (f?.level ?? 1) - 1);
   if (act === "foe+1") setFoeLevel(world, (f?.level ?? 1) + 1);
   if (act === "foe+10") setFoeLevel(world, (f?.level ?? 1) + 10);
@@ -358,6 +405,14 @@ function toast(text: string): void {
   toastEl.classList.remove("on");
   void toastEl.offsetWidth;
   toastEl.classList.add("on");
+}
+const OPEN = { x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4 };
+const camBounds = () => (world.zone === "hall" ? world.bounds : OPEN);
+let thick: typeof world.blocks = [], thickOf: typeof world.blocks | null = null;
+/** 카메라가 비켜 서는 덩어리. 지구에서는 건물처럼 굵은 것만 센다 (나무 줄기와 가로등에 걸려 화면이 튀지 않게). */
+function camBlocks(): typeof world.blocks {
+  if (thickOf !== world.blocks) ((thickOf = world.blocks), (thick = world.zone === "hall" ? world.blocks : world.blocks.filter((b) => b.hw + b.hd > 2 && b.top > 2)));
+  return thick;
 }
 function tick(input: Input): void {
   const events = step(world, input);
@@ -427,10 +482,27 @@ function draw(dt: number, alpha: number): void {
     sway.rotation.set(a * lz, 0, -a * lx);
   });
   const p = hero?.root.position;
-  chase.update(p?.x ?? 0, p?.y ?? 0, p?.z ?? 0, dt, world.bounds, false, world.blocks);
+  chase.update(p?.x ?? 0, p?.y ?? 0, p?.z ?? 0, dt, camBounds(), false, camBlocks());
   fx.update(dt, chase.camera);
   waves.update(world.stop > 0 ? 0 : dt);
+  const outdoor = world.zone === "district";
+  if (outdoor && hero) {
+    // 하늘과 빛은 시각을 따른다. 밤이 되면 창과 가로등에 불이 들어온다
+    sky.update(world.clock, hero.root.position, chase.camera.position);
+    fog.color.copy(sky.haze);
+    scene.background = fog.color;
+    district?.light(sky.night, world.hero.x, world.hero.z);
+  }
   renderer.render(scene, chase.camera);
+  const hh = Math.floor(world.clock), mm = Math.floor((world.clock % 1) * 60), time = `${hh < 12 ? "오전" : "오후"} ${((hh + 11) % 12) + 1}:${String(mm).padStart(2, "0")}`;
+  if (clockEl.textContent !== time) clockEl.textContent = time;
+  const place = outdoor ? `위그드라실 본부 지구 · ${placeAt(world.hero.x, world.hero.z)}` : "위그드라실 본부 · 훈련동의 훈련장";
+  if (placeEl.textContent !== place) placeEl.textContent = place;
+  // 문 앞에 서면 들어가는 법을 알린다
+  const door = world.hero.mode === "free" && !world.hero.air ? doorNear(world) : null, hint = !door ? "" : door.to ? `${door.name}${door.to === "hall" ? "의 훈련장으로 들어간다" : "로 나간다"}` : door.name;
+  if (promptEl.dataset.text !== hint) ((promptEl.dataset.text = hint), (promptEl.innerHTML = hint ? `<b>F</b> ${hint}` : ""), promptEl.classList.toggle("on", !!hint));
+  pad?.door(hint ? (door!.to ? "들어가기" : "살펴보기") : "");
+  if (outdoor) paintMap();
   // 체력: 주인공의 것은 화면 아래에, 훈련 기계의 것은 그 머리 위에
   const hp = world.hero.hp / heroStats(world).hp;
   hpFill.style.width = `${hp * 100}%`;
@@ -453,6 +525,39 @@ function draw(dt: number, alpha: number): void {
       foeEl.classList.toggle("melt", !broken && f.melt > 0);
     }
   }
+}
+
+// ---- 지구의 지도: 오른쪽 위의 작은 그림. 바탕은 한 번만 그리고, 주인공의 자리만 그때그때 얹는다
+const MAP = 1.1, mapBase = document.createElement("canvas");
+function paintMap(): void {
+  const W = Math.round(DW * MAP), H = Math.round(DD * MAP), at = (x: number, z: number): [number, number] => [(x + DW / 2) * MAP, (z + DD / 2) * MAP];
+  if (mapBase.width !== W) {
+    mapBase.width = mapEl.width = W;
+    mapBase.height = mapEl.height = H;
+    const g = mapBase.getContext("2d")!, rect = (p: { x: number; z: number; hw: number; hd: number }, color: string) => ((g.fillStyle = color), g.fillRect(...at(p.x - p.hw, p.z - p.hd), p.hw * 2 * MAP, p.hd * 2 * MAP));
+    rect({ x: 0, z: 0, hw: DW / 2, hd: DD / 2 }, "#2f4a36d0");
+    rect(GREEN, "#3f6a48");
+    for (const p of PATHS) rect(p, "#8a8678");
+    for (const r of ROADS) rect(r, "#5a626e");
+    rect({ x: PLAZA.x, z: PLAZA.z, hw: PLAZA.half, hd: PLAZA.half }, "#a8b0bc");
+    for (const b of BUILDINGS) rect(b, b.id === "training" ? "#6fe3f5" : b.style === "shop" ? "#c89a6a" : b.style === "dorm" ? "#8a7a96" : "#c9d3de");
+    rect({ x: GATE.x, z: GATE.z, hw: GATE.span + 2, hd: 1.2 }, "#edc866");
+    g.strokeStyle = "#6fe3f5";
+    g.setLineDash([3, 3]);
+    g.strokeRect(0.5, 0.5, W - 1, H - 1);
+  }
+  const g = mapEl.getContext("2d")!, [x, y] = at(world.hero.x, world.hero.z), a = world.hero.yaw;
+  g.clearRect(0, 0, W, H);
+  g.drawImage(mapBase, 0, 0);
+  // 주인공: 보는 쪽으로 뾰족한 세모
+  g.fillStyle = "#ffffff";
+  g.strokeStyle = "#151a26";
+  g.setLineDash([]);
+  g.beginPath();
+  for (const [d, r] of [[0, 5], [2.5, 3.6], [-2.5, 3.6]]) g.lineTo(x - Math.sin(a + d) * r, y - Math.cos(a + d) * r);
+  g.closePath();
+  g.fill();
+  g.stroke();
 }
 
 // ---- 시작 화면
@@ -491,7 +596,10 @@ if (shot) {
       panel: toggleGrow,
       lock: (k: number) => (k < 0 ? setLock(-1) : k === 9 ? nextLock() : setLock(k)),
       step: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) (tick({ ...NO_INPUT, ...i }), draw(DT, 1)); },
-      look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, world.bounds, true, world.blocks); draw(0, 1); },
+      look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, camBounds(), true, camBlocks()); draw(0, 1); },
+      go: (zone: "hall" | "district", x?: number, z?: number, yaw?: number) => { onEvents(travel(world, zone)); if (x !== undefined) (Object.assign(world.hero, { x, z, yaw: yaw ?? world.hero.yaw }), (chase.yaw = world.hero.yaw)); hero?.tick(world.hero, true); hero?.tick(world.hero, true); },
+      info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+      clock: (h: number) => void (world.clock = h),
     },
   });
 } else {

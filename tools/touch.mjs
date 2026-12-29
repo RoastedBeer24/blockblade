@@ -34,10 +34,10 @@ try {
     // 훈련 기계에게 맞아서 시험이 흔들리지 않게 한다
     await page.evaluate(() => (window.__world.hero.safe = 999999));
     // 단추가 화면 안에 있고 서로 겹치지 않는가
-    const boxes = await page.evaluate(() => [...document.querySelectorAll("#btns button")].map((b) => (b.dataset.b === "fatal" && (b.style.display = "flex"), b)).map((b) => { const r = b.getBoundingClientRect(); return { n: b.dataset.b, x: r.x + r.width / 2, y: r.y + r.height / 2, r: r.width / 2 }; }));
+    const boxes = await page.evaluate(() => [...document.querySelectorAll("#btns button")].map((b) => ((b.dataset.b === "fatal" || b.dataset.b === "use") && (b.style.display = "flex"), b)).map((b) => { const r = b.getBoundingClientRect(); return { n: b.dataset.b, x: r.x + r.width / 2, y: r.y + r.height / 2, r: r.width / 2 }; }));
     check(`${name}: 단추가 화면 안에 있다`, boxes.every((b) => b.x - b.r >= 0 && b.x + b.r <= w && b.y - b.r >= 0 && b.y + b.r <= h), boxes.map((b) => `${b.n} ${Math.round(b.r * 2)}`).join(", "));
     check(`${name}: 단추가 겹치지 않는다`, boxes.every((a, i) => boxes.every((b, j) => i >= j || Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r)));
-    await page.evaluate(() => (document.querySelector('[data-b="fatal"]').style.display = ""));
+    await page.evaluate(() => { for (const n of ["fatal", "use"]) document.querySelector(`[data-b="${n}"]`).style.display = ""; });
     check(`${name}: 가장 작은 단추도 34픽셀을 넘는다`, Math.min(...boxes.map((b) => b.r * 2)) >= 34);
 
     // 스틱: 조금 밀면 걷고, 끝까지 밀면 달린다 (앞으로)
@@ -149,6 +149,22 @@ try {
     await tap("lock", 600);
     await wait(100);
     check(`${name}: 길게 누르면 해제`, (await state()).lock < 0);
+    // 문: 훈련장의 문 앞에 서면 들어가기 단추가 나타나고, 누르면 본부 지구로 나간다. 지구에서는 싸움의 단추가 숨는다
+    await page.evaluate(() => Object.assign(window.__world.hero, { x: 0, z: 9.4, mode: "free", t: 0 }));
+    await wait(300);
+    check(`${name}: 문 앞에서 들어가기 단추가 나타난다`, await page.evaluate(() => document.querySelector('[data-b="use"]').classList.contains("on")));
+    await tap("use");
+    await wait(1200);
+    check(`${name}: 누르면 본부 지구로 나간다`, (await page.evaluate(() => window.__world.zone)) === "district");
+    const shown = await page.evaluate(() => [...document.querySelectorAll("#btns button")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.b).sort().join(","));
+    check(`${name}: 지구에서는 대시와 점프만 남는다`, shown === "dash,jump", shown);
+    await page.evaluate(() => (window.__world.clock = 17.8));
+    await touch("touchStart", [[sx, sy, 1]]);
+    await touch("touchMove", [[sx, sy - 70, 1]]);
+    await wait(1500);
+    await touch("touchEnd", []);
+    await page.screenshot({ path: `${OUT}/${name}-district.png` });
+    check(`${name}: 지구에서 달린다`, Math.hypot((await state()).x + 39.4, 0) > 2, `x ${(await state()).x.toFixed(1)}`);
     // 성장의 창
     await page.tap('#tops [data-t="grow"]');
     await wait(200);

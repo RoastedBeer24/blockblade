@@ -1,6 +1,7 @@
 // 게임 규칙이 쓰는 모양들. 화면(Three.js)을 모른다.
 
 import type { Block } from "./arena";
+import type { Door } from "./district";
 
 /** 속성. 처음의 다섯이다 (뒤에 번개, 얼음, 자연, 빛, 어둠, 금속이 더해질 수 있다). 주인공 프리마는 에테르다. */
 export type Element = "fire" | "water" | "air" | "earth" | "ether";
@@ -32,8 +33,10 @@ export interface Input {
   /** 스킬2 (트란스무타티오)와 버스트 (프로이엑티오). */
   skill2: boolean;
   burst: boolean;
+  /** 문 앞에서 누르면 들어간다. */
+  use: boolean;
 }
-export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false };
+export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false };
 
 /** dash는 회피, plunge는 공중에서 내려찍기, hurt는 맞고 밀리는 중, down은 쓰러짐. */
 export type Mode = "free" | "attack" | "dash" | "parry" | "plunge" | "hurt" | "down";
@@ -181,10 +184,25 @@ export type Event =
   | { kind: "jump" }
   | { kind: "land" }
   | { kind: "plunge" }
+  /** 다른 곳으로 넘어갔다, 아직 들어갈 수 없는 문을 두드렸다, 지구의 경계에서 돌려보내졌다. */
+  | { kind: "enter"; zone: Zone }
+  | { kind: "closed"; name: string; note: string }
+  | { kind: "turnback" }
   | { kind: "draw" }
   | { kind: "sheathe" };
+/** 있는 곳: 훈련장(훈련동의 안)과 본부 지구(바깥). */
+export type Zone = "hall" | "district";
 export interface World {
   tick: number;
+  zone: Zone;
+  /** 하루의 시각 (0..24시). 실제 72분에 하루가 간다. 어디에 있든 흐른다. */
+  clock: number;
+  /** 지금 있는 곳의 문들. */
+  doors: Door[];
+  /** 검을 꺼낼 수 없는 곳인가 (본부 지구). */
+  peace: boolean;
+  /** 경계에서 돌려보낸 뒤, 다시 알리기까지 남은 틱. */
+  warned: number;
   hero: Fighter;
   dummies: Dummy[];
   foes: Foe[];

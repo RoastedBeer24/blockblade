@@ -25,6 +25,10 @@ export const EMITTERS: { x: number; z: number; el: "water" | "air" | "earth" }[]
   { x: -8, z: 3, el: "earth" },
 ];
 
+/** 훈련장의 문: 남쪽 벽의 가운데. 나가면 본부 지구의 훈련동 앞이다. EXIT는 문의 자리, ENTER는 들어와서 서는 자리. */
+export const EXIT = { x: 0, z: D / 2 - 0.9 };
+export const ENTER = { x: 0, z: D / 2 - 3.2, yaw: 0 };
+
 /** 지나갈 수 없는 덩어리: 가운데와 반쪽 크기, 윗면과 밑면의 높이. 윗면에는 올라설 수 있다. */
 export interface Block { x: number; z: number; hw: number; hd: number; top: number; base: number }
 export const BLOCKS: Block[] = [

@@ -70,6 +70,16 @@ const SCENES = [
   // 기둥 앞에 서도 카메라가 기둥 속으로 들어가지 않는다
   { name: "camera", kind: "lifir", at: [4.667, 9.3, 0], run: [[2, {}, true]] },
   { name: "camera-side", kind: "lifir", look: [Math.PI / 2, 0.26, 5.4], at: [3.3, 10.45, 0], run: [[2, {}, true]] },
+  // 본부 지구: 훈련동 앞에서 시작해 시각을 바꿔 가며 본다. look은 [방향, 내려다보는 각도, 거리]
+  { name: "district-start", kind: "lifir", js: "g.go('district'); g.clock(10)", run: [[2, {}, true]] },
+  { name: "district-noon", kind: "lifir", look: [0.5, 0.3, 9], js: "g.go('district', 0, 2, 0); g.clock(13)", run: [[2, {}, true]] },
+  { name: "district-dusk", kind: "lifir", look: [0.9, 0.2, 8], js: "g.go('district', 14, 34, -1.57); g.clock(18.4)", run: [[2, {}, true]] },
+  { name: "district-night", kind: "lifir", look: [-0.4, 0.22, 8], js: "g.go('district', 20, 34, 1.57); g.clock(22)", run: [[2, {}, true]] },
+  { name: "district-dawn", kind: "lifir", look: [2.6, 0.18, 9], js: "g.go('district', 0, -30, 0); g.clock(6.3)", run: [[2, {}, true]] },
+  { name: "district-over", kind: "lifir", look: [0, 1.15, 150], js: "g.go('district', 0, 20, 0); g.clock(11)", run: [[2, {}, true]] },
+  { name: "district-gate", kind: "lifir", look: [Math.PI, 0.2, 9], js: "g.go('district', 0, 56, Math.PI); g.clock(15.5)", run: [[2, {}, true]] },
+  { name: "district-command", kind: "lifir", look: [0, 0.12, 9], js: "g.go('district', 0, -30, 0); g.clock(9)", run: [[40, { mz: -1 }, true]] },
+  { name: "hall-exit", kind: "lifir", look: [Math.PI, 0.2, 5.4], at: [0, 8.6, Math.PI], run: [[2, {}, true]] },
   { name: "wide", kind: "lif", look: [0.9, 0.5, 7], at: [3, 3], run: [[6, {}, true]] },
 ];
 

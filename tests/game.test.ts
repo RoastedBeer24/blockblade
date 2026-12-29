@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ascend, createWorld, gainXp, setFoeLevel, setLevel, step } from "../src/sim/game";
+import { ascend, createWorld, doorNear, gainXp, setFoeLevel, setLevel, step, travel } from "../src/sim/game";
+import { ENTER, EXIT } from "../src/sim/arena";
+import { ARRIVE, BUILDINGS, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, LAMPS, PLAZA, TERRACE, TREES } from "../src/sim/district";
 import { damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
-import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE, TRANS } from "../src/sim/rules";
+import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE, TRANS } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -543,6 +545,108 @@ describe("스킬2와 버스트", () => {
   });
 });
 
+describe("본부 지구", () => {
+  it("훈련장의 문 앞에서 쓰면 지구의 훈련동 앞으로 나가고, 그 문으로 다시 들어온다", () => {
+    const w = createWorld();
+    expect(run(w, 2, { use: true }).some((e) => e.kind === "enter")).toBe(false);
+    Object.assign(w.hero, { x: EXIT.x, z: EXIT.z - 0.8 });
+    expect(doorNear(w)?.to).toBe("district");
+    const ev = run(w, 1, { use: true });
+    expect(ev).toContainEqual({ kind: "enter", zone: "district" });
+    expect(w.zone).toBe("district");
+    expect(w.hero.x).toBeCloseTo(ARRIVE.x);
+    expect(w.bounds).toEqual(DISTRICT_BOUNDS);
+    expect(w.blocks).toBe(DISTRICT_BLOCKS);
+    // 나온 자리에서 조금 돌아가면 훈련동의 문이다
+    const d = doorSpot(BUILDINGS[1], 0.9);
+    Object.assign(w.hero, { x: d.x, z: d.z });
+    expect(doorNear(w)).toMatchObject({ id: "training", to: "hall" });
+    run(w, 1, { use: true });
+    expect(w.zone).toBe("hall");
+    expect(w.hero.z).toBeCloseTo(ENTER.z);
+  });
+  it("지구에서는 검을 꺼내지 못하고, 훈련 기계도 움직이지 않는다", () => {
+    const w = createWorld();
+    travel(w, "district");
+    const ev = [...run(w, 20, { attack: true }), ...run(w, 3, { skill: true }), ...run(w, 3, { parry: true }), ...run(w, 3, { heavy: true })];
+    expect(ev.some((e) => e.kind === "swing" || e.kind === "draw" || e.kind === "parry")).toBe(false);
+    expect(w.hero.mode).toBe("free");
+    expect(w.hero.armed).toBe(0);
+    const f = { ...w.foes[0] };
+    run(w, 60);
+    expect(w.foes[0]).toMatchObject({ x: f.x, z: f.z, mode: "idle" });
+    // 대시와 뛰어오르기는 된다
+    expect(run(w, 2, { dodge: true, mz: 1 }).some((e) => e.kind === "dash")).toBe(true);
+  });
+  it("싸우다 나가면 검이 걷히고 표적도 속성흔도 걷힌다", () => {
+    const w = createWorld();
+    run(w, 3, { attack: true });
+    w.lock = 0;
+    w.traces = [{ x: 5, z: 5, el: "fire", life: 100 }];
+    const ev = travel(w, "district");
+    expect(ev.some((e) => e.kind === "sheathe")).toBe(true);
+    expect(w.hero).toMatchObject({ mode: "free", armed: 0 });
+    expect(w.lock).toBe(-1);
+    expect(w.traces.length).toBe(0);
+  });
+  it("아직 들어갈 수 없는 문은 까닭을 알리고, 경계의 선은 넘지 못한다", () => {
+    const w = createWorld();
+    travel(w, "district");
+    const d = doorSpot(BUILDINGS[0], 0.9);
+    Object.assign(w.hero, { x: d.x, z: d.z, y: TERRACE.rise });
+    expect(run(w, 1, { use: true }).find((e) => e.kind === "closed")).toMatchObject({ name: "지휘동" });
+    expect(w.zone).toBe("district");
+    // 동쪽 큰길로 달려 나가 본다
+    Object.assign(w.hero, { x: 80, z: 11.5, y: 0 });
+    const ev = run(w, TICK_HZ * 6, { mx: 1, run: true });
+    expect(w.hero.x).toBeLessThanOrEqual(DISTRICT_BOUNDS.x1);
+    expect(ev.filter((e) => e.kind === "turnback").length).toBeGreaterThanOrEqual(1);
+    expect(ev.filter((e) => e.kind === "turnback").length).toBeLessThanOrEqual(3);
+  });
+  it("낮은 단은 걸어서 오르내리고, 건물과 나무는 지나가지 못한다", () => {
+    const w = createWorld();
+    travel(w, "district");
+    // 광장의 남쪽에서 북쪽으로 걸어 오른다
+    Object.assign(w.hero, { x: PLAZA.x + 3, z: PLAZA.z + PLAZA.half + 1.5, yaw: 0 });
+    const ev = run(w, TICK_HZ * 2, { mz: -1 });
+    expect(w.hero.y).toBeCloseTo(PLAZA.rise);
+    expect(ev.some((e) => e.kind === "land" || e.kind === "jump")).toBe(false);
+    run(w, TICK_HZ * 9, { mz: -1 });
+    expect(w.hero.y).toBeCloseTo(0);
+    expect(w.hero.air).toBe(false);
+    // 지휘동의 계단: 세 단을 디뎌 단 위에 선다
+    Object.assign(w.hero, { x: TERRACE.x + 4, z: TERRACE.z + TERRACE.hd + 3, y: 0 });
+    run(w, TICK_HZ * 2, { mz: -1 });
+    expect(w.hero.y).toBeCloseTo(TERRACE.rise);
+    // 지휘동의 벽에 막힌다
+    run(w, TICK_HZ * 3, { mz: -1, run: true });
+    expect(w.hero.z).toBeGreaterThan(BUILDINGS[0].z + BUILDINGS[0].hd);
+    // 나무의 줄기에 막힌다
+    const t = TREES[0];
+    Object.assign(w.hero, { x: t.x, z: t.z + 3, y: 0, yaw: 0 });
+    run(w, TICK_HZ * 3, { mz: -1 });
+    expect(Math.hypot(w.hero.x - t.x, w.hero.z - t.z)).toBeGreaterThan(0.2);
+  });
+  it("하루는 실제 72분이고, 어디에 있든 시각이 흐른다", () => {
+    const w = createWorld(), t0 = w.clock;
+    run(w, TICK_HZ * 60 * 3);
+    expect(w.clock - t0).toBeCloseTo((24 / DAY_MINUTES) * 3, 3);
+    travel(w, "district");
+    w.clock = 23.99;
+    run(w, TICK_HZ * 60);
+    expect(w.clock).toBeGreaterThanOrEqual(0);
+    expect(w.clock).toBeLessThan(1);
+  });
+  it("배치가 어긋나지 않는다: 문 앞이 트여 있고, 소품이 건물이나 찻길에 박히지 않는다", () => {
+    const inBlock = (x: number, z: number, skip: (b: (typeof DISTRICT_BLOCKS)[number]) => boolean) => DISTRICT_BLOCKS.some((b) => !skip(b) && b.top > 0.7 && Math.abs(x - b.x) < b.hw + 0.2 && Math.abs(z - b.z) < b.hd + 0.2);
+    for (const d of DISTRICT_DOORS) expect(inBlock(d.x, d.z, () => false), d.name).toBe(false);
+    expect(inBlock(ARRIVE.x, ARRIVE.z, () => false)).toBe(false);
+    expect(TREES.length).toBeGreaterThan(80);
+    for (const t of TREES) expect(BUILDINGS.some((b) => Math.abs(t.x - b.x) < b.hw + 0.5 && Math.abs(t.z - b.z) < b.hd + 0.5)).toBe(false);
+    for (const l of LAMPS) expect(BUILDINGS.some((b) => Math.abs(l.x - b.x) < b.hw && Math.abs(l.z - b.z) < b.hd)).toBe(false);
+  });
+});
+
 describe("아무렇게나 눌러 보기", () => {
   // 씨앗이 정해진 난수로 조작을 마구 넣어도 규칙이 어긋나지 않는지 본다
   it("벽과 상자를 뚫지 않고, 숫자가 어긋나지 않는다", () => {
@@ -550,13 +654,20 @@ describe("아무렇게나 눌러 보기", () => {
     const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0), seed / 4294967296);
     for (let round = 0; round < 6; round++) {
       const w = createWorld();
+      // 절반은 본부 지구에서 돈다. 여기저기로 옮겨 놓고 마구 누른다
+      if (round % 2) travel(w, "district");
       let input: Input = { ...NO_INPUT };
       for (let k = 0; k < 4000; k++) {
         if (k % 7 === 0) input = { ...NO_INPUT, mx: Math.round(rnd() * 2 - 1), mz: Math.round(rnd() * 2 - 1), run: rnd() < 0.5, attack: rnd() < 0.3, jumpHeld: rnd() < 0.5 };
         if (k % 53 === 0) w.lock = Math.floor(rnd() * 5) - 1;
+        if (w.zone === "district" && k % 500 === 0) {
+          // 건물의 문 앞 가운데 하나로 옮긴다 (트인 자리다)
+          const d = DISTRICT_DOORS[Math.floor(rnd() * DISTRICT_DOORS.length)];
+          Object.assign(w.hero, { x: d.x, z: d.z, y: d.id === "command" ? TERRACE.rise : 0, air: false, vy: 0 });
+        }
         // 레벨과 승급도 아무 때나 바뀐다
         if (k % 401 === 0) (setLevel(w, 1 + Math.floor(rnd() * 60)), ascend(w), setFoeLevel(w, 1 + Math.floor(rnd() * 60)));
-        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05, skill2: rnd() < 0.03, burst: rnd() < 0.05 });
+        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05, skill2: rnd() < 0.03, burst: rnd() < 0.05, use: rnd() < 0.002 });
         const h = w.hero;
         for (const v of [h.x, h.z, h.y, h.vy, h.yaw, h.speed]) expect(Number.isFinite(v)).toBe(true);
         expect(h.x).toBeGreaterThanOrEqual(w.bounds.x0);
