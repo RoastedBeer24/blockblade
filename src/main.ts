@@ -190,7 +190,9 @@ if (!shot) {
     if (e.code === "Space") (tapped.jump = true), e.preventDefault();
     if (e.code === "KeyQ") qAt = now();
     if (e.code === "KeyF") tapped.fatal = tapped.use = true;
-    if (e.code === "KeyE") tapped.skill2 = true;
+    // 스킬1은 E, 스킬2는 G. Alt + 오른쪽 단추는 무기 스킬의 자리로 비워 둔다
+    if (e.code === "KeyE") tapped.skill = true;
+    if (e.code === "KeyG") tapped.skill2 = true;
     if (e.code === "KeyR") tapped.burst = true;
     if (e.code === "Tab") (e.preventDefault(), toggleGrow());
     if (e.code === "KeyC" && hero) pick(kind === "lifir" ? "lif" : "lifir");
@@ -211,7 +213,7 @@ if (!shot) {
     if (document.pointerLockElement !== canvas) grab();
     // Alt와 함께 누르면 왼쪽은 강공격, 오른쪽은 무기 스킬이다
     if (e.button === 0) e.altKey ? (tapped.heavy = true) : (attacking = true);
-    if (e.button === 2) e.altKey ? (tapped.skill = true) : (tapped.parry = true);
+    if (e.button === 2) e.altKey ? world.zone === "hall" && toast("무기 스킬은 아직 없다") : (tapped.parry = true);
     e.preventDefault();
   });
   addEventListener("mouseup", (e) => e.button === 0 && (attacking = false));
@@ -277,9 +279,11 @@ function onEvents(events: Event[]): void {
       // 버스트: 세운 검으로 에테르가 모여든다. 내쏘기 직전까지 이어진다
       const a = hero;
       gather?.();
-      gather = fx.spawn("arcane/spell-charge", feet(), { seed: world.tick, scale: 0.9, hold: true, with: { palette: ETHER }, follow: () => a.bladeAt()?.mid ?? feet() });
+      // 지닌 속성이 있으면 그 색으로 모인다
+      const tone = world.hero.tone, c = ELEMENTS[tone];
+      gather = fx.spawn("arcane/spell-charge", feet(), { seed: world.tick, scale: 0.9, hold: true, with: { palette: tone === "ether" ? ETHER : ["#0a0c14", c.deep, c.deep, c.mid, c.mid, c.hot, "#ffffff"] }, follow: () => a.bladeAt()?.mid ?? feet() });
       chase.jolt(0.05, true);
-      toast("프로이엑티오");
+      toast(tone === "ether" ? "프로이엑티오" : `프로이엑티오 · ${c.name}`);
     } else if (e.kind === "wave") {
       const c = ELEMENTS[e.el];
       waves.fire(e.x, e.z, e.yaw, e.reach, { hot: c.hot, mid: c.mid, cool: c.mid, deep: c.deep });
@@ -290,8 +294,10 @@ function onEvents(events: Event[]): void {
     } else if (e.kind === "erupt") {
       gather?.();
       gather = null;
-      fx.spawn("erupt", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: e.last ? 1.5 : 0.9 + e.n * 0.12, with: { big: e.last ? 1 : 0 } });
-      if (e.last) fx.spawn("explosions/plasma-explosion", new THREE.Vector3(e.x, h.y + 0.7, e.z), { seed: world.tick, scale: 1.7 });
+      // 기둥과 마지막 폭발은 버스트의 속성의 색이다 (에테르는 본디의 하늘빛)
+      const c = ELEMENTS[e.el], toned = e.el !== "ether";
+      fx.spawn("erupt", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: e.last ? 1.5 : 0.9 + e.n * 0.12, with: toned ? { big: e.last ? 1 : 0, hot: c.hot, mid: c.mid, deep: c.deep } : { big: e.last ? 1 : 0 } });
+      if (e.last) fx.spawn("explosions/plasma-explosion", new THREE.Vector3(e.x, h.y + 0.7, e.z), { seed: world.tick, scale: 1.7, with: toned ? { palette: ["#0a0c14", c.deep, c.deep, c.mid, c.mid, c.hot, "#ffffff"], accent: ["#0a0c14", c.deep, c.mid, c.hot, "#ffffff"] } : {} });
       chase.jolt(e.last ? 0.4 : 0.1, true);
       pad?.buzz(e.last ? 45 : 12);
     } else if (e.kind === "detonate") {
@@ -454,14 +460,17 @@ function draw(dt: number, alpha: number): void {
     else if (dist > 1) chase.yaw += turn(chase.yaw, yawOf(ox, oz)) * Math.min(1, dt * 4.5);
   }
   // 반격이 나갈 수 있는 동안은 그것부터 알린다
-  skillEl.textContent = world.hero.counter > 0 ? "픽사티오 가능 (공격)" : world.hero.cool > 0 ? `디솔루티오 ${(world.hero.cool * DT).toFixed(1)}초` : "디솔루티오 준비됨";
+  skillEl.textContent = world.hero.counter > 0 ? "픽사티오 가능 (공격)" : world.hero.cool > 0 ? `디솔루티오 ${(world.hero.cool * DT).toFixed(1)}초` : "디솔루티오 준비됨 (E)";
   // 스킬2와 버스트: 열린 단계에서만 보인다
   const has2 = unlocked(world.grow.stage, "skill2"), hasB = unlocked(world.grow.stage, "burst"), full = world.hero.burst >= BURST.max;
-  const text2 = !has2 ? "" : world.hero.cool2 > 0 ? `트란스무타티오 ${(world.hero.cool2 * DT).toFixed(1)}초` : "트란스무타티오 준비됨 (E)";
+  const text2 = !has2 ? "" : world.hero.cool2 > 0 ? `트란스무타티오 ${(world.hero.cool2 * DT).toFixed(1)}초` : "트란스무타티오 준비됨 (G)";
   if (skill2El.textContent !== text2) skill2El.textContent = text2;
   skill2El.classList.toggle("wait", world.hero.cool2 > 0);
   burstEl.style.display = hasB ? "" : "none";
   burstFill.style.width = `${(world.hero.burst / BURST.max) * 100}%`;
+  // 지닌 속성이 있으면 게이지가 그 색을 띤다: 지금 쓰면 그 속성의 버스트가 나간다
+  const held2 = (Object.keys(world.hero.buffs) as (keyof typeof ELEMENTS)[]).filter((el) => world.hero.buffs[el] > 0), toneNow = world.hero.infuse && held2.includes(world.hero.infuse) ? world.hero.infuse : (held2[0] ?? "ether");
+  burstFill.style.background = toneNow === "ether" ? "" : ELEMENTS[toneNow].mid;
   burstEl.classList.toggle("full", full);
   // 버스트를 모으다 끊기면(쓰러지거나 해서) 모이던 빛을 거둔다
   if (gather && !(world.hero.mode === "attack" && world.hero.move === "burst")) (gather(), (gather = null));

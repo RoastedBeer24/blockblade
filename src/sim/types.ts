@@ -161,7 +161,7 @@ export type Event =
   /** 스킬2의 파동이 나갔다 (태운 속성들, 파동의 속성, 나간 자리와 방향과 닿는 거리). */
   | { kind: "wave"; els: Element[]; el: Element; x: number; z: number; yaw: number; reach: number }
   /** 버스트가 앞으로 솟구친 자리 (n번째, last면 마지막의 큰 폭발). 상대에게 걸린 상태를 n개 터뜨렸다. */
-  | { kind: "erupt"; n: number; last: boolean; x: number; z: number }
+  | { kind: "erupt"; n: number; last: boolean; el: Element; x: number; z: number }
   | { kind: "detonate"; foe: number; n: number; x: number; z: number }
   | { kind: "burn"; foe: number; dmg: number; x: number; z: number }
   /** 훈련 기계가 곧 휘두른다는 신호 (받아칠 때를 알린다), 그 공격을 받아쳤다, 대시로 흘렸다. */

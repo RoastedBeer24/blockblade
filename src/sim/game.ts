@@ -201,7 +201,12 @@ function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out:
     for (const el of spent) h.buffs[el] = 0;
   }
   // 버스트: 게이지를 다 쓰고, 쓰는 동안은 맞지 않는다. 시작하는 순간 잠깐 모든 것이 멈춘다
-  if (kind === "burst") ((h.burst = 0), (h.safe = Math.max(h.safe, BURST.len + 10)), (w.stop = Math.max(w.stop, 6)));
+  if (kind === "burst") {
+    // 지닌 속성이 있으면 버스트도 그 속성으로 바뀐다 (마지막에 흡수한 것). 트란스무타티오와 달리 강화를 태우지는 않는다
+    const on = (Object.keys(h.buffs) as Element[]).filter((el) => h.buffs[el] > 0);
+    h.tone = h.infuse && on.includes(h.infuse) ? h.infuse : (on[0] ?? "ether");
+    ((h.burst = 0), (h.safe = Math.max(h.safe, BURST.len + 10)), (w.stop = Math.max(w.stop, 6)));
+  }
   // 치트리니타스: 수블리마티오가 둘레의 속성흔을 한꺼번에 끌어온다
   if (kind === "rush") for (const t of w.traces) if (Math.hypot(t.x - h.x, t.z - h.z) < BOOST.sweep(w.grow.stage)) ((t.x = h.x), (t.z = h.z));
   out.push({ kind: "swing", move: kind, n });
@@ -274,13 +279,15 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
         else if (kind === "counter") Object.assign(d, { mode: "stun", t: 0, hold: BOOST.fix(w.grow.stage), slide: 0.4 });
         // 흙을 태운 트란스무타티오도 굳힌다
         else if (kind === "trans" && h.spent.includes("earth")) Object.assign(d, { mode: "stun", t: 0, hold: TRANS.hold, slide: 1.2 });
+        // 흙의 프로이엑티오는 마지막 폭발이 굳힌다
+        else if (kind === "burst" && last && h.tone === "earth") Object.assign(d, { mode: "stun", t: 0, hold: TRANS.hold, slide: 1.2 });
         else if (d.mode === "stun") d.slide = heavy ? 1.6 : 0.5;
         // 신호가 뜬 뒤의 공격은 가벼운 베기로는 끊기지 않는다. 묵직한 타격은 무엇이든 끊는다
         else if (heavy || d.mode !== "attack" || d.t < a.cue) Object.assign(d, { mode: "hurt", t: 0, slide: heavy ? 3.4 : 1.3 });
       }
     }
-    // 디솔루티오는 용해를 건다
-    if ((kind === "skill" || (kind === "trans" && h.spent.includes("fire"))) && isFoe(d) && d.hp > 0) ((d.melt = Math.round(MELT.ticks * BOOST.melt(w.grow.stage))), (d.burn = heroStats(w).atk), out.push({ kind: "melt", foe: k - w.dummies.length }));
+    // 디솔루티오는 용해를 건다. 불을 태운 트란스무타티오와, 불의 프로이엑티오의 마지막 폭발도 건다 (걸려 있던 상태를 터뜨린 뒤에 새로 건다)
+    if ((kind === "skill" || (kind === "trans" && h.spent.includes("fire")) || (kind === "burst" && last && h.tone === "fire")) && isFoe(d) && d.hp > 0) ((d.melt = Math.round(MELT.ticks * BOOST.melt(w.grow.stage))), (d.burn = heroStats(w).atk), out.push({ kind: "melt", foe: k - w.dummies.length }));
     // 검에 속성이 깃들어 있으면 기본기도 그 속성의 피해를 낸다 (마그눔 오푸스)
     const tone = el ?? (BOOST.infuse(w.grow.stage) > 0 ? h.infuse : null);
     out.push({ kind: "hit", move: kind, n, heavy, last, dummy: k, x: d.x, z: d.z, foe: isFoe(d), dmg, el: tone });
@@ -565,9 +572,12 @@ export function step(w: World, i: Input): Event[] {
         out.push({ kind: "wave", els: [...h.spent], el: h.tone, x: h.x, z: h.z, yaw: h.yaw, reach });
         strike(w, h, "trans", 0, true, true, reach, b.arc, b.stop, b.dmg[0] * (1 + TRANS.per * n), b.poise[0] * (has("earth") ? TRANS.wear : 1), h.tone, out);
       } else {
-        // 버스트는 앞으로 줄지어 솟구친다
-        if (h.move === "burst") out.push({ kind: "erupt", n: k, last, x: h.x + fx * (last ? 2.5 : 1.3 + 1.2 * k), z: h.z + fz * (last ? 2.5 : 1.3 + 1.2 * k) });
-        strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" || h.move === "burst" ? 2 : 1, b.dmg[k], b.poise[k], b.el ?? null, out);
+        // 버스트는 앞으로 줄지어 솟구친다. 지닌 속성을 따라 바뀐다: 공기는 더 멀리 닿고 대시를 채우고, 물은 스킬을 곧바로 다시 쓰게 한다 (불의 용해와 흙의 굳힘은 strike가 건다. 흙은 강화가 이미 강인도를 더 깎는다)
+        const burst = h.move === "burst", tone = burst ? h.tone : null, far = tone === "air" ? TRANS.far : 0, spread = tone === "air" ? 1.3 : 1;
+        if (burst) out.push({ kind: "erupt", n: k, last, el: h.tone, x: h.x + fx * (last ? 2.5 : 1.3 + 1.2 * k) * spread, z: h.z + fz * (last ? 2.5 : 1.3 + 1.2 * k) * spread });
+        if (burst && last && tone === "water") h.cool = h.cool2 = 0;
+        if (burst && last && tone === "air") ((h.dashes = DASH.charges), (h.dashFill = DASH.fill));
+        strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach + far, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" || burst ? 2 : 1, b.dmg[k], b.poise[k], tone ?? b.el ?? null, out);
       }
     }
     const open = h.t >= b.chain;

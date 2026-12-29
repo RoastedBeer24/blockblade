@@ -4,7 +4,7 @@ import { ENTER, EXIT } from "../src/sim/arena";
 import { ARRIVE, BENCHES, BUILDINGS, CROWN, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, HX, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, STREET, TERRACE, TREES } from "../src/sim/district";
 import { damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
 import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE, TRANS } from "../src/sim/rules";
-import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
+import { NO_INPUT, TICK_HZ, type Element, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
 
@@ -499,6 +499,41 @@ describe("스킬2와 버스트", () => {
     expect(f.mode).toBe("stun");
     expect(f.hold).toBe(TRANS.hold);
     expect(w.hero.burst).toBeGreaterThanOrEqual(TRANS.ether);
+  });
+  it("지닌 속성이 있으면 버스트도 그 속성으로 바뀐다 (강화는 태우지 않는다)", () => {
+    const fire = (buffs: Partial<Record<Element, number>>, infuse: Element | null = null) => {
+      const { w, f } = duel();
+      Object.assign(f, { mode: "chase", t: 0, rest: 9999, hp: 1e9 });
+      for (const el of Object.keys(w.traceGap) as Element[]) w.traceGap[el] = 99999;
+      Object.assign(w.hero.buffs, buffs);
+      Object.assign(w.hero, { burst: BURST.max, infuse, cool: 200, cool2: 200, dashes: 0 });
+      // 타격마다 잠깐 멈추므로 틱을 세지 않고 마지막 폭발이 날 때까지 돌린다
+      const ev = run(w, 2, { burst: true });
+      for (let k = 0; k < 300 && !ev.some((e) => e.kind === "erupt" && e.last); k++) ev.push(...run(w, 1));
+      return { w, f, ev };
+    };
+    // 지닌 것이 없으면 에테르다
+    const plain = fire({});
+    expect(plain.w.hero.tone).toBe("ether");
+    expect(plain.ev.filter((e) => e.kind === "erupt").every((e) => e.kind === "erupt" && e.el === "ether")).toBe(true);
+    expect(plain.f.melt).toBe(0);
+    // 불: 기둥과 피해가 불이 되고, 마지막 폭발이 용해를 건다. 강화는 남는다
+    const hot = fire({ fire: 400 });
+    expect(hot.ev.filter((e) => e.kind === "erupt").every((e) => e.kind === "erupt" && e.el === "fire")).toBe(true);
+    expect(hot.ev.filter((e) => e.kind === "hit").every((e) => e.kind === "hit" && e.el === "fire")).toBe(true);
+    expect(hot.f.melt).toBeGreaterThan(0);
+    expect(hot.w.hero.buffs.fire).toBeGreaterThan(0);
+    // 흙: 마지막 폭발이 굳힌다
+    const hard = fire({ earth: 400 });
+    expect(hard.f.mode).toBe("stun");
+    expect(hard.f.hold).toBe(TRANS.hold);
+    // 물: 두 스킬을 곧바로 다시 쓸 수 있다. 공기: 대시가 차고 더 멀리 솟는다
+    expect(fire({ water: 400 }).w.hero).toMatchObject({ cool: 0, cool2: 0 });
+    const wind = fire({ air: 400 }), reach = (r: { ev: Event[] }) => Math.max(...r.ev.filter((e) => e.kind === "erupt").map((e) => (e.kind === "erupt" ? Math.hypot(e.x, e.z - 3.5) : 0)));
+    expect(wind.w.hero.dashes).toBe(DASH.charges);
+    expect(reach(wind)).toBeGreaterThan(reach(plain));
+    // 여럿을 지녔으면 마지막에 흡수한 것을 따른다
+    expect(fire({ fire: 400, earth: 400 }, "earth").w.hero.tone).toBe("earth");
   });
   it("버스트의 게이지는 때리고, 받아치고, 속성흔을 흡수하면 찬다", () => {
     const { w } = duel();
