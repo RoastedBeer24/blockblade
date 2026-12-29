@@ -32,7 +32,15 @@ const SCENES = [
   { name: "dismiss", kind: "lifir", look: [2.6, 0.15, 3.2], at: [4, 3], run: [[1, { parry: true }], [116, {}], ...every(2, 12)] },
   { name: "jump", kind: "lif", look: [0.7, 0.25], at: [4, 3], run: [[1, { jump: true, ...FWD }, true], ...every(3, 7, FWD)] },
   { name: "plunge", kind: "lifir", look: [0.9, 0.22, 5], at: [0, 0.4], run: [[1, { jump: true }], [9, {}], [1, HIT, true], ...every(2, 11)] },
-  { name: "roll", kind: "lif", look: [0.6, 0.3], run: [[1, { dodge: true, mx: -1 }, true], ...every(3, 5)] },
+  { name: "dash", kind: "lifir", look: [1.0, 0.2, 4.4], at: [3, 2], run: [[1, { dodge: true, ...FWD }, true], ...every(1, 5, FWD), ...every(2, 3, { ...FWD, run: true })] },
+  { name: "backstep", kind: "lif", look: [1.0, 0.2, 4.4], at: [3, 2], run: [[1, { dodge: true }, true], ...every(2, 5)] },
+  // 검을 든 채 달리기: 받아치기 자세로 검을 꺼낸 뒤 달린다
+  { name: "run-armed", kind: "lifir", look: [1.3, 0.16, 3.6], at: [3, 4], run: [[1, { parry: true }], [14, {}], [16, { ...FWD, run: true }], ...every(2, 6, { ...FWD, run: true })] },
+  { name: "run-back", kind: "lifir", look: [0, 0.2, 3.6], at: [3, 6], run: [[1, { parry: true }], [14, {}], [16, { ...FWD, run: true }], ...every(2, 6, { ...FWD, run: true })] },
+  { name: "heavy", kind: "lifir", look: [1.2, 0.18, 4.4], at: [0, 1.8], run: [[1, { heavy: true }], [5, {}, true], ...every(1, 5), ...every(2, 6)] },
+  { name: "skill", kind: "lifir", look: [1.2, 0.18, 4.4], at: [0, 1.6], run: [[1, { skill: true }], [3, {}, true], [5, {}, true], ...every(2, 16)] },
+  { name: "lock", kind: "lifir", lock: 2, at: [1, 2], run: [[30, {}, true]] },
+  { name: "crate", kind: "lifir", look: [0.6, 0.35, 5], at: [-4, 4], run: [[40, { mx: -1, mz: 0.55, run: true }, true]] },
   { name: "wide", kind: "lif", look: [0.9, 0.5, 7], at: [3, 3], run: [[6, {}, true]] },
 ];
 
@@ -50,7 +58,8 @@ try {
     await page.goto(server.resolvedUrls.local[0] + "?shot");
     await page.waitForFunction(() => window.__game);
     await page.evaluate(() => window.__game.ready);
-    await page.evaluate(({ kind, at }) => { const g = window.__game; if (at) Object.assign(g.world.hero, { x: at[0], z: at[1] }); g.pick(kind); }, s);
+    await page.evaluate(({ kind, at }) => { const g = window.__game; if (at) Object.assign(g.world.hero, { x: at[0], z: at[1] }); g.pick(kind); }, { kind: s.kind, at: s.at });
+    if (s.lock !== undefined) await page.evaluate((k) => window.__game.lock(k), s.lock);
     if (shots > 1) await page.addStyleTag({ content: "#hud { display: none }" });
     const frames = [];
     for (const [n, input, snap] of s.run) {

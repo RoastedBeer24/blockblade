@@ -3,6 +3,9 @@ canvas#view { display: block; width: 100%; height: 100%; }
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 0 #0b0d14, 0 0 6px #0b0d14; }
 #place { position: absolute; top: 18px; left: 22px; font-size: 15px; letter-spacing: 0.04em; color: #c9d3de; }
 #count { position: absolute; top: 18px; right: 22px; font-size: 15px; color: #f3d98c; }
+#status { position: absolute; top: 44px; right: 22px; display: flex; gap: 14px; font-size: 13px; color: #8cecff; }
+#lock { color: #ffd36a; }
+#skill.wait { color: #7c8794; }
 #keys { position: absolute; left: 22px; bottom: 18px; font-size: 13px; line-height: 1.7; color: #aeb8c6; }
 #keys b { color: #e8ecf2; font-weight: 600; }
 #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #151a26e6; }

@@ -7,11 +7,14 @@ import * as critHit from "pixelfx/fx/impacts/crit-hit";
 import * as groundSlam from "pixelfx/fx/impacts/ground-slam";
 import * as hitSpark from "pixelfx/fx/impacts/hit-spark";
 import * as parry from "pixelfx/fx/impacts/parry";
+import * as doubleSlash from "pixelfx/fx/melee/double-slash";
+import * as plasma from "pixelfx/fx/explosions/plasma-explosion";
 import * as dustPuff from "../art/fx/dust-puff";
+import * as lockMark from "../art/fx/lock-mark";
 import * as shards from "../art/fx/shards";
 import * as summon from "../art/fx/summon";
 
-const REGISTRY: Record<string, FxModule> = { "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry, "impacts/ground-slam": groundSlam, "dust-puff": dustPuff as FxModule, summon: summon as FxModule, shards: shards as FxModule };
+const REGISTRY: Record<string, FxModule> = { "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry, "impacts/ground-slam": groundSlam, "dust-puff": dustPuff as FxModule, summon: summon as FxModule, shards: shards as FxModule, "lock-mark": lockMark as FxModule, "melee/double-slash": doubleSlash, "explosions/plasma-explosion": plasma };
 /** 이펙트의 한 픽셀 (칸). 인물의 텍스처보다 조금 굵다. */
 export const PX = 1 / 56;
 
@@ -42,16 +45,17 @@ export const asTexture = (buf: Uint32Array, w: number, h: number) => {
   t.needsUpdate = true;
   return t;
 };
-interface Live { fx: FxInstance; frame: Frame; mesh: THREE.Mesh; texC: THREE.DataTexture; texL: THREE.DataTexture; acc: number; step: number; left: number; follow?: () => THREE.Vector3 }
+interface Live { fx: FxInstance; frame: Frame; mesh: THREE.Mesh; texC: THREE.DataTexture; texL: THREE.DataTexture; acc: number; step: number; left: number; follow?: () => THREE.Vector3; pin?: number }
 
 export class FxLayer {
   readonly group = new THREE.Group();
   private live: Live[] = [];
 
-  /** at은 이펙트의 기준점이 놓일 자리. flip이면 좌우를 뒤집는다. follow를 주면 이펙트가 그 자리를 따라다닌다. */
-  spawn(name: string, at: THREE.Vector3, o: { seed?: number; flip?: boolean; scale?: number; with?: Record<string, unknown>; follow?: () => THREE.Vector3 } = {}): void {
+  /** at은 이펙트의 기준점이 놓일 자리. flip이면 좌우를 뒤집는다. follow를 주면 이펙트가 그 자리를 따라다닌다.
+   * hold면 거두라고 할 때까지 남고(돌려준 것을 부르면 거둔다), pin이면 멀어져도 화면에서 같은 크기로 보인다. */
+  spawn(name: string, at: THREE.Vector3, o: { seed?: number; flip?: boolean; scale?: number; with?: Record<string, unknown>; follow?: () => THREE.Vector3; hold?: boolean; pin?: boolean } = {}): () => void {
     const mod = REGISTRY[name];
-    if (!mod) return;
+    if (!mod) return () => {};
     const [w, h] = mod.meta.size, [ox, oy] = mod.meta.origin, k = PX * (o.scale ?? 1);
     const fx = createFx(mod, { ...o.with, ...(o.seed === undefined ? {} : { seed: o.seed }) });
     // 이펙트는 자기 기준점을 (0, 0)으로 두고 그린다. 프레임의 왼쪽 위를 그만큼 당겨 둔다
@@ -63,8 +67,10 @@ export class FxLayer {
     if (o.flip) mesh.scale.x = -1;
     mesh.renderOrder = 5;
     this.group.add(mesh);
-    const it: Live = { fx, frame, mesh, texC, texL, acc: 1, step: 1 / (mod.meta.fps || 30), left: mod.meta.duration + 0.3, follow: o.follow };
+    const it: Live = { fx, frame, mesh, texC, texL, acc: 1, step: 1 / (mod.meta.fps || 30), left: o.hold ? Infinity : mod.meta.duration + 0.3, follow: o.follow, pin: o.pin ? (o.flip ? -1 : 1) : 0 };
     this.live.push(it);
+    // 되풀이되는 이펙트를 붙들어 둔 쪽이 이것을 불러 거둔다
+    return () => void (it.left = Math.min(it.left, 0.12));
   }
 
   update(dt: number, camera: THREE.Camera): void {
@@ -75,9 +81,11 @@ export class FxLayer {
       it.left -= dt;
       it.mesh.quaternion.copy(camera.quaternion);
       if (it.follow) it.mesh.position.copy(it.follow());
+      // 멀리 있어도 화면에서 같은 크기로 보이게 한다 (표적의 표시)
+      if (it.pin) it.mesh.scale.setScalar(Math.max(0.6, camera.position.distanceTo(it.mesh.position) / 6));
       if (it.left < 0.2) (it.mesh.material as THREE.ShaderMaterial).uniforms.uFade.value = Math.max(0, it.left / 0.2);
       // 되풀이되는 이펙트는 스스로 끝나지 않는다. 수명을 정해 거둔다
-      if (it.fx.done() || it.left <= 0) {
+      if ((it.fx.done() && it.left !== Infinity) || it.left <= 0) {
         this.group.remove(it.mesh);
         it.mesh.geometry.dispose();
         (it.mesh.material as THREE.Material).dispose();

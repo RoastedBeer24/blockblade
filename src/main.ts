@@ -2,13 +2,15 @@
 // 규칙(src/sim)은 1초에 30번 돌고, 화면은 그 사이를 이어 그린다.
 //   ?shot으로 열면 스스로 돌지 않는다. __game으로 한 틱씩 돌리며 찍는다 (tools/play.mjs).
 
+import { PAL } from "pixelfx";
 import * as THREE from "three";
 import { Actor, openModel } from "./render/actor";
 import { Chase } from "./render/chase";
 import { FxLayer, PX as FX_PX } from "./render/fx";
 import type { Model } from "./render/models";
 import { addLights, buildStage } from "./render/stage";
-import { createWorld, facing, step } from "./sim/game";
+import { createWorld, facing, step, turn, yawOf } from "./sim/game";
+import { LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Event, type Input } from "./sim/types";
 
 type Kind = "lifir" | "lif";
@@ -25,11 +27,11 @@ const actors = new Map<Kind, Actor>();
 let kind: Kind = "lifir", hero: Actor | null = null;
 const dummies: Model[] = [];
 function pick(k: Kind): void {
-  if (hero) scene.remove(hero.root, hero.trail.mesh);
+  if (hero) scene.remove(hero.root, hero.trail.mesh, hero.ghosts);
   kind = k;
   const a = (hero = actors.get(k)!);
   a.tick(world.hero, true);
-  scene.add(a.root, a.trail.mesh);
+  scene.add(a.root, a.trail.mesh, a.ghosts);
   // 칼날이 흩어지는 순간, 화면에 놓인 칼날을 따라 조각이 나온다
   a.onScatter = () => {
     const b = bladeOnScreen(a);
@@ -54,10 +56,11 @@ const ready = (async () => {
 // ---- 조작
 /** 마우스를 잡는다. 막힌 페이지에서는 거절되므로 조용히 넘어간다 (그때는 단추를 누른 채 끌어서 돈다). */
 const grab = () => void Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
-const held = new Set<string>(), tapped = { attack: false, dodge: false, parry: false, jump: false };
-/** Shift를 이보다 짧게 눌렀다 떼면 회피, 이보다 길게 누르고 있으면 달리기다 (초). */
-const TAP = 0.2;
-let hits = 0, shiftAt = -1;
+const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false };
+/** 이보다 짧게 눌렀다 떼면 짧게 누른 것이다 (초): 제자리의 Shift는 뒤로 물러나기, Q는 표적 고르기. Q를 이보다 길게 누르면 표적을 푼다. */
+const TAP = 0.22, HOLD = 0.4;
+const now = () => performance.now() / 1000, moving = () => ["KeyW", "KeyA", "KeyS", "KeyD"].some((k) => held.has(k));
+let hits = 0, shiftAt = -1, qAt = -1, attacking = false;
 function readInput(): Input {
   const f = (held.has("KeyW") ? 1 : 0) - (held.has("KeyS") ? 1 : 0), r = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0);
   // 카메라가 보는 쪽이 앞이다
@@ -65,42 +68,77 @@ function readInput(): Input {
   let mx = fx * f + rx * r, mz = fz * f + rz * r;
   const len = Math.hypot(mx, mz);
   if (len > 1) (mx /= len), (mz /= len);
-  const i: Input = { mx, mz, run: shiftAt >= 0 && performance.now() / 1000 - shiftAt >= TAP, ...tapped };
-  tapped.attack = tapped.dodge = tapped.parry = tapped.jump = false;
+  const i: Input = { mx, mz, run: shiftAt >= 0, attack: attacking, ...tapped };
+  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = false;
   return i;
+}
+
+// ---- 표적 고정
+let unmark: (() => void) | null = null;
+function setLock(k: number): void {
+  if (world.lock === k) return;
+  world.lock = k;
+  unmark?.();
+  unmark = null;
+  const d = world.dummies[k];
+  if (d) unmark = fx.spawn("lock-mark", new THREE.Vector3(d.x, 0.78, d.z), { hold: true, pin: true, scale: 0.55 });
+  lockEl.textContent = d ? "표적 고정" : "";
+}
+/** 화면 가운데에 가까운 표적부터 차례로 고른다. 이미 고정했으면 다음 표적으로 넘어간다. */
+function nextLock(): void {
+  const h = world.hero, list = world.dummies
+    .map((d, k) => ({ k, dist: Math.hypot(d.x - h.x, d.z - h.z), off: Math.abs(turn(chase.yaw, yawOf(d.x - h.x, d.z - h.z))) }))
+    .filter((q) => q.dist <= LOCK + 3 && q.off < 1.3)
+    .sort((a, b) => a.off * 3 + a.dist * 0.15 - (b.off * 3 + b.dist * 0.15));
+  if (!list.length) return setLock(-1);
+  const at = list.findIndex((q) => q.k === world.lock);
+  setLock(list[(at + 1) % list.length].k);
 }
 if (!shot) {
   addEventListener("keydown", (e) => {
+    // Alt만 눌렀다 떼면 브라우저의 메뉴로 초점이 넘어간다. 막는다
+    if (e.code === "AltLeft" || e.code === "AltRight") e.preventDefault();
     if (e.repeat) return;
     held.add(e.code);
-    if (e.code === "ShiftLeft" || e.code === "ShiftRight") shiftAt = performance.now() / 1000;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      shiftAt = now();
+      // 움직이는 중에 누르면 곧바로 그쪽으로 대시한다. 기다리지 않는다
+      if (moving()) tapped.dodge = true;
+    }
     if (e.code === "Space") (tapped.jump = true), e.preventDefault();
-    if (e.code === "KeyQ" && hero) pick(kind === "lifir" ? "lif" : "lifir");
+    if (e.code === "KeyQ") qAt = now();
+    if (e.code === "KeyC" && hero) pick(kind === "lifir" ? "lif" : "lifir");
   });
   addEventListener("keyup", (e) => {
+    if (e.code === "AltLeft" || e.code === "AltRight") e.preventDefault();
     held.delete(e.code);
     if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && shiftAt >= 0) {
-      if (performance.now() / 1000 - shiftAt < TAP) tapped.dodge = true;
+      // 제자리에서 짧게 눌렀다 떼면 뒤로 물러난다 (누르고 있다가 걸음을 떼면 대시 없이 달린다)
+      if (now() - shiftAt < TAP && !moving()) tapped.dodge = true;
       shiftAt = -1;
     }
+    if (e.code === "KeyQ" && qAt >= 0) (nextLock(), (qAt = -1));
   });
-  addEventListener("blur", () => (held.clear(), (shiftAt = -1)));
+  addEventListener("blur", () => (held.clear(), (shiftAt = qAt = -1), (attacking = false)));
   // 단추를 여럿 함께 누르면 pointerdown은 처음 하나에만 온다. mousedown으로 받는다
   canvas.addEventListener("mousedown", (e) => {
     if (document.pointerLockElement !== canvas) grab();
-    if (e.button === 0) tapped.attack = true;
-    if (e.button === 2) tapped.parry = true;
+    // Alt와 함께 누르면 왼쪽은 강공격, 오른쪽은 무기 스킬이다
+    if (e.button === 0) e.altKey ? (tapped.heavy = true) : (attacking = true);
+    if (e.button === 2) e.altKey ? (tapped.skill = true) : (tapped.parry = true);
+    e.preventDefault();
   });
+  addEventListener("mouseup", (e) => e.button === 0 && (attacking = false));
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("wheel", (e) => (chase.zoom(e.deltaY), e.preventDefault()), { passive: false });
   addEventListener("mousemove", (e) => {
-    // 마우스를 잡지 못하는 곳(막힌 페이지)에서는 단추를 누른 채 끌어서 돈다
-    if (document.pointerLockElement === canvas || e.buttons) chase.look(e.movementX, e.movementY);
+    // 마우스를 잡지 못하는 곳(막힌 페이지)에서는 단추를 누른 채 끌어서 돈다. 표적을 고정한 동안은 좌우는 카메라가 맡는다
+    if (document.pointerLockElement === canvas || e.buttons) chase.look(world.lock >= 0 ? 0 : e.movementX, e.movementY);
   });
 }
 
 // ---- 한 틱과 한 장
-const countEl = document.getElementById("count")!;
+const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!;
 const feet = () => new THREE.Vector3(world.hero.x, 0.02, world.hero.z);
 /** 칼날이 화면에서 놓인 각도와 길이 (이펙트의 픽셀). 흩어지는 조각이 칼날을 따라 나오게 한다. */
 function bladeOnScreen(a: Actor): { at: THREE.Vector3; tilt: number; len: number } | null {
@@ -116,18 +154,24 @@ function onEvents(events: Event[]): void {
       hits++;
       countEl.textContent = `명중 ${hits}`;
       // 불꽃은 허수아비의 몸통, 주인공 쪽 면에서 튄다
-      const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1;
-      fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", new THREE.Vector3(e.x - (ox / d) * 0.35, e.heavy ? 0.55 : 0.66, e.z - (oz / d) * 0.35), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: e.heavy ? 0.8 : 0.7 });
+      const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1, at = (y: number) => new THREE.Vector3(e.x - (ox / d) * 0.3, y, e.z - (oz / d) * 0.3);
+      if (e.move === "skill" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 0.75 }), chase.jolt(0.14, true));
+      else if (e.move === "skill" && e.n === 1) fx.spawn("melee/double-slash", at(0.62), { seed: hits, scale: 0.7, with: { palette: PAL.ice } });
+      fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: e.heavy ? 0.8 : 0.7 });
       chase.jolt(e.heavy ? 0.07 : 0.03, e.heavy);
     } else if (e.kind === "slam") {
       fx.spawn("impacts/ground-slam", new THREE.Vector3(e.x, 0.02, e.z), { seed: world.tick, scale: 0.5 });
       chase.jolt(0.12, true);
-    } else if (e.kind === "jump" || e.kind === "roll") fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.6 });
+    } else if (e.kind === "jump" || e.kind === "dash") fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.6 });
     else if (e.kind === "land") (hero?.land(), fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.7, with: { power: 1.5 } }));
     else if (e.kind === "draw" && hero) {
       const a = hero;
       a.summon();
       fx.spawn("summon", new THREE.Vector3(h.x + fx0 * 0.2, 0.6 + h.y, h.z + fz0 * 0.2), { seed: world.tick, scale: 0.6, follow: () => a.bladeAt()?.mid ?? feet() });
+    } else if (e.kind === "swing" && e.move === "skill" && hero) {
+      // 무기 스킬: 세운 검으로 결정 조각이 크게 모여든다
+      const a = hero;
+      fx.spawn("summon", feet(), { seed: world.tick + 3, scale: 1.1, follow: () => a.bladeAt()?.mid ?? feet() });
     } else if (e.kind === "sheathe") hero?.sheathe();
   }
 }
@@ -143,8 +187,19 @@ function draw(dt: number, alpha: number): void {
     chase.camera.aspect = w / h;
     chase.camera.updateProjectionMatrix();
   }
-  const turn = (held.has("ArrowLeft") ? 1 : 0) - (held.has("ArrowRight") ? 1 : 0);
-  if (turn) chase.look(-turn * dt * 700, 0);
+  const spin = (held.has("ArrowLeft") ? 1 : 0) - (held.has("ArrowRight") ? 1 : 0);
+  if (spin && world.lock < 0) chase.look(-spin * dt * 700, 0);
+  // Q를 길게 누르면 표적을 푼다. 표적에서 너무 멀어져도 풀린다
+  if (qAt >= 0 && now() - qAt >= HOLD) (setLock(-1), (qAt = -1));
+  const aim = world.dummies[world.lock];
+  if (aim) {
+    const ox = aim.x - world.hero.x, oz = aim.z - world.hero.z, dist = Math.hypot(ox, oz);
+    if (dist > LOCK + 5) setLock(-1);
+    // 카메라가 표적 쪽으로 돌아, 주인공 너머로 표적이 보이게 한다
+    else if (dist > 1) chase.yaw += turn(chase.yaw, yawOf(ox, oz)) * Math.min(1, dt * 4.5);
+  }
+  skillEl.textContent = world.hero.cool > 0 ? `무기 스킬 ${(world.hero.cool * DT).toFixed(1)}초` : "무기 스킬 준비됨";
+  skillEl.classList.toggle("wait", world.hero.cool > 0);
   hero?.draw(world.hero, dt, alpha, world.stop > 0);
   // 허수아비: 맞은 쪽으로 기울었다가 몇 번 흔들리며 돌아온다
   world.dummies.forEach((d, i) => {
@@ -186,6 +241,7 @@ if (shot) {
       world,
       cam: () => ({ p: chase.camera.position.toArray(), fov: chase.camera.fov, dist: chase.dist }),
       pick,
+      lock: (k: number) => (k < 0 ? setLock(-1) : k === 9 ? nextLock() : setLock(k)),
       step: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) (tick({ ...NO_INPUT, ...i }), draw(DT, 1)); },
       look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, world.bounds, true); draw(0, 1); },
     },
