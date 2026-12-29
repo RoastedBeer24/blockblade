@@ -75,6 +75,8 @@ export class Chase {
     const squeeze = Math.max(0, Math.min(1, (2.4 - this.reach) / 1.2)), aim = this.at.clone();
     eye.y += squeeze * 0.55;
     aim.y += squeeze * 0.38;
+    // 머리 위의 덮개(차양) 밑에 섰을 때는 덮개 위로 올라가지 않는다
+    for (const b of blocks) if (b.base > this.at.y && Math.abs(eye.x - b.x) < b.hw + 0.3 && Math.abs(eye.z - b.z) < b.hd + 0.3 && eye.y > b.base - 0.3 && eye.y < b.top + 0.3) eye.y = b.base - 0.3;
     this.clock += dt;
     this.shake *= Math.exp(-dt * 12);
     this.punch *= Math.exp(-dt * 7);

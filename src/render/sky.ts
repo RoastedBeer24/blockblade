@@ -83,17 +83,25 @@ export class Sky {
     this.group.add(this.dome, this.stars, this.disc, this.moon);
 
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.cover(38, 2048);
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 260;
+  }
+  /** 그림자가 드리우는 넓이(가운데에서 사방으로 half칸)와 그림자 그림의 크기. 넓이가 클수록 그림자가 무디므로 어긋남을 막는 값도 함께 키운다. */
+  cover(half: number, size: number): void {
     const c = this.sun.shadow.camera;
-    c.left = c.bottom = -38;
-    c.right = c.top = 38;
-    c.near = 1;
-    c.far = 220;
-    this.sun.shadow.bias = -0.0009;
-    this.sun.shadow.normalBias = 0.05;
+    c.left = c.bottom = -half;
+    c.right = c.top = half;
+    c.updateProjectionMatrix();
+    this.sun.shadow.mapSize.set(size, size);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    const texel = (half * 2) / size;
+    this.sun.shadow.bias = -0.0006 - texel * 0.01;
+    this.sun.shadow.normalBias = 0.02 + texel * 1.1;
   }
 
-  /** clock은 시각(0..24), focus는 주인공이 있는 자리 (그림자가 그 둘레에 드리운다), eye는 카메라의 자리. */
+  /** clock은 시각(0..24), focus는 그림자가 드리우는 넓이의 가운데 (움직이지 않는 자리여야 그림자가 일렁이지 않는다), eye는 카메라의 자리. */
   update(clock: number, focus: THREE.Vector3, eye: THREE.Vector3): void {
     let k = 0;
     while (k < TONES.length - 2 && TONES[k + 1].at <= clock) k++;
@@ -123,7 +131,7 @@ export class Sky {
     this.sun.intensity = (a.power + (b.power - a.power) * u) * (0.25 + 0.75 * low);
     this.sun.target.position.copy(focus);
     // 낮게 뜬 빛은 그림자가 끝없이 길어진다. 조금 들어 올려 길이를 묶는다
-    this.sun.position.copy(focus).addScaledVector(new THREE.Vector3(from.x, Math.max(from.y, 0.22), from.z).normalize(), 110);
+    this.sun.position.copy(focus).addScaledVector(new THREE.Vector3(from.x, Math.max(from.y, 0.22), from.z).normalize(), 130);
     this.hemi.color.copy(mixC(a.sky, b.sky));
     this.hemi.groundColor.copy(mixC(a.ground, b.ground));
     this.hemi.intensity = a.fill + (b.fill - a.fill) * u;

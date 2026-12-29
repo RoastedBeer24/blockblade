@@ -16,14 +16,14 @@ import { mountTouch, type Pad } from "./touch";
 import { Waves } from "./render/wave";
 import { buildDistrict, type District } from "./render/district";
 import { Sky } from "./render/sky";
-import { BUILDINGS, DD, DW, GATE, HX, HZ, LOTS, PAVED, placeAt, PLAZA } from "./sim/district";
+import { BUILDINGS, COVERS, DD, DW, GATE, HX, HZ, LOTS, PAVED, placeAt, PLAZA } from "./sim/district";
 import { BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
 import { BURST, DASH, FOE, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
 
 type Kind = "lifir" | "lif";
 const canvas = document.getElementById("view") as HTMLCanvasElement, shot = new URLSearchParams(location.search).has("shot");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: true, powerPreference: "high-performance", preserveDrawingBuffer: shot });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: "high-performance", preserveDrawingBuffer: shot });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), chase = new Chase(), fx = new FxLayer(), world = createWorld();
@@ -31,7 +31,7 @@ const scene = new THREE.Scene(), chase = new Chase(), fx = new FxLayer(), world 
 const toMax = (): void => { world.grow.stage = STAGES.length - 1; setLevel(world, MAX_LEVEL); setFoeLevel(world, MAX_LEVEL); };
 toMax();
 // 장소마다 제 묶음과 제 빛이 있다. 있는 곳의 것만 보인다
-const hallLights = addLights(scene), hall = new THREE.Group(), sky = new Sky(), INDOOR = new THREE.Color("#151a26"), fog = new THREE.Fog("#c8e6fa", 110, 400);
+const hallLights = addLights(scene), hall = new THREE.Group(), sky = new Sky(), CENTER = new THREE.Vector3(0, 0, 0), SEEN = new THREE.Vector3(), INDOOR = new THREE.Color("#151a26"), fog = new THREE.Fog("#c8e6fa", 110, 400);
 let district: District | null = null;
 hall.add(buildStage());
 scene.add(sky.group, sky.hemi, sky.sun, sky.sun.target);
@@ -85,6 +85,8 @@ const ready = (async () => {
     hall.add(a.root, a.trail.mesh);
     foes.push(a);
   }
+  // 그림자는 지구 전체에 한 번에 드리운다 (주인공을 따라 움직이면 걸을 때마다 그림자의 가장자리가 일렁이고, 넓이의 끝에서 그림자가 나타났다 사라진다)
+  sky.cover(Math.hypot(HX, HZ, 16) + 2, new URLSearchParams(location.search).has("touch") || matchMedia("(hover: none) and (pointer: coarse)").matches || renderer.capabilities.maxTextureSize < 8192 ? 2048 : 4096);
   // 본부 지구: 소품의 모델을 읽어 자리마다 놓는다
   const [tree, lamp, bench, sign, post, hedge, planter, dummy] = await Promise.all(["tree", "lamp", "bench", "sign", "post", "hedge", "planter", "dummy"].map((n) => openModel(n)));
   district = buildDistrict({ tree, lamp, bench, sign, post, hedge, planter, dummy });
@@ -92,7 +94,7 @@ const ready = (async () => {
   // 지구의 재질과 그림을 미리 올려 둔다. 처음 문을 나설 때 화면이 멎지 않게 한다
   world.zone = "district";
   applyZone();
-  sky.update(world.clock, new THREE.Vector3(), chase.camera.position);
+  sky.update(world.clock, CENTER, chase.camera.position);
   renderer.compile(scene, chase.camera);
   district.group.traverse((o) => {
     const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | THREE.MeshLambertMaterial[] | undefined;
@@ -420,7 +422,7 @@ const camBounds = () => (world.zone === "hall" ? world.bounds : OPEN);
 let thick: typeof world.blocks = [], thickOf: typeof world.blocks | null = null;
 /** 카메라가 비켜 서는 덩어리. 지구에서는 건물처럼 굵은 것만 센다 (나무 줄기와 가로등에 걸려 화면이 튀지 않게). */
 function camBlocks(): typeof world.blocks {
-  if (thickOf !== world.blocks) ((thickOf = world.blocks), (thick = world.zone === "hall" ? world.blocks : world.blocks.filter((b) => b.hw + b.hd > 2 && b.top > 2)));
+  if (thickOf !== world.blocks) ((thickOf = world.blocks), (thick = world.zone === "hall" ? world.blocks : [...world.blocks.filter((b) => b.hw + b.hd > 2 && b.top > 2), ...COVERS]));
   return thick;
 }
 function tick(input: Input): void {
@@ -497,10 +499,11 @@ function draw(dt: number, alpha: number): void {
   const outdoor = world.zone === "district";
   if (outdoor && hero) {
     // 하늘과 빛은 시각을 따른다. 밤이 되면 창과 가로등에 불이 들어온다
-    sky.update(world.clock, hero.root.position, chase.camera.position);
+    sky.update(world.clock, CENTER, chase.camera.position);
     fog.color.copy(sky.haze);
     scene.background = fog.color;
     district?.light(sky.night, world.hero.x, world.hero.z);
+    district?.see(chase.camera.position, SEEN.set(world.hero.x, world.hero.y + 1.4, world.hero.z), shot);
   }
   renderer.render(scene, chase.camera);
   const hh = Math.floor(world.clock), mm = Math.floor((world.clock % 1) * 60), time = `${hh < 12 ? "오전" : "오후"} ${((hh + 11) % 12) + 1}:${String(mm).padStart(2, "0")}`;

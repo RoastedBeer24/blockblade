@@ -141,8 +141,10 @@ try {
     await page.evaluate(() => Object.assign(window.__world.hero, { x: 0, z: 3.5 }));
     await page.evaluate(() => (window.__chase.yaw = 0));
     await wait(300);
-    await tap("lock");
-    await wait(200);
+    // 소프트웨어로 그리는 검사 환경에서는 한 장이 느려서, 누른 사이에 상태를 읽으면 그 동안에 '길게 누름'이 되어 버린다. 누르고 바로 뗀다
+    { const [x, y] = await center('[data-b="lock"]'); await touch("touchStart", [[x, y, 5]]); await touch("touchEnd", []); }
+    // 고정될 때까지 잠깐 기다린다
+    for (let k = 0; k < 15 && (await state()).lock < 0; k++) await wait(100);
     const locked = await state();
     await page.screenshot({ path: `${OUT}/${name}-lock.png` });
     check(`${name}: 표적을 짧게 누르면 고정`, locked.lock >= 0, `표적 ${locked.lock}`);
@@ -159,12 +161,13 @@ try {
     const shown = await page.evaluate(() => [...document.querySelectorAll("#btns button")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.b).sort().join(","));
     check(`${name}: 지구에서는 대시와 점프만 남는다`, shown === "dash,jump", shown);
     await page.evaluate(() => (window.__world.clock = 17.8));
+    const from = await state();
     await touch("touchStart", [[sx, sy, 1]]);
     await touch("touchMove", [[sx, sy - 70, 1]]);
     await wait(1500);
     await touch("touchEnd", []);
     await page.screenshot({ path: `${OUT}/${name}-district.png` });
-    check(`${name}: 지구에서 달린다`, Math.hypot((await state()).x + 38, (await state()).z + 18) > 2, `x ${(await state()).x.toFixed(1)}`);
+    check(`${name}: 지구에서 달린다`, Math.hypot((await state()).x - from.x, (await state()).z - from.z) > 2, `x ${(await state()).x.toFixed(1)}`);
     // 성장의 창
     await page.tap('#tops [data-t="grow"]');
     await wait(200);

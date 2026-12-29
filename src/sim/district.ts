@@ -126,6 +126,13 @@ export function doorSpot(b: Building, d = 0): { x: number; z: number; yaw: numbe
 }
 /** 관문: 남쪽으로 나가는 길 위에 선 문틀. 기둥은 길 양옆의 인도에 선다. */
 export const GATE = { x: 0, z: 37, span: 5.2, post: 0.9, height: 6 };
+/** 관문 곁의 초소. */
+export const BOOTH = { x: 9.4, z: GATE.z - 0.2, half: 1.3, height: 2.6 };
+/** 문 위의 차양: 너비, 깊이, 높이, 받치는 기둥의 자리 (문의 가운데에서 옆으로). 지휘동은 기둥 넷이 받친 큰 현관이다. */
+export const PORTICO = { w: 9, d: 2.6, h: 3.5, cols: [-4, -1.4, 1.4, 4], col: 0.5 };
+export const CANOPY = { w: 4.2, d: 1.5, h: 2.95, cols: [-1.9, 1.9], col: 0.16 };
+/** 가게의 차양: 벽에서 나온 깊이와 높이. 너비는 가게의 너비에서 0.7칸을 뺀 만큼이다. */
+export const AWNING = { d: 1.7, h: 2.72 };
 /** 길이 경계를 지나는 자리 (서쪽, 동쪽, 남쪽). 바닥에 경계의 줄이 그어진다. */
 export const EXITS: Rect[] = [rect(-HX - 0.2, -HX + 0.2, STREET.z0, STREET.z1), rect(HX - 0.2, HX + 0.2, STREET.z0, STREET.z1), rect(AVENUE.x0, AVENUE.x1, HZ - 0.2, HZ + 0.2)];
 
@@ -192,19 +199,18 @@ for (const b of BUILDINGS) {
   // 문의 양옆에 화분 한 쌍 (가게는 차양이, 지휘동은 계단과 돌난간이 있으므로 놓지 않는다)
   if (b.style === "shop" || b.id === "command") continue;
   const d = doorSpot(b, 0.85), sideways = b.door.side === "e" || b.door.side === "w";
-  for (const s of [-1, 1]) planter(d.x + (sideways ? 0 : s * 2.1), d.z + (sideways ? s * 2.1 : 0));
+  // 차양을 받친 기둥의 바깥에 놓는다 (기둥과 겹치지 않게)
+  for (const s of [-1, 1]) planter(d.x + (sideways ? 0 : s * 2.9), d.z + (sideways ? s * 2.9 : 0));
 }
 // 광장으로 드는 길: 북쪽 가장자리의 풀밭에서 길을 보고 앉는다
 for (const x of [-14, -7, 7, 14]) bench(x, PLAZA.z - PW - 0.45, S);
 // 가운데 길: 등의 건너편 가장자리에
 bench(-PW - 0.45, -3.2, E);
-// 녹지 둘레의 길: 바깥쪽 가장자리에서 잔디밭을 보고 앉는다
-(bench(-RING - PW - 0.45, -14.6, E), bench(RING + PW + 0.45, -14.6, W));
 // 숙소의 안뜰: 등의 건너편 가장자리에, 그리고 안뜰 끝의 마당에 둘
 for (const z of [17.2, 32.6]) bench(COURT + PW + 0.45, z, W);
 for (const s of [-1, 1]) bench(COURT + s * 1.9, 36.9, N);
-// 상점의 거리: 가게 사이의 자리마다 가운데에 등을 맞댄 벤치 한 쌍과, 등의 건너편에 화분
-GAPS.forEach((x, k) => (bench(x, 23.8, N), bench(x, 24.8, S), planter(x, k % 2 ? 21.6 : 27)));
+// 상점의 거리: 가게 사이의 자리마다 가운데에 벤치 하나(등을 보고 앉는다)와, 등의 건너편에 화분
+GAPS.forEach((x, k) => (bench(x, 24.3, k % 2 ? N : S), planter(x, k % 2 ? 21.6 : 27)));
 // 쉼터: 의무동 옆의 포장한 자리에 벤치 둘과 그 사이의 화분
 for (const x of [28.4, 34.6]) bench(x, REST.z0 + 0.8, S);
 for (const x of [25.4, 31.5, 37.6]) planter(x, REST.z0 + 0.8);
@@ -214,7 +220,7 @@ export const HEDGES: Spot[] = [];
 for (const b of BUILDINGS) {
   // 가게는 진열창이, 정비동은 셔터가 앞면을 채우므로 심지 않는다
   if (b.style === "shop" || b.style === "workshop") continue;
-  const side = b.door.side, alongX = side === "n" || side === "s", out = side === "n" || side === "w" ? -1 : 1, clearDoor = b.id === "command" ? TERRACE.hw + 0.8 : 3.4;
+  const side = b.door.side, alongX = side === "n" || side === "s", out = side === "n" || side === "w" ? -1 : 1, clearDoor = b.id === "command" ? TERRACE.hw + 0.8 : 3.8;
   for (const p of b.parts) {
     // 그 덩어리의 앞면을 따라, 문에서 먼 쪽 끝부터 두 칸씩
     const c = alongX ? p.x : p.z, h = alongX ? p.hw : p.hd, d = alongX ? b.door.x : b.door.z;
@@ -229,22 +235,23 @@ for (const b of BUILDINGS) {
   }
 }
 
-/** 나무: 줄을 맞춰 심는다. 녹지의 네 가장자리를 따라, 터의 바깥 가장자리를 따라, 숙소의 안뜰에. m은 건물의 벽에서 떨어져야 하는 거리다. */
+/** 나무: 줄을 맞춰 심는다. 녹지의 네 가장자리를 따라, 터의 바깥 가장자리를 따라, 숙소의 안뜰에.
+ *  잎의 덩어리는 줄기에서 CROWN×크기만큼 퍼진다. 건물의 벽에서 그만큼은 떨어져야 잎이 벽에 박히지 않는다. */
 export const TREES: Spot[] = [];
-const tree = (x: number, z: number, s = 1.6, m = 3.2) => {
-  if (inBuilding(x, z, m) || onPaved(x, z, 1.2) || !take(x, z, 1.3 * s)) return;
+export const CROWN = 1.5;
+const tree = (x: number, z: number, s = 1.6) => {
+  if (inBuilding(x, z, CROWN * s * 1.06 + 0.1) || onPaved(x, z, 1.2) || !take(x, z, 1.3 * s)) return;
   TREES.push({ x, z, yaw: rnd(x, z) * Math.PI * 2, s: s * (0.96 + rnd(z, x) * 0.1) });
 };
 // 녹지: 북쪽과 남쪽 가장자리에 한 줄씩, 둘레의 길 안쪽에 둘씩 (가운데의 잔디밭은 비워 둔다)
 for (const x of [-15, -10, -5, 5, 10, 15]) (tree(x, FRONT.z1 + 2.3), tree(x, SOUTH - 2.1));
 for (const z of [-14.6, -7.4]) (tree(-RING + PW + 2.2, z), tree(RING - PW - 2.2, z));
 // 터의 동쪽과 서쪽 가장자리: 경계의 안쪽에 한 줄
-for (const z of [-34, -27, -20, -13, -6]) (tree(-HX + 2.8, z, 1.7, 2.4), tree(HX - 2.8, z, 1.7, 2.4));
-// 숙소의 안뜰: 문의 양옆에 작은 나무. 남쪽 가장자리에는 큰 나무
-for (const z of [20.6, 29.4]) (tree(COURT - 2.5, z, 1.2, 1.4), tree(COURT + 2.5, z, 1.2, 1.4));
-for (const x of [-38, -32.5, -16, -10.5]) tree(x, 36.9, 1.5, 2.4);
+for (const z of [-34, -27, -20, -13, -6]) (tree(-HX + 2.2, z, 1.6), tree(HX - 2.2, z, 1.6));
+// 숙소 터의 남쪽 가장자리: 안뜰 끝의 마당을 사이에 두고 양쪽에 (안뜰은 좁아서 나무를 심지 않는다. 잎이 길을 덮는다)
+for (const x of [-38.5, -31, -17.5, -10]) tree(x, 37, 1.4);
 // 상점 터의 남쪽 가장자리
-for (const x of [14.5, 21, 27.5, 34, 40.5]) tree(x, 37.1, 1.5, 1.8);
+for (const x of [15, 21.5, 28, 34.5, 41]) tree(x, 37.4, 1.3);
 
 /** 경계의 표지: 터의 바깥 가장자리를 따라 여덟 칸마다. */
 export const POSTS: Spot[] = [];
@@ -284,10 +291,25 @@ export const DISTRICT_BLOCKS: Block[] = [
     return { x: h.x, z: h.z, hw: side ? 0.32 : 1, hd: side ? 1 : 0.32, top: 0.95, base: 0 };
   }),
   ...YARD_DUMMIES.map((d) => ({ x: d.x, z: d.z, hw: 0.26, hd: 0.26, top: 1.9, base: 0 })),
+  // 지휘동 계단 양옆의 돌난간, 현관의 기둥, 다른 건물의 차양을 받친 기둥, 관문의 초소
+  ...[-1, 1].map((s) => ({ x: TERRACE.x + s * (TERRACE.hw + 0.25), z: TERRACE.z + 0.6, hw: 0.25, hd: TERRACE.hd + 0.6, top: CURB + 1.1, base: 0 })),
+  ...PORTICO.cols.map((a) => ({ x: BUILDINGS[0].door.x + a, z: BUILDINGS[0].door.z + PORTICO.d - 0.3, hw: PORTICO.col / 2, hd: PORTICO.col / 2, top: 4, base: 0 })),
+  ...BUILDINGS.filter((b) => b.style === "dorm" || b.style === "medical").flatMap((b) => CANOPY.cols.map((a) => {
+    const d = doorSpot(b, CANOPY.d - 0.15), sideways = b.door.side === "e" || b.door.side === "w";
+    return { x: d.x + (sideways ? 0 : a), z: d.z + (sideways ? a : 0), hw: CANOPY.col / 2, hd: CANOPY.col / 2, top: CANOPY.h, base: 0 };
+  })),
+  { x: BOOTH.x, z: BOOTH.z, hw: BOOTH.half, hd: BOOTH.half, top: BOOTH.height + CURB, base: 0 },
   // 훈련 마당의 울타리: 북쪽은 건물이 막고, 남쪽과 서쪽에 선다. 동쪽은 트여 있다
   { x: (YARD.x0 + YARD.x1) / 2, z: YARD.z1 - 0.1, hw: (YARD.x1 - YARD.x0) / 2, hd: 0.1, top: 1.2, base: 0 },
   { x: YARD.x0 + 0.1, z: (YARD.z0 + YARD.z1) / 2, hw: 0.1, hd: (YARD.z1 - YARD.z0) / 2, top: 1.2, base: 0 },
 ];
+
+/** 머리 위를 덮은 것: 가게의 차양, 문 위의 차양, 지휘동의 현관. 주인공은 그 밑을 지나다니고, 카메라는 그 위로 넘어가지 않는다 (넘어가면 덮개가 주인공을 가린다). */
+export const COVERS: Block[] = BUILDINGS.map((b) => {
+  const shop = b.style === "shop", grand = b.id === "command", w = shop ? b.parts[0].hw * 2 - 0.7 : grand ? PORTICO.w : CANOPY.w, d = shop ? AWNING.d : grand ? PORTICO.d : CANOPY.d, h = (shop ? AWNING.h - 0.25 : grand ? PORTICO.h + TERRACE.rise : CANOPY.h) + CURB;
+  const c = doorSpot(b, d / 2), sideways = b.door.side === "e" || b.door.side === "w";
+  return { x: c.x, z: c.z, hw: (sideways ? d : w) / 2, hd: (sideways ? w : d) / 2, base: h, top: h + (shop ? 0.6 : 0.4) };
+});
 
 /** 지금 선 곳의 이름. 가까운 시설이나 길의 이름이다. */
 export function placeAt(x: number, z: number): string {

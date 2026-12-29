@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ascend, createWorld, doorNear, gainXp, setFoeLevel, setLevel, step, travel } from "../src/sim/game";
 import { ENTER, EXIT } from "../src/sim/arena";
-import { ARRIVE, BENCHES, BUILDINGS, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, HX, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, STREET, TERRACE, TREES } from "../src/sim/district";
+import { ARRIVE, BENCHES, BUILDINGS, CROWN, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, HX, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, STREET, TERRACE, TREES } from "../src/sim/district";
 import { damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
 import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE, TRANS } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
@@ -620,7 +620,7 @@ describe("본부 지구", () => {
     expect(w.hero.y).toBeCloseTo(CURB);
     expect(w.hero.air).toBe(false);
     // 지휘동의 계단: 세 단을 디뎌 단 위에 선다
-    Object.assign(w.hero, { x: TERRACE.x + 4, z: TERRACE.z + TERRACE.hd + 3, y: CURB });
+    Object.assign(w.hero, { x: TERRACE.x + 2.7, z: TERRACE.z + TERRACE.hd + 3, y: CURB });
     run(w, TICK_HZ * 2, { mz: -1 });
     expect(w.hero.y).toBeCloseTo(CURB + TERRACE.rise);
     // 지휘동의 벽에 막힌다
@@ -676,7 +676,11 @@ describe("본부 지구", () => {
       const d = doorSpot(b, 0.4);
       expect(onPaved(d.x, d.z, 0.05) || b.id === "command", `${b.name}의 문`).toBe(true);
     }
-    expect(TREES.length).toBeGreaterThan(30);
+    // 나무의 잎은 건물의 벽에 박히지 않는다 (잎의 덩어리는 줄기에서 CROWN×크기만큼 퍼진다)
+    for (const t of TREES) expect(inPart(t.x, t.z, CROWN * t.s), `나무의 잎 ${t.x},${t.z}`).toBe(false);
+    // 화분은 차양을 받친 기둥과 겹치지 않는다
+    for (const p of PLANTERS) for (const b of DISTRICT_BLOCKS) if (b.hw < 0.3 && b.top > 2 && b.top < 3.5) expect(Math.abs(p.x - b.x) < 0.55 + b.hw && Math.abs(p.z - b.z) < 0.55 + b.hd, `화분과 기둥 ${p.x},${p.z}`).toBe(false);
+    expect(TREES.length).toBeGreaterThan(28);
     expect(LAMPS.length).toBeGreaterThan(20);
     // 작은 캠퍼스다: 끝에서 끝까지 달려서 이십 초가 걸리지 않는다
     expect((HX * 2) / MOVE.run).toBeLessThan(20);

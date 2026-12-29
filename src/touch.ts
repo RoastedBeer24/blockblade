@@ -50,6 +50,8 @@ const TEXT: Record<Name, string> = { attack: "베기", dash: "대시", parry: "�
 const WIDE: Spots = { attack: [74, 72, 94], dash: [184, 52, 66], parry: [160, 150, 66], skill: [80, 186, 66], skill2: [226, 198, 62], burst: [76, 274, 70], jump: [274, 44, 54], heavy: [254, 118, 56], fatal: [156, 254, 70], lock: [240, 270, 46], use: [332, 112, 70] };
 const TALL: Spots = { attack: [72, 72, 94], skill: [76, 184, 64], skill2: [76, 256, 62], burst: [76, 332, 70], dash: [176, 54, 64], parry: [160, 136, 64], heavy: [176, 212, 56], jump: [176, 280, 54], lock: [176, 344, 46], fatal: [100, 414, 72], use: [176, 420, 66] };
 
+/** 검을 꺼내지 못하는 곳(본부 지구)에서는 단추가 셋뿐이다. 오른쪽 아래에 모아 화면의 가운데를 비운다. */
+const CALM: Partial<Spots> = { dash: [62, 66, 80], jump: [150, 54, 58], use: [70, 164, 70] };
 /** 손가락을 그 요소에 붙잡아 둔다. 밖으로 미끄러져도 떼는 순간을 놓치지 않는다. 거절되면 그냥 넘어간다. */
 const hold = (el: Element, id: number): void => {
   try { el.setPointerCapture(id); } catch { /* 붙잡지 못해도 조작은 된다 */ }
@@ -68,6 +70,7 @@ export function mountTouch(canvas: HTMLCanvasElement, hooks: PadHooks): Pad {
     taps: { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false },
     zone(peace) {
       btns.classList.toggle("peace", peace);
+      fit();
     },
     door(text) {
       el.use.classList.toggle("on", !!text);
@@ -106,7 +109,7 @@ export function mountTouch(canvas: HTMLCanvasElement, hooks: PadHooks): Pad {
     root.style.setProperty("--k", String(k));
     root.classList.toggle("tall", tall);
     for (const n of names) {
-      const [right, bottom, size] = (tall ? TALL : WIDE)[n];
+      const [right, bottom, size] = (btns.classList.contains("peace") && CALM[n]) || (tall ? TALL : WIDE)[n];
       Object.assign(el[n].style, { right: `${right - size / 2}px`, bottom: `${bottom - size / 2}px`, width: `${size}px`, height: `${size}px` });
     }
   };

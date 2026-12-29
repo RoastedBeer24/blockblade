@@ -6,13 +6,21 @@
 // 소품은 Blockbench 모델을 자리마다 한꺼번에 놓는다. 밤이 되면 창과 가로등에 불이 들어온다.
 
 import * as THREE from "three";
-import { AVENUE, BEDS, BENCHES, BUILDINGS, CROSSWALKS, CURB, EXITS, FLOOR, GATE, HEDGES, HX, HZ, LAMPS, LANES, LOTS, PAVED, PLANTERS, PLAZA, POSTS, SIGNS, STREET, TERRACE, TREES, YARD, YARD_DUMMIES, type Building, type Lot, type Part, type Rect, type Side, type Spot, type Style } from "../sim/district";
+import { AVENUE, AWNING, BEDS, BENCHES, BOOTH, BUILDINGS, CANOPY, CROSSWALKS, CROWN, CURB, EXITS, FLOOR, GATE, HEDGES, HX, HZ, LAMPS, LANES, LOTS, PAVED, PLANTERS, PLAZA, PORTICO, POSTS, SIGNS, STREET, TERRACE, TREES, YARD, YARD_DUMMIES, type Building, type Lot, type Part, type Rect, type Side, type Spot, type Style } from "../sim/district";
 import type { Model } from "./models";
 import { emblem, hash, label, mix, paint } from "./stage";
 
 const GLOW = "#6fe3f5", WARM = "#ffd98a";
 type G = CanvasRenderingContext2D;
-const tile = (t: THREE.Texture): THREE.Texture => ((t.wrapS = t.wrapT = THREE.RepeatWrapping), t);
+/** 멀리서 무늬가 자글거리지 않게 한다: 가까이에서는 픽셀이 또렷하고(확대는 그대로), 멀어져 줄어들 때는 여러 크기로 미리 줄여 둔 그림을 섞어 쓴다. */
+export const calm = <T extends THREE.Texture>(t: T): T => {
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+};
+const tile = (t: THREE.Texture): THREE.Texture => ((t.wrapS = t.wrapT = THREE.RepeatWrapping), calm(t));
 const rgb = (c: string): [number, number, number] => {
   const k = new THREE.Color(c);
   return [k.r, k.g, k.b];
@@ -120,9 +128,8 @@ function lotTexture(lot: Lot, r: Rect): THREE.Texture {
   if (lot.z1 >= HZ) g.fillRect(px(r.x0), px(HZ) - 4, cv.width, 4);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = t.minFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
-  return t;
+  t.magFilter = THREE.NearestFilter;
+  return calm(t);
 }
 /** 찻길의 포장 (되풀이), 가운뎃줄, 건널목, 도시 쪽 터의 바닥. */
 const tar = (): THREE.Texture =>
@@ -136,10 +143,10 @@ const dashes = (): THREE.Texture =>
     g.fillRect(10, 1, 70, h - 2);
   }));
 const zebra = (): THREE.Texture =>
-  paint(8, 2.8, (g, w, h) => {
+  calm(paint(8, 2.8, (g, w, h) => {
     g.fillStyle = "#dfe3e8";
     for (let x = 10; x < w - 10; x += 32) g.fillRect(x, 3, 18, h - 6);
-  });
+  }));
 const slab = (): THREE.Texture =>
   tile(paint(4, 4, (g, w) => {
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
@@ -153,7 +160,7 @@ const slab = (): THREE.Texture =>
   }));
 /** 문장의 광장: 둥근 바탕에 기구의 문장을 새긴 돌바닥. */
 const plazaTop = (): THREE.Texture =>
-  paint(PLAZA.half * 2, PLAZA.half * 2, (g, w, h) => {
+  calm(paint(PLAZA.half * 2, PLAZA.half * 2, (g, w, h) => {
     const T = 48;
     for (let j = 0; j * T < h; j++) for (let i = 0; i * T < w; i++) ((g.fillStyle = mix("#9aa1ac", "#b0b7c2", hash(i, j, 7))), g.fillRect(i * T, j * T, T, T), (g.fillStyle = "#737b88"), g.fillRect(i * T, j * T + T - 1, T, 1), g.fillRect(i * T + T - 1, j * T, 1, T));
     g.fillStyle = "#5c6470";
@@ -165,7 +172,7 @@ const plazaTop = (): THREE.Texture =>
     g.beginPath(), g.arc(cx, cy, 5.7 * u, 0, 7), g.fill();
     emblem(g, cx, cy, 4 * u, "#edc866");
     for (let a = 0; a < 16; a++) ((g.fillStyle = "#d4ab52"), g.fillRect(Math.round(cx + Math.cos((a * Math.PI) / 8) * 7.1 * u) - 2, Math.round(cy + Math.sin((a * Math.PI) / 8) * 7.1 * u) - 2, 4, 4));
-  });
+  }));
 
 // ---------------------------------------------------------------- 건물의 벽
 // 벽은 두 겹이다. 바탕은 창이 없는 맨벽의 무늬(벽돌, 골진 쇠판, 돌, 바른 벽)이고, 그 위에 창과 문을 하나씩 따로 붙인다.
@@ -391,13 +398,14 @@ class Atlas {
   }
   /** 모은 그림들을 키 순서로 줄지어 채우고 칠한다. 그 뒤에야 칸마다의 uv가 정해진다. */
   bake(): { map: THREE.Texture; glow: THREE.Texture } {
-    const list = [...this.cells.values()].sort((a, b) => b.h - a.h), CW = 2048;
-    let x = 0, y = 0, row = 0;
+    // 칸과 칸 사이를 넉넉히 띄우고 그 틈을 칸의 가장자리 색으로 메운다. 멀리서 줄여 그릴 때 옆 칸의 색이 번져 들지 않는다
+    const list = [...this.cells.values()].sort((a, b) => b.h - a.h), CW = 2048, PAD = 6;
+    let x = PAD, y = PAD, row = 0;
     for (const c of list) {
-      if (x + c.w > CW) ((x = 0), (y += row + 1), (row = 0));
-      (c.x = x), (c.y = y), (x += c.w + 1), (row = Math.max(row, c.h));
+      if (x + c.w + PAD > CW) ((x = PAD), (y += row + PAD * 2), (row = 0));
+      (c.x = x), (c.y = y), (x += c.w + PAD * 2), (row = Math.max(row, c.h));
     }
-    const CH = Math.max(4, y + row), make = (glow: boolean): THREE.Texture => {
+    const CH = Math.max(4, y + row + PAD), one = document.createElement("canvas"), make = (glow: boolean): THREE.Texture => {
       const cv = document.createElement("canvas");
       cv.width = CW;
       cv.height = CH;
@@ -405,12 +413,20 @@ class Atlas {
       g.imageSmoothingEnabled = false;
       g.fillStyle = "#000000";
       g.fillRect(0, 0, CW, CH);
-      for (const c of list) (g.save(), g.translate(c.x, c.y), g.beginPath(), g.rect(0, 0, c.w, c.h), g.clip(), c.draw(g, glow), g.restore());
+      for (const c of list) {
+        // 칸 하나를 따로 그린 뒤, 틈까지 늘여 한 번 깔고 제 크기로 그 위에 얹는다
+        one.width = c.w;
+        one.height = c.h;
+        const og = one.getContext("2d")!;
+        og.imageSmoothingEnabled = false;
+        c.draw(og, glow);
+        g.drawImage(one, c.x - PAD, c.y - PAD, c.w + PAD * 2, c.h + PAD * 2);
+        g.drawImage(one, c.x, c.y);
+      }
       const t = new THREE.CanvasTexture(cv);
       t.colorSpace = THREE.SRGBColorSpace;
-      t.magFilter = t.minFilter = THREE.NearestFilter;
-      t.generateMipmaps = false;
-      return t;
+      t.magFilter = THREE.NearestFilter;
+      return calm(t);
     };
     for (const c of list) ((c.u0 = c.x / CW), (c.u1 = (c.x + c.w) / CW), (c.v1 = 1 - c.y / CH), (c.v0 = 1 - (c.y + c.h) / CH));
     return { map: make(false), glow: make(true) };
@@ -609,12 +625,25 @@ class Batch {
 const SIDES: Record<Side, { ax: [number, number]; out: [number, number] }> = { s: { ax: [1, 0], out: [0, 1] }, n: { ax: [-1, 0], out: [0, -1] }, e: { ax: [0, -1], out: [1, 0] }, w: { ax: [0, 1], out: [-1, 0] } };
 const faceOf = (p: Part, side: Side) => ({ cx: p.x + SIDES[side].out[0] * p.hw, cz: p.z + SIDES[side].out[1] * p.hd, w: (side === "n" || side === "s" ? p.hw : p.hd) * 2 });
 
-/** 모델 하나를 여러 자리에 한꺼번에 놓는다. 뼈마다 몸과 외곽선을 한 번씩만 그린다. */
-function scatter(model: Model, spots: Spot[], y: number, shadow = true): THREE.Group {
+/** 재질이 자리마다의 aFade(0은 안 보임, 1은 다 보임)를 따라 점점이 비쳐 보이게 한다. 몸과 외곽선이 같은 값과 같은 화면의 점을 쓰므로 함께 사라진다. 그림자는 남는다. */
+function dissolve(mat: THREE.Material): void {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    sh.vertexShader = "attribute float aFade;\nvarying float vFade;\n" + sh.vertexShader.replace("void main() {", "void main() {\n  vFade = aFade;");
+    sh.fragmentShader = "varying float vFade;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n  if (vFade < 0.999 && vFade <= fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard;");
+  };
+  mat.customProgramCacheKey = () => key() + "|dissolve";
+  mat.needsUpdate = true;
+}
+/** 모델 하나를 여러 자리에 한꺼번에 놓는다. 뼈마다 몸과 외곽선을 한 번씩만 그린다. fade를 주면 자리마다 비쳐 보이는 정도를 바꿀 수 있다. */
+function scatter(model: Model, spots: Spot[], y: number, shadow = true, fade?: THREE.InstancedBufferAttribute): THREE.Group {
   const out = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   model.scene.updateMatrixWorld(true);
+  if (fade) for (const mat of new Set([...model.bodies, ...model.hulls].map((o) => o.material as THREE.Material))) dissolve(mat);
   for (const [list, order] of [[model.bodies, 1], [model.hulls, 2]] as const)
     for (const src of list) {
+      if (fade) src.geometry.setAttribute("aFade", fade);
       const inst = new THREE.InstancedMesh(src.geometry, src.material, spots.length);
       spots.forEach((s, i) => inst.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, y, s.z), q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(s.s, s.s, s.s)).multiply(src.matrixWorld)));
       inst.renderOrder = order;
@@ -630,6 +659,8 @@ export interface District {
   group: THREE.Group;
   /** 밤인 정도(0..1)에 맞춰 창과 가로등의 불을 켠다. (x, z)는 주인공의 자리다: 가장 가까운 가로등이 주인공을 비춘다. */
   light(night: number, x: number, z: number): void;
+  /** 카메라(eye)와 주인공의 머리(head) 사이에 든 나무를 비쳐 보이게 한다. 카메라가 잎 속에 들어가도 주인공이 가려지지 않는다. */
+  see(eye: THREE.Vector3, head: THREE.Vector3, snap?: boolean): void;
 }
 export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; sign: Model; post: Model; hedge: Model; planter: Model; dummy: Model }): District {
   const group = new THREE.Group(), lit = (map: THREE.Texture | null, color = "#ffffff") => new THREE.MeshLambertMaterial({ map, color });
@@ -744,9 +775,9 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
         if (it.el === "balc") {
           const yf = base + it.f * FLOOR, bwid = 1.9, rail = "#3c3a36";
           ob(it.a, yf + 0.03, 0.42, bwid, 0.12, 0.84, L.trim);
-          ob(it.a, yf + 1.04, 0.8, bwid, 0.06, 0.06, rail);
-          for (const s of [-1, 1]) ob(it.a + s * (bwid / 2 - 0.03), yf + 1.04, 0.42, 0.06, 0.06, 0.8, rail);
-          for (let q = 0; q <= 6; q++) ob(it.a - bwid / 2 + 0.03 + ((bwid - 0.06) * q) / 6, yf + 0.56, 0.8, 0.04, 0.96, 0.04, rail);
+          ob(it.a, yf + 1.04, 0.8, bwid, 0.08, 0.08, rail);
+          for (const s of [-1, 1]) ob(it.a + s * (bwid / 2 - 0.04), yf + 1.04, 0.42, 0.08, 0.08, 0.8, rail);
+          for (let q = 0; q <= 5; q++) ob(it.a - bwid / 2 + 0.04 + ((bwid - 0.08) * q) / 5, yf + 0.56, 0.8, 0.07, 0.96, 0.07, rail);
         } else if (it.el !== "shutter" && it.el !== "svc" && it.el !== "vent" && it.el !== "front" && it.el !== "lobby") ob(it.a, y0 + 0.02, 0.08, w + 0.18, 0.09, 0.16, L.trim);
         if (it.el === "svc") (ob(it.a, y0 + h + 0.2, 0.25, 1.5, 0.08, 0.5, mix(L.dark, "#000000", 0.3)), ob(it.a, base + 0.05, 0.3, 1.5, 0.1, 0.6, "#8f97a4"));
         if (it.el === "win" && role !== "front" && (kind === "shop" || kind === "dorm" || kind === "medical") && hash(k, i, 63) < 0.22) (ob(it.a + 0.2, y0 - 0.36, 0.2, 0.8, 0.5, 0.36, "#c4c9ce"), ob(it.a + 0.2, y0 - 0.36, 0.385, 0.5, 0.34, 0.02, "#6a7078"));
@@ -793,7 +824,7 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
   glows.push(orgDoor, shopDoor);
   const frame = new THREE.MeshBasicMaterial({ color: GLOW });
   const board = (text: string, w: number, h: number, ink: string, bg: string, x: number, y: number, z: number, side: Side): void => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: label(w, h, text, ink, bg, 48) }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: calm(label(w, h, text, ink, bg, 48)) }));
     m.position.set(x, y, z);
     m.rotation.y = side === "s" ? 0 : side === "n" ? Math.PI : side === "e" ? Math.PI / 2 : -Math.PI / 2;
     group.add(m);
@@ -826,21 +857,22 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
     }
     if (shop) {
       // 가게: 벽의 너비만 한 비스듬한 차양과 그 위의 간판
-      const w = b.parts[0].hw * 2 - 0.7, c = at(0, CURB + 2.72, 0.85), awn = new THREE.Mesh(new THREE.BoxGeometry(ax[0] ? w : 1.7, 0.12, ax[1] ? w : 1.7), lit(null, b.tint));
+      const w = b.parts[0].hw * 2 - 0.7, c = at(0, CURB + AWNING.h, AWNING.d / 2), awn = new THREE.Mesh(new THREE.BoxGeometry(ax[0] ? w : AWNING.d, 0.12, ax[1] ? w : AWNING.d), lit(null, b.tint));
       awn.position.set(...c);
       awn.rotation[ax[0] ? "x" : "z"] = (ax[0] ? out[1] : -out[0]) * 0.24;
       awn.castShadow = true;
       group.add(awn);
-      const sw = Math.min(w - 1, 2.2 + b.name.length * 1.0);
-      put(0, CURB + 3.42 + (b.parts[0].floors > 1 ? 0 : -0.1), 0.1, sw + 0.24, 0.94, 0.12, "#2a2f3a");
-      board(b.name, sw, 0.7, "#ffffff", b.tint!, ...at(0, CURB + 3.42 + (b.parts[0].floors > 1 ? 0 : -0.1), 0.17), side);
+      // 간판: 단층 가게는 처마의 앞에 건다 (처마에 묻히지 않게). 이층 가게는 층 사이의 벽에 붙인다
+      const sw = Math.min(w - 1, 2.2 + b.name.length * 1.0), low = b.parts[0].floors < 2, sy = CURB + (low ? 3.36 : 3.46), so = low ? 0.3 : 0.14;
+      put(0, sy, so, sw + 0.24, 0.94, 0.12, "#2a2f3a");
+      board(b.name, sw, 0.7, "#ffffff", b.tint!, ...at(0, sy, so + 0.075), side);
     } else {
       // 차양: 문 위로 내민 판. 지휘동은 기둥 넷이 받친 큰 현관이다
-      const cw = grand ? 9 : 4.2, cd = grand ? 2.6 : 1.5, ch = grand ? 3.5 : 2.95;
+      const K = grand ? PORTICO : CANOPY, cw = K.w, cd = K.d, ch = K.h;
       put(0, y0 + ch, cd / 2 + 0.05, cw, 0.2, cd, mix(L.dark, "#000000", 0.2));
       put(0, y0 + ch + 0.14, cd / 2 + 0.05, cw + 0.2, 0.1, cd + 0.2, L.trim);
-      if (grand) for (const a of [-4, -1.4, 1.4, 4]) put(a, y0 + ch / 2, cd - 0.3, 0.5, ch, 0.5, "#a4abb6");
-      else if (b.style === "dorm" || b.style === "medical") for (const a of [-1.9, 1.9]) put(a, y0 + ch / 2, cd - 0.15, 0.16, ch, 0.16, L.dark);
+      if (grand) for (const a of PORTICO.cols) put(a, y0 + ch / 2, cd - 0.3, PORTICO.col, ch, PORTICO.col, "#a4abb6");
+      else if (b.style === "dorm" || b.style === "medical") for (const a of CANOPY.cols) put(a, y0 + ch / 2, cd - 0.15, CANOPY.col, ch, CANOPY.col, L.dark);
       // 문패: 차양의 앞머리에 세운다
       const sw = Math.max(2.6, 1.2 + b.name.length * 0.72), sy = y0 + ch + 0.56;
       put(0, sy, cd + 0.02, sw + 0.2, 0.74, 0.1, "#1a1f2a");
@@ -899,7 +931,7 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
   }
   trim.box(GATE.x, GATE.height + 0.6, GATE.z, (GATE.span + GATE.post * 2) * 2 + 0.5, 1.2, 2.5, "#39414f");
   for (const s of [1, -1] as const) board("위그드라실 본부", 9.2, 0.84, "#edc866", "#141a26", GATE.x, GATE.height + 0.6, GATE.z + s * 1.27, s > 0 ? "s" : "n");
-  trim.box(9.4, CURB + 1.3, GATE.z - 0.2, 2.6, 2.6, 2.6, "#59647f"), trim.box(9.4, CURB + 2.72, GATE.z - 0.2, 3.1, 0.24, 3.1, "#262c38"), trim.box(9.4, CURB + 1.6, GATE.z - 1.52, 1.8, 1, 0.06, "#7fa6c0");
+  trim.box(BOOTH.x, CURB + BOOTH.height / 2, BOOTH.z, BOOTH.half * 2, BOOTH.height, BOOTH.half * 2, "#59647f"), trim.box(BOOTH.x, CURB + BOOTH.height + 0.12, BOOTH.z, BOOTH.half * 2 + 0.5, 0.24, BOOTH.half * 2 + 0.5, "#262c38"), trim.box(BOOTH.x, CURB + 1.6, BOOTH.z - BOOTH.half - 0.03, 1.8, 1, 0.06, "#7fa6c0");
 
   // ---- 지구 밖의 도시: 길 하나를 건너 터와 건물이 이어진다. 가까운 고리는 낮고, 멀수록 높다
   const town = slab(), cityGround = new Batch(), kinds: Kind[] = ["cityA", "cityB", "cityC"];
@@ -952,8 +984,11 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
   }
   group.add(trim.mesh(solid), roofs.mesh(bothSides), far.trim.mesh(solid, false), far.roofs.mesh(solid, false));
 
-  // ---- 소품
-  group.add(scatter(models.tree, TREES, CURB), scatter(models.lamp, LAMPS, CURB), scatter(models.bench, BENCHES, CURB), scatter(models.sign, SIGNS, CURB), scatter(models.post, POSTS, CURB, false), scatter(models.hedge, HEDGES, CURB), scatter(models.planter, PLANTERS, CURB), scatter(models.dummy, YARD_DUMMIES, CURB));
+  // ---- 소품. 멀리 선 나무의 잎과 가로등의 무늬도 자글거리지 않게 한다
+  for (const m of Object.values(models)) calm(m.map);
+  const treeFade = new THREE.InstancedBufferAttribute(new Float32Array(TREES.length).fill(1), 1);
+  treeFade.setUsage(THREE.DynamicDrawUsage);
+  group.add(scatter(models.tree, TREES, CURB, true, treeFade), scatter(models.lamp, LAMPS, CURB), scatter(models.bench, BENCHES, CURB), scatter(models.sign, SIGNS, CURB), scatter(models.post, POSTS, CURB, false), scatter(models.hedge, HEDGES, CURB), scatter(models.planter, PLANTERS, CURB), scatter(models.dummy, YARD_DUMMIES, CURB));
   // 가로등의 불: 등갓 밑의 빛과, 바닥에 떨어진 빛의 웅덩이
   const bulb = new THREE.MeshBasicMaterial({ color: WARM, transparent: true, opacity: 0 }), pool = new THREE.MeshBasicMaterial({ map: paint(4, 4, (g, w) => {
     const grad = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
@@ -980,17 +1015,36 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
     if (o !== glowNear) (o.updateMatrix(), (o.matrixAutoUpdate = false));
   });
 
+  let lampNow = LAMPS[0], lampOn = 0;
   return {
     group,
+    see(eye: THREE.Vector3, head: THREE.Vector3, snap = false): void {
+      const a = treeFade.array as Float32Array;
+      let changed = false;
+      TREES.forEach((t, i) => {
+        // 카메라에서 주인공까지의 선을 여덟 토막으로 나눠 본다: 잎의 높이를 지나는 토막은 잎의 너비만큼, 그 밑을 지나는 토막은 줄기의 굵기만큼 나무의 축에서 떨어져 있어야 한다
+        let want = 1;
+        for (let k = 0; k <= 8; k++) {
+          const u = k / 8, d = Math.hypot(eye.x + (head.x - eye.x) * u - t.x, eye.z + (head.z - eye.z) * u - t.z), h = eye.y + (head.y - eye.y) * u;
+          want = Math.min(want, (d - (h > CURB + 1.5 * t.s ? 1.3 * t.s : 0.4)) / 0.7);
+        }
+        const next = snap ? Math.max(0, want) : a[i] + Math.max(-0.12, Math.min(0.12, Math.max(0, want) - a[i]));
+        if (next !== a[i]) ((a[i] = next), (changed = true));
+      });
+      if (changed) treeFade.needsUpdate = true;
+    },
     light(night: number, x: number, z: number): void {
       let best = LAMPS[0], d = Infinity;
       for (const l of LAMPS) {
         const k = (l.x - x) ** 2 + (l.z - z) ** 2;
         if (k < d) ((d = k), (best = l));
       }
-      const [hx, hz] = head(best);
-      glowNear.position.set(hx, CURB + 3.2 * best.s, hz);
-      glowNear.intensity = night * 26;
+      // 가까운 등이 바뀌면 빛을 줄였다가 옮겨서 다시 밝힌다 (빛이 툭 튀지 않게)
+      if (best !== lampNow && (lampOn = Math.max(0, lampOn - 0.1)) === 0) lampNow = best;
+      else if (best === lampNow) lampOn = Math.min(1, lampOn + 0.1);
+      const [hx, hz] = head(lampNow);
+      glowNear.position.set(hx, CURB + 3.2 * lampNow.s, hz);
+      glowNear.intensity = night * 26 * lampOn;
       // 창은 해가 기울 때 서서히 밝아진다
       for (const g of glows) g.emissiveIntensity = night ** 1.3 * 0.8;
       bulb.opacity = Math.min(1, night * 1.6);
