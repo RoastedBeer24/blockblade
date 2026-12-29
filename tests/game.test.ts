@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createWorld, step } from "../src/sim/game";
+import { ascend, createWorld, gainXp, setFoeLevel, setLevel, step } from "../src/sim/game";
+import { damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
 import { BODY, BUFF, COMBO, COUNTER, DASH, FATAL, FOE, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
 
@@ -245,7 +246,7 @@ describe("훈련 기계", () => {
     const ev = run(w, left() + 4);
     expect(ev.findIndex((e) => e.kind === "warn")).toBeGreaterThanOrEqual(0);
     expect(ev.findIndex((e) => e.kind === "warn")).toBeLessThan(ev.findIndex((e) => e.kind === "hurt"));
-    expect(w.hero.hp).toBe(HERO.hp - a.dmg);
+    expect(w.hero.hp).toBe(heroStats(w).hp - damage(a.dmg, foeStats(1).atk, heroStats(w).def));
     run(w, 30);
     expect(w.hero.mode).toBe("free");
   });
@@ -255,13 +256,13 @@ describe("훈련 기계", () => {
     const ev = [...step(w, { ...NO_INPUT, parry: true }), ...run(w, 12)];
     expect(ev.some((e) => e.kind === "parried")).toBe(true);
     expect(ev.some((e) => e.kind === "hurt")).toBe(false);
-    expect(w.hero.hp).toBe(HERO.hp);
+    expect(w.hero.hp).toBe(heroStats(w).hp);
     expect(f.mode).toBe("stun");
     expect(f.poise).toBe(FOE.poise - FOE.parried);
     // 받아친 뒤의 공격은 반격 스킬로 나간다
     const after = run(w, 30, { attack: true });
     expect(after.find((e) => e.kind === "swing")).toMatchObject({ move: "counter" });
-    expect(after.find((e) => e.kind === "hit")).toMatchObject({ move: "counter", dmg: COUNTER.dmg[0] });
+    expect(after.find((e) => e.kind === "hit")).toMatchObject({ move: "counter", dmg: damage(COUNTER.dmg[0], PRIMA.atk, foeStats(1).def) });
     expect(f.poise).toBeLessThanOrEqual(FOE.poise - FOE.parried - COUNTER.poise[0]);
   });
   it("너무 일찍 자세를 잡으면 받아치지 못하고 맞는다", () => {
@@ -277,7 +278,7 @@ describe("훈련 기계", () => {
     const ev = [...step(w, { ...NO_INPUT, dodge: true, mz: 1 }), ...run(w, 12, { mz: 1 })];
     expect(ev.some((e) => e.kind === "hurt")).toBe(false);
     expect(ev.some((e) => e.kind === "dodged")).toBe(true);
-    expect(w.hero.hp).toBe(HERO.hp);
+    expect(w.hero.hp).toBe(heroStats(w).hp);
     // 흘린 뒤의 공격도 반격 스킬로 나간다
     expect(run(w, 20, { attack: true }).find((e) => e.kind === "swing")).toMatchObject({ move: "counter" });
   });
@@ -296,7 +297,7 @@ describe("훈련 기계", () => {
     expect(out.find((e) => e.kind === "swing")).toMatchObject({ move: "fatal" });
     const hits = out.filter((e) => e.kind === "hit" && e.move === "fatal") as { dmg: number }[];
     expect(hits).toHaveLength(FATAL.hits.length);
-    expect(hits[3].dmg).toBe(Math.round(FATAL.dmg[3] * FOE.weak));
+    expect(hits[3].dmg).toBe(damage(FATAL.dmg[3], PRIMA.atk, foeStats(1).def, FOE.weak));
     expect(hp - f.hp).toBe(hits.reduce((a, e) => a + e.dmg, 0));
     // 마지막 타격이 흐트러짐을 끝내고 강인도가 다 찬다
     expect(out.some((e) => e.kind === "recovered")).toBe(true);
@@ -325,10 +326,11 @@ describe("훈련 기계", () => {
     const later = run(w, MELT.every * 3);
     expect(later.filter((e) => e.kind === "burn").length).toBeGreaterThanOrEqual(2);
     expect(later.find((e) => e.kind === "trace")).toMatchObject({ el: "fire" });
-    f.mode = "stun";
-    f.t = 0;
+    Object.assign(f, { mode: "stun", t: 0, hold: 999 });
+    // 용해된 동안은 방어력이 깎여 더 아프게 맞는다
     const hit = run(w, 20, { attack: true }).find((e) => e.kind === "hit" && e.foe) as { dmg: number };
-    expect(hit.dmg).toBe(Math.round(COMBO[0].dmg[0] * MELT.weak * (w.hero.buffs.fire > 0 ? BUFF.fire : 1)));
+    expect(hit.dmg).toBe(damage(COMBO[0].dmg[0], PRIMA.atk, foeStats(1).def * (1 - MELT.shred), w.hero.buffs.fire > 0 ? BUFF.fire : 1));
+    expect(hit.dmg).toBeGreaterThan(damage(COMBO[0].dmg[0], PRIMA.atk, foeStats(1).def));
     run(w, MELT.ticks);
     expect(f.melt).toBe(0);
   });
@@ -341,7 +343,7 @@ describe("훈련 기계", () => {
     let rose = false;
     for (let k = 0; k < FOE.down + 10 && !rose; k++) rose = step(w, NO_INPUT).some((e) => e.kind === "foeRise");
     expect(rose).toBe(true);
-    expect(f.hp).toBe(FOE.hp);
+    expect(f.hp).toBe(foeStats(f.level).hp);
     expect([f.x, f.z]).toEqual([f.homeX, f.homeZ]);
   });
   it("주인공이 쓰러지면 잠시 뒤 체력을 되찾고 일어난다", () => {
@@ -351,6 +353,85 @@ describe("훈련 기계", () => {
     expect(ev.some((e) => e.kind === "down")).toBe(true);
     expect(ev.some((e) => e.kind === "revive")).toBe(true);
     expect(w.hero.hp).toBeGreaterThan(0);
+  });
+});
+
+describe("레벨과 승급", () => {
+  it("단계마다 최대 레벨이 10씩 오른다: 30, 40, 50, 60", () => {
+    expect(STAGES.map((q) => q.cap)).toEqual([30, 40, 50, 60]);
+    const w = createWorld();
+    setLevel(w, 99);
+    expect(w.grow.level).toBe(30);
+    // 최대 레벨이 아니면 승급하지 못한다
+    setLevel(w, 29);
+    expect(ascend(w)).toHaveLength(0);
+    setLevel(w, 30);
+    expect(ascend(w)).toEqual([{ kind: "ascend", stage: 1 }]);
+    setLevel(w, 99);
+    expect(w.grow.level).toBe(40);
+    ascend(w);
+    setLevel(w, 99);
+    ascend(w);
+    setLevel(w, 99);
+    expect(w.grow).toMatchObject({ level: 60, stage: 3 });
+    // 루베도가 끝이다
+    expect(ascend(w)).toHaveLength(0);
+  });
+  it("자리는 정해진 단계에서 열린다", () => {
+    expect([0, 1, 2, 3].map((q) => unlocked(q, "burst"))).toEqual([false, true, true, true]);
+    expect([0, 1, 2, 3].map((q) => unlocked(q, "skill2"))).toEqual([false, false, true, true]);
+    expect([0, 1, 2, 3].map((q) => unlocked(q, "passive2"))).toEqual([false, false, false, true]);
+    expect(unlocked(0, "skill1") && unlocked(0, "passive1") && unlocked(0, "fatal") && unlocked(0, "counter") && unlocked(0, "dash") && unlocked(0, "chain")).toBe(true);
+  });
+  it("경험치가 차면 레벨이 오르고, 최대 레벨에서는 멈춘다", () => {
+    const w = createWorld();
+    expect(gainXp(w, xpNeed(1) + xpNeed(2))).toEqual([{ kind: "levelUp", level: 2 }, { kind: "levelUp", level: 3 }]);
+    gainXp(w, 1e9);
+    expect(w.grow).toMatchObject({ level: 30, xp: 0 });
+    // 훈련 기계를 쓰러뜨리면 경험치를 얻는다
+    const v = createWorld(), f = v.foes[0];
+    Object.assign(v.hero, { x: f.x - 1.2, z: f.z, yaw: -Math.PI / 2, safe: 99999 });
+    f.hp = 5;
+    expect(run(v, 30, { attack: true }).some((e) => e.kind === "levelUp")).toBe(true);
+  });
+  it("레벨이 오르면 능력치가 오르고, 같은 공격이 더 아프다", () => {
+    expect(grown(PRIMA, 1)).toEqual(PRIMA);
+    expect(grown(PRIMA, 21).atk).toBe(PRIMA.atk * 2);
+    expect(grown(PRIMA, 60, 3).hp).toBeGreaterThan(PRIMA.hp * 4.5);
+    const hit = (level: number) => {
+      const w = createWorld(), f = w.foes[0];
+      setLevel(w, level);
+      Object.assign(w.hero, { x: f.x - 1.2, z: f.z, yaw: -Math.PI / 2, safe: 99999 });
+      return (run(w, 12, { attack: true }).find((e) => e.kind === "hit" && e.foe) as { dmg: number }).dmg;
+    };
+    expect(hit(30)).toBeGreaterThan(hit(1) * 2);
+    // 상대의 레벨이 오르면 덜 아프다
+    const w = createWorld();
+    setFoeLevel(w, 40);
+    expect(w.foes[0].hp).toBe(foeStats(40).hp);
+    expect(damage(10, 100, foeStats(40).def)).toBeLessThan(damage(10, 100, foeStats(1).def));
+  });
+  it("승급하면 스킬이 강해진다: 용해가 길어지고, 픽사티오가 오래 굳히고, 루베도에서는 검에 속성이 깃든다", () => {
+    const melt = (stage: number) => {
+      const w = createWorld(), f = w.foes[0];
+      w.grow.stage = stage;
+      Object.assign(w.hero, { x: f.x - 1.4, z: f.z, yaw: -Math.PI / 2, safe: 99999 });
+      step(w, { ...NO_INPUT, skill: true });
+      run(w, SKILL.hits[0] + 1);
+      return f.melt;
+    };
+    expect(melt(1)).toBeGreaterThan(melt(0) * 1.3);
+    // 루베도: 속성흔을 흡수하면 기본기에 그 속성이 깃든다. 깃든 피해는 흔을 남기지 않는다 (남기면 흔 하나가 스스로를 끝없이 잇는다)
+    const w = createWorld();
+    w.grow.stage = 3;
+    w.emitters = [];
+    w.foes = [];
+    Object.assign(w.hero, { x: 0, z: 0.4 });
+    w.traces = [{ x: 0, z: 0.4, el: "air", life: TRACE.life }];
+    const ev = run(w, 30, { attack: true });
+    expect(w.hero.infuse).toBe("air");
+    expect(ev.find((e) => e.kind === "hit")).toMatchObject({ el: "air" });
+    expect(ev.some((e) => e.kind === "trace" && e.el === "air")).toBe(false);
   });
 });
 
@@ -365,6 +446,8 @@ describe("아무렇게나 눌러 보기", () => {
       for (let k = 0; k < 4000; k++) {
         if (k % 7 === 0) input = { ...NO_INPUT, mx: Math.round(rnd() * 2 - 1), mz: Math.round(rnd() * 2 - 1), run: rnd() < 0.5, attack: rnd() < 0.3, jumpHeld: rnd() < 0.5 };
         if (k % 53 === 0) w.lock = Math.floor(rnd() * 5) - 1;
+        // 레벨과 승급도 아무 때나 바뀐다
+        if (k % 401 === 0) (setLevel(w, 1 + Math.floor(rnd() * 60)), ascend(w), setFoeLevel(w, 1 + Math.floor(rnd() * 60)));
         step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05 });
         const h = w.hero;
         for (const v of [h.x, h.z, h.y, h.vy, h.yaw, h.speed]) expect(Number.isFinite(v)).toBe(true);
@@ -377,7 +460,7 @@ describe("아무렇게나 눌러 보기", () => {
         expect(h.dashes).toBeGreaterThanOrEqual(0);
         expect(h.dashes).toBeLessThanOrEqual(DASH.charges);
         expect(h.hp).toBeGreaterThanOrEqual(0);
-        expect(h.hp).toBeLessThanOrEqual(HERO.hp);
+        expect(h.hp).toBeLessThanOrEqual(heroStats(w).hp);
         expect(w.traces.length).toBeLessThanOrEqual(TRACE.max + w.emitters.length);
         for (const f of w.foes) {
           expect(Number.isFinite(f.x + f.z + f.yaw)).toBe(true);

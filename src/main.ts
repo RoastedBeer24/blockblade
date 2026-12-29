@@ -11,8 +11,9 @@ import type { Model } from "./render/models";
 import { addLights, buildStage } from "./render/stage";
 import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
-import { createWorld, facing, fatalTarget, standing, step, targets, turn, yawOf } from "./sim/game";
-import { DASH, FOE, HERO, LOCK } from "./sim/rules";
+import { ascend, createWorld, facing, fatalTarget, setFoeLevel, setLevel, standing, step, targets, turn, yawOf } from "./sim/game";
+import { BOOST, foeStats, heroStats, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
+import { DASH, FOE, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
 
 type Kind = "lifir" | "lif";
@@ -29,11 +30,11 @@ const actors = new Map<Kind, Actor>();
 let kind: Kind = "lifir", hero: Actor | null = null;
 const dummies: Model[] = [], foes: FoeActor[] = [];
 function pick(k: Kind): void {
-  if (hero) scene.remove(hero.root, hero.trail.mesh, hero.trailHot.mesh, hero.ghosts);
+  if (hero) scene.remove(hero.root, ...hero.trails, hero.ghosts);
   kind = k;
   const a = (hero = actors.get(k)!);
   a.tick(world.hero, true);
-  scene.add(a.root, a.trail.mesh, a.trailHot.mesh, a.ghosts);
+  scene.add(a.root, ...a.trails, a.ghosts);
   // 칼날이 흩어지는 순간, 화면에 놓인 칼날을 따라 조각이 나온다
   a.onScatter = () => {
     const b = bladeOnScreen(a);
@@ -117,6 +118,7 @@ if (!shot) {
     if (e.code === "Space") (tapped.jump = true), e.preventDefault();
     if (e.code === "KeyQ") qAt = now();
     if (e.code === "KeyF") tapped.fatal = true;
+    if (e.code === "Tab") (e.preventDefault(), toggleGrow());
     if (e.code === "KeyC" && hero) pick(kind === "lifir" ? "lif" : "lifir");
   });
   addEventListener("keyup", (e) => {
@@ -150,7 +152,7 @@ if (!shot) {
 // ---- 한 틱과 한 장
 const marks = new Map<Trace, () => void>(), buffEl = document.getElementById("buffs")!;
 const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!, dashEl = document.getElementById("dash")!;
-const hpEl = document.getElementById("hp")!, hpFill = hpEl.firstElementChild as HTMLElement, foeEl = document.getElementById("foehp")!, foeFill = foeEl.children[0] as HTMLElement, poiseFill = foeEl.children[1].firstElementChild as HTMLElement, tagEl = foeEl.children[2] as HTMLElement, toastEl = document.getElementById("toast")!, painEl = document.getElementById("pain")!;
+const hpEl = document.getElementById("hp")!, hpFill = hpEl.firstElementChild as HTMLElement, foeEl = document.getElementById("foehp")!, foeFill = foeEl.children[0] as HTMLElement, poiseFill = foeEl.children[1].firstElementChild as HTMLElement, tagEl = foeEl.children[2] as HTMLElement, toastEl = document.getElementById("toast")!, popsEl = document.getElementById("pops")!, growEl = document.getElementById("grow")!, levelEl = document.getElementById("level")!, xpFill = document.getElementById("xp")!.firstElementChild as HTMLElement, foeLv = foeEl.children[3] as HTMLElement, painEl = document.getElementById("pain")!;
 const feet = () => new THREE.Vector3(world.hero.x, world.hero.y + 0.02, world.hero.z);
 /** 칼날이 화면에서 놓인 각도와 길이 (이펙트의 픽셀). 흩어지는 조각이 칼날을 따라 나오게 한다. */
 function bladeOnScreen(a: Actor): { at: THREE.Vector3; tilt: number; len: number } | null {
@@ -164,7 +166,8 @@ function onEvents(events: Event[]): void {
   for (const e of events) {
     if (e.kind === "hit") {
       hits++;
-      countEl.textContent = e.foe ? `명중 ${hits} · 피해 ${e.dmg}` : `명중 ${hits}`;
+      countEl.textContent = `명중 ${hits}`;
+      if (e.dmg > 0) pop(String(e.dmg), new THREE.Vector3(e.x, 1.05, e.z), e.el ? ELEMENTS[e.el].mid : "#f4f6fa", e.heavy);
       // 불꽃은 허수아비의 몸통, 주인공 쪽 면에서 튄다
       const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1, at = (y: number) => new THREE.Vector3(e.x - (ox / d) * 0.3, y, e.z - (oz / d) * 0.3);
       if (e.move === "fatal" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 1.1 }), chase.jolt(0.3, true));
@@ -191,7 +194,9 @@ function onEvents(events: Event[]): void {
       const a = hero, c = ELEMENTS[e.el];
       fx.spawn("absorb", feet(), { seed: world.tick, scale: 0.75, with: { hot: c.hot, mid: c.mid, deep: c.deep }, follow: () => a.root.position.clone() });
     } else if (e.kind === "melt") toast("용해");
-    else if (e.kind === "burn") fx.spawn("impacts/hit-spark", new THREE.Vector3(e.x, 0.6, e.z), { seed: world.tick, scale: 0.5, with: { palette: PAL.fire } }); else if (e.kind === "sheathe") hero?.sheathe();
+    else if (e.kind === "levelUp") (toast(`레벨 ${e.level}`), paintGrow());
+    else if (e.kind === "ascend") (toast(`승급: ${STAGES[e.stage].name}`), paintGrow());
+    else if (e.kind === "burn") (pop(String(e.dmg), new THREE.Vector3(e.x, 0.95, e.z), ELEMENTS.fire.mid, false), fx.spawn("impacts/hit-spark", new THREE.Vector3(e.x, 0.6, e.z), { seed: world.tick, scale: 0.5, with: { palette: PAL.fire } })); else if (e.kind === "sheathe") hero?.sheathe();
     else if (e.kind === "warn") {
       // 곧 휘두른다는 신호: 기계의 눈에서 번쩍인다. 이때부터 받아치기 자세를 잡으면 된다
       const a = foes[e.foe];
@@ -213,7 +218,8 @@ function onEvents(events: Event[]): void {
     } else if (e.kind === "swing" && e.move === "counter") toast("픽사티오");
     else if (e.kind === "hurt") {
       fx.spawn("impacts/blunt-hit", new THREE.Vector3(e.x, 0.6 + h.y, e.z), { seed: world.tick, scale: 0.7 });
-      chase.jolt(0.1 + e.dmg * 0.004);
+      chase.jolt(0.1 + (e.dmg / heroStats(world).hp) * 0.4);
+      pop(String(e.dmg), new THREE.Vector3(e.x, 1.1 + h.y, e.z), "#ff6a5a", true);
       // 화면 가장자리가 붉게 번쩍인다
       painEl.classList.remove("on");
       void painEl.offsetWidth;
@@ -222,6 +228,57 @@ function onEvents(events: Event[]): void {
     else if (e.kind === "foeDown") toast("훈련 기계 정지");
   }
 }
+/** 피해의 숫자: 맞은 자리 위에 떠올랐다 사라진다. */
+function pop(text: string, at: THREE.Vector3, color: string, big: boolean): void {
+  const p = at.project(chase.camera);
+  if (p.z > 1) return;
+  const el = document.createElement("span");
+  el.textContent = text;
+  el.className = big ? "big" : "";
+  el.style.cssText = `left:${((p.x + 1) / 2) * innerWidth + (Math.random() - 0.5) * 40}px;top:${((1 - p.y) / 2) * innerHeight}px;color:${color}`;
+  popsEl.append(el);
+  // 찍을 때는 멈춘 채로 남겨 둔다 (틱만 돌리므로 사라질 시간이 흐르지 않는다)
+  if (shot) el.style.animation = "none";
+  else setTimeout(() => el.remove(), 800);
+}
+
+// ---- 성장의 창 (Tab): 레벨, 승급, 능력치를 보고 훈련장에서는 바로 바꾼다
+const SLOTS: [keyof typeof UNLOCK, string, boolean][] = [
+  ["passive1", "패시브1 알케미아", true], ["skill1", "스킬1 디솔루티오", true], ["dash", "대시 스킬 수블리마티오", true], ["counter", "반격 스킬 픽사티오", true], ["fatal", "치명 스킬 카푸트 모르투움", true],
+  ["chain", "연계 스킬 코니웅크티오", false], ["burst", "버스트 프로이엑티오", false], ["skill2", "스킬2 트란스무타티오", false], ["passive2", "패시브2 마그눔 오푸스", true],
+];
+const BOOSTS = ["", "용해가 1.5배 오래 가고, 속성흔을 더 멀리서 끌어온다", "수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 두 배 오래 굳힌다", "카푸트 모르투움이 속성흔을 남기고, 흡수한 속성이 검에 깃든다"];
+function paintGrow(): void {
+  const g = world.grow, me = heroStats(world), cap = STAGES[g.stage].cap, f = world.foes[0], them = foeStats(f?.level ?? 1), top = g.level >= cap;
+  levelEl.textContent = `Lv.${g.level} · ${STAGES[g.stage].name}`;
+  xpFill.style.width = `${top ? 100 : (g.xp / xpNeed(g.level)) * 100}%`;
+  if (!growEl.classList.contains("on")) return;
+  document.getElementById("g-me")!.innerHTML = `<b>프리마</b> (${kind === "lifir" ? "리피르" : "리프"}) · Lv.${g.level} / ${cap} · ${STAGES[g.stage].name}<br />체력 ${me.hp} · 공격력 ${me.atk} · 방어력 ${me.def}<br />${top ? (g.stage < 3 ? "최대 레벨이다. 승급할 수 있다" : "끝까지 자랐다") : `다음 레벨까지 ${xpNeed(g.level) - g.xp} (훈련 기계를 쓰러뜨리면 얻는다)`}`;
+  document.getElementById("g-stages")!.innerHTML = STAGES.map((q, k) => `<li class="${k === g.stage ? "now" : k < g.stage ? "done" : ""}"><b>${q.name}</b> 최대 Lv.${q.cap}${BOOSTS[k] ? ` · ${BOOSTS[k]}` : ""}</li>`).join("");
+  document.getElementById("g-slots")!.innerHTML = SLOTS.map(([slot, name, made]) => `<li class="${unlocked(g.stage, slot) ? "now" : ""}">${name} <i>${unlocked(g.stage, slot) ? (made ? "열림" : "열림 (아직 만들지 않았다)") : `${STAGES[UNLOCK[slot]].name}에서 열린다`}</i></li>`).join("");
+  document.getElementById("g-foe")!.innerHTML = `<b>훈련 기계</b> · Lv.${f?.level ?? 1}<br />체력 ${them.hp} · 공격력 ${them.atk} · 방어력 ${them.def}`;
+  (document.getElementById("g-ascend") as HTMLButtonElement).disabled = !(top && g.stage < 3);
+}
+function toggleGrow(): void {
+  growEl.classList.toggle("on");
+  if (growEl.classList.contains("on")) (document.exitPointerLock?.(), paintGrow());
+}
+growEl.addEventListener("click", (e) => {
+  const act = (e.target as HTMLElement).dataset.act, g = world.grow, f = world.foes[0];
+  if (!act) return;
+  if (act === "close") return toggleGrow();
+  if (act === "up1") setLevel(world, g.level + 1);
+  if (act === "up10") setLevel(world, g.level + 10);
+  if (act === "cap") setLevel(world, 99);
+  if (act === "ascend") onEvents(ascend(world));
+  if (act === "reset") ((g.stage = 0), setLevel(world, 1));
+  if (act === "foe-1") setFoeLevel(world, (f?.level ?? 1) - 1);
+  if (act === "foe+1") setFoeLevel(world, (f?.level ?? 1) + 1);
+  if (act === "foe+10") setFoeLevel(world, (f?.level ?? 1) + 10);
+  if (act === "foe=") setFoeLevel(world, g.level);
+  paintGrow();
+});
+
 /** 화면 가운데에 잠깐 뜨는 글. */
 function toast(text: string): void {
   toastEl.textContent = text;
@@ -231,6 +288,7 @@ function toast(text: string): void {
 }
 function tick(input: Input): void {
   const events = step(world, input);
+  if (hero) hero.tint = BOOST.infuse(world.grow.stage) > 0 ? world.hero.infuse : null;
   hero?.tick(world.hero);
   world.foes.forEach((f, k) => foes[k]?.tick(f));
   onEvents(events);
@@ -287,7 +345,7 @@ function draw(dt: number, alpha: number): void {
   fx.update(dt, chase.camera);
   renderer.render(scene, chase.camera);
   // 체력: 주인공의 것은 화면 아래에, 훈련 기계의 것은 그 머리 위에
-  const hp = world.hero.hp / HERO.hp;
+  const hp = world.hero.hp / heroStats(world).hp;
   hpFill.style.width = `${hp * 100}%`;
   hpEl.classList.toggle("low", hp < 0.3);
   const f = world.foes[0], fa = foes[0];
@@ -297,7 +355,8 @@ function draw(dt: number, alpha: number): void {
     if (shown) {
       foeEl.style.left = `${((at.x + 1) / 2) * w}px`;
       foeEl.style.top = `${((1 - at.y) / 2) * h}px`;
-      foeFill.style.width = `${(f.hp / FOE.hp) * 100}%`;
+      foeFill.style.width = `${(f.hp / foeStats(f.level).hp) * 100}%`;
+      foeLv.textContent = `Lv.${f.level}`;
       // 강인도: 흐트러진 동안에는 남은 시간이 줄어든다
       const broken = f.mode === "broken";
       poiseFill.style.width = `${(broken ? 1 - f.t / FOE.broken : f.poise / FOE.poise) * 100}%`;
@@ -313,6 +372,7 @@ function draw(dt: number, alpha: number): void {
 const start = document.getElementById("start")!, buttons = [...start.querySelectorAll("button")];
 for (const b of buttons) b.disabled = true;
 void ready.then(() => {
+  paintGrow();
   document.getElementById("loading")!.textContent = "누구로 시작할지 고르세요";
   for (const b of buttons) {
     b.disabled = false;
@@ -340,6 +400,8 @@ if (shot) {
         for (let k = 0; k < 600 && f.mode !== "attack"; k++) (tick({ ...NO_INPUT }), draw(DT, 1));
         return FOE.attacks[f.kind].wind - f.t;
       },
+      grow: (level: number, stage: number, foe: number) => { world.grow.stage = stage; setLevel(world, level); setFoeLevel(world, foe); paintGrow(); },
+      panel: toggleGrow,
       lock: (k: number) => (k < 0 ? setLock(-1) : k === 9 ? nextLock() : setLock(k)),
       step: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) (tick({ ...NO_INPUT, ...i }), draw(DT, 1)); },
       look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, world.bounds, true); draw(0, 1); },

@@ -86,6 +86,8 @@ export interface Fighter {
   counter: number;
   /** 흡수한 속성흔의 강화가 남은 틱 (속성마다). */
   buffs: Record<Element, number>;
+  /** 검에 깃든 속성 (마그눔 오푸스). 마지막에 흡수한 속성이고, 그 강화가 남아 있는 동안만 깃든다. */
+  infuse: Element | null;
   /** 미리 눌러 둔 조작이 남아 있는 틱. 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 한다. */
   buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number; fatal: number };
 }
@@ -112,8 +114,12 @@ export interface Foe {
   /** 강인도와, 깎이지 않고 지난 틱. */
   poise: number;
   calm: number;
-  /** 용해가 남은 틱. 그동안 불 피해를 받고 피해를 더 받는다. */
+  /** 용해가 남은 틱. 그동안 불 피해를 받고 방어력이 깎인다. burn은 용해를 건 쪽의 공격력 (불 피해의 바탕). */
   melt: number;
+  burn: number;
+  level: number;
+  /** 멈춰 서 있을 틱 (받아치기에 당했거나 픽사티오에 굳었을 때). */
+  hold: number;
   mode: FoeMode;
   t: number;
   /** 지금 하는 공격의 번호와, 다음 공격까지 남은 틱. */
@@ -134,6 +140,9 @@ export type Event =
   /** move는 어느 공격인가 (내려찍기는 plunge), n은 그 공격의 몇 번째 타격인가, heavy는 묵직한 타격인가, last는 그 공격의 마지막 타격인가. */
   | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number; el: Element | null }
   /** 속성흔이 남았다, 흡수했다. 용해가 걸렸다, 용해의 불 피해가 들어갔다. */
+  /** 레벨이 올랐다, 승급했다. */
+  | { kind: "levelUp"; level: number }
+  | { kind: "ascend"; stage: number }
   | { kind: "trace"; el: Element; x: number; z: number }
   | { kind: "absorb"; el: Element }
   | { kind: "melt"; foe: number }
@@ -165,6 +174,8 @@ export interface World {
   hero: Fighter;
   dummies: Dummy[];
   foes: Foe[];
+  /** 주인공의 성장: 레벨, 다음 레벨까지 쌓은 경험치, 승급의 단계 (0이 니그레도). */
+  grow: { level: number; xp: number; stage: number };
   traces: Trace[];
   emitters: Emitter[];
   /** 속성마다, 피해로 다음 속성흔이 남을 수 있을 때까지 남은 틱. */

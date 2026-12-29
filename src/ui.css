@@ -36,3 +36,25 @@ canvas#view { display: block; width: 100%; height: 100%; }
 #pain { position: absolute; inset: 0; box-shadow: inset 0 0 140px 30px #c8201866; opacity: 0; }
 #pain.on { animation: pain 0.5s ease-out; }
 @keyframes pain { 0% { opacity: 1; } 100% { opacity: 0; } }
+#level { position: absolute; left: 22px; bottom: 176px; font-size: 14px; font-weight: 700; color: #e8ecf2; }
+#xp { position: absolute; left: 22px; bottom: 166px; width: 240px; height: 3px; background: #0b0d14cc; }
+#xp i { display: block; height: 100%; background: #8cecff; }
+#buffs { bottom: 200px; }
+#foehp > em { position: absolute; left: -44px; top: -5px; font-size: 12px; font-style: normal; font-weight: 700; color: #ffd9a0; }
+#pops span { position: absolute; font-size: 17px; font-weight: 800; transform: translate(-50%, -50%); animation: pop 0.8s ease-out forwards; text-shadow: 0 1px 0 #0b0d14, 0 0 4px #0b0d14; }
+#pops span.big { font-size: 26px; }
+@keyframes pop { 0% { opacity: 0; margin-top: 6px; transform: translate(-50%, -50%) scale(1.5); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; margin-top: -44px; } }
+#grow { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0b0d14b0; }
+#grow.on { display: flex; }
+#grow > div { width: min(680px, 92vw); max-height: 90vh; overflow: auto; padding: 20px 26px; background: #1a2030; border: 1px solid #3a4456; font-size: 14px; line-height: 1.6; }
+#grow h2 { margin: 0 0 8px; font-size: 20px; display: flex; justify-content: space-between; align-items: center; }
+#grow p { margin: 8px 0; }
+#grow .note { color: #8a96a3; font-size: 12px; }
+#grow .row { display: flex; flex-wrap: wrap; gap: 8px; }
+#grow button { font: inherit; font-size: 13px; padding: 6px 14px; color: #151a26; background: #f3d98c; border: 0; border-radius: 3px; cursor: pointer; }
+#grow button:disabled { background: #566277; color: #2b3240; cursor: default; }
+#grow ul { margin: 8px 0; padding: 0; list-style: none; color: #7c8794; }
+#grow li { padding: 2px 0 2px 12px; border-left: 3px solid #2b3240; }
+#grow li.now { color: #e8ecf2; border-left-color: #8cecff; }
+#grow li.done { color: #aeb8c6; border-left-color: #566277; }
+#grow li i { font-style: normal; color: #8a96a3; font-size: 12px; }

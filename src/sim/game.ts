@@ -4,6 +4,7 @@
 // 답답하지 않게: 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 하고, 대시는 거의 모든 동작을 끊고 나간다.
 
 import { BLOCKS, BOUNDS, EMITTERS } from "./arena";
+import { BOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, xpFor, xpNeed } from "./growth";
 import { AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COMBO, COUNTER, DASH, EMIT, FATAL, FOE, HEAVY, HERO, JUMP, LOCK, MELT, MOVE, PARRY, PLUNGE, RUSH, SKILL, TRACE, WALK_OUT, type Blow } from "./rules";
 /** 주인공의 키. 이보다 높이 뜬 덩어리 밑으로는 지나간다. */
 const TALL = 1;
@@ -26,14 +27,15 @@ export const standing = (t: Dummy | Foe): boolean => !isFoe(t) || (t.mode !== "d
 
 export function createWorld(): World {
   const dummy = (x: number, z: number): Dummy => ({ x, z, r: 0.24, flinch: 0, pushX: 0, pushZ: 0, power: 1, hits: 0 });
-  const foe = (x: number, z: number): Foe => ({ x, z, yaw: Math.PI / 2, r: FOE.r, hp: FOE.hp, poise: FOE.poise, calm: 0, melt: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
+  const foe = (x: number, z: number): Foe => ({ x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: 0, melt: 0, burn: 0, hold: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
   return {
     tick: 0,
     stop: 0,
     lock: -1,
-    hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, hp: HERO.hp, safe: 0, kx: 0, kz: 0, counter: 0, buffs: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 }, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0 } },
+    hero: { x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, hp: heroStats({ grow: { level: 1, xp: 0, stage: 0 } } as World).hp, safe: 0, kx: 0, kz: 0, counter: 0, buffs: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 }, infuse: null, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0 } },
     dummies: [dummy(0, -1.5), dummy(-3.2, -3.2), dummy(3.2, -3.2)],
     foes: [foe(7.5, -2)],
+    grow: { level: 1, xp: 0, stage: 0 },
     traces: [],
     emitters: EMITTERS.map((e, k) => ({ ...e, t: 40 + k * 50 })),
     traceGap: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 },
@@ -41,6 +43,34 @@ export function createWorld(): World {
     bounds: { ...BOUNDS },
     blocks: BLOCKS,
   };
+}
+
+/** 경험치를 얻는다. 단계의 최대 레벨에 이르면 더 쌓이지 않는다 (승급해야 한다). 레벨이 오르면 체력이 다 찬다. */
+export function gainXp(w: World, n: number, out: Event[] = []): Event[] {
+  const g = w.grow, cap = STAGES[g.stage].cap;
+  g.xp += n;
+  while (g.level < cap && g.xp >= xpNeed(g.level)) ((g.xp -= xpNeed(g.level)), g.level++, (w.hero.hp = heroStats(w).hp), out.push({ kind: "levelUp", level: g.level }));
+  if (g.level >= cap) g.xp = 0;
+  return out;
+}
+/** 최대 레벨에 이르렀으면 승급한다. 재료는 아직 없다. 열린 것과 강해진 것은 growth.ts의 UNLOCK과 BOOST다. */
+export function ascend(w: World, out: Event[] = []): Event[] {
+  const g = w.grow;
+  if (g.stage >= STAGES.length - 1 || g.level < STAGES[g.stage].cap) return out;
+  g.stage++;
+  w.hero.hp = heroStats(w).hp;
+  out.push({ kind: "ascend", stage: g.stage });
+  return out;
+}
+/** 훈련장에서 레벨을 바로 정한다. 그 단계의 최대 레벨을 넘지 못한다. */
+export function setLevel(w: World, level: number): void {
+  w.grow.level = Math.max(1, Math.min(STAGES[w.grow.stage].cap, Math.round(level)));
+  w.grow.xp = 0;
+  w.hero.hp = heroStats(w).hp;
+}
+/** 훈련 기계의 레벨을 정한다. 체력이 그 레벨의 것으로 다 찬다. */
+export function setFoeLevel(w: World, level: number): void {
+  for (const f of w.foes) ((f.level = Math.max(1, Math.min(MAX_LEVEL, Math.round(level)))), (f.hp = foeStats(f.level).hp));
 }
 
 /** 발밑에서 디딜 수 있는 가장 높은 면: 바닥(0)이거나, 발이 걸친 상자의 윗면. */
@@ -125,6 +155,8 @@ function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out:
   if (h.armed === 0) out.push({ kind: "draw" });
   Object.assign(h, { mode: "attack", t: 0, queued: false, armed: ARMED, speed: 0, yaw: to.yaw, lunge });
   if (kind === "skill") h.cool = SKILL.cool;
+  // 치트리니타스: 수블리마티오가 둘레의 속성흔을 한꺼번에 끌어온다
+  if (kind === "rush") for (const t of w.traces) if (Math.hypot(t.x - h.x, t.z - h.z) < BOOST.sweep(w.grow.stage)) ((t.x = h.x), (t.z = h.z));
   out.push({ kind: "swing", move: kind, n });
 }
 function startDash(h: Fighter, i: Input, out: Event[]): void {
@@ -169,27 +201,36 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     else {
       // 흐트러진 기계는 더 아프게 맞는다
       const f = k - w.dummies.length, a = FOE.attacks[d.kind];
-      // 용해된 기계도 더 아프게 맞는다. 불의 강화는 모든 피해를, 에테르의 강화는 스킬의 피해를 올린다
-      dmg = Math.round(base * (d.mode === "broken" ? FOE.weak : 1) * (d.melt > 0 ? MELT.weak : 1) * (h.buffs.fire > 0 ? BUFF.fire : 1) * (art && h.buffs.ether > 0 ? BUFF.ether : 1));
+      // 피해 = 세기 × 공격력 ÷ 10, 거기서 상대의 방어력만큼 막힌다. 용해는 방어력을 깎는다.
+      // 흐트러진 상대는 더 아프게 맞고, 불의 강화는 모든 피해를, 에테르의 강화는 스킬의 피해를 올린다. 검에 깃든 속성은 기본기에 피해를 더한다
+      const me = heroStats(w), them = foeStats(d.level), more = (d.mode === "broken" ? FOE.weak : 1) * (h.buffs.fire > 0 ? BUFF.fire : 1) * (art && h.buffs.ether > 0 ? BUFF.ether : 1) * (!art && h.infuse ? 1 + BOOST.infuse(w.grow.stage) : 1);
+      dmg = damage(base, me.atk, them.def * (d.melt > 0 ? 1 - MELT.shred : 1), more, w.grow.level);
       d.hp = Math.max(0, d.hp - dmg);
-      if (d.hp === 0) (Object.assign(d, { mode: "down", t: 0, slide: 3, poise: FOE.poise }), out.push({ kind: "foeDown", foe: f }));
+      if (d.hp === 0) (Object.assign(d, { mode: "down", t: 0, slide: 3, poise: FOE.poise, melt: 0 }), out.push({ kind: "foeDown", foe: f }), gainXp(w, xpFor(d.level), out));
       else if (d.mode === "broken") {
         // 치명 스킬의 마지막 타격이 흐트러짐을 끝낸다
         d.slide = heavy ? 1.2 : 0.3;
         if (kind === "fatal" && last) (Object.assign(d, { mode: "hurt", t: 0, slide: 5, poise: FOE.poise, calm: 0 }), out.push({ kind: "recovered", foe: f }));
+        // 루베도: 카푸트 모르투움이 마무리한 자리에 속성흔을 남긴다
+        if (kind === "fatal" && last && BOOST.residue(w.grow.stage)) leave(w, "ether", d.x, d.z, out, true);
       } else {
         // 강인도가 다하면 흐트러진다
         d.poise = Math.max(0, d.poise - wear * (h.buffs.earth > 0 ? BUFF.earth.wear : 1));
         d.calm = 0;
         if (d.poise === 0) (Object.assign(d, { mode: "broken", t: 0, slide: heavy ? 2.4 : 1 }), out.push({ kind: "broken", foe: f }));
+        // 픽사티오는 맞은 상대를 잠깐 굳혀 세운다
+        else if (kind === "counter") Object.assign(d, { mode: "stun", t: 0, hold: BOOST.fix(w.grow.stage), slide: 0.4 });
         else if (d.mode === "stun") d.slide = heavy ? 1.6 : 0.5;
         // 신호가 뜬 뒤의 공격은 가벼운 베기로는 끊기지 않는다. 묵직한 타격은 무엇이든 끊는다
         else if (heavy || d.mode !== "attack" || d.t < a.cue) Object.assign(d, { mode: "hurt", t: 0, slide: heavy ? 3.4 : 1.3 });
       }
     }
     // 디솔루티오는 용해를 건다
-    if (kind === "skill" && isFoe(d) && d.hp > 0) ((d.melt = MELT.ticks), out.push({ kind: "melt", foe: k - w.dummies.length }));
-    out.push({ kind: "hit", move: kind, n, heavy, last, dummy: k, x: d.x, z: d.z, foe: isFoe(d), dmg, el });
+    if (kind === "skill" && isFoe(d) && d.hp > 0) ((d.melt = Math.round(MELT.ticks * BOOST.melt(w.grow.stage))), (d.burn = heroStats(w).atk), out.push({ kind: "melt", foe: k - w.dummies.length }));
+    // 검에 속성이 깃들어 있으면 기본기도 그 속성의 피해를 낸다 (마그눔 오푸스)
+    const tone = el ?? (BOOST.infuse(w.grow.stage) > 0 ? h.infuse : null);
+    out.push({ kind: "hit", move: kind, n, heavy, last, dummy: k, x: d.x, z: d.z, foe: isFoe(d), dmg, el: tone });
+    // 깃든 속성의 피해는 흔을 남기지 않는다. 남기면 흡수한 흔 하나가 저 스스로를 끝없이 잇는다
     if (el) leave(w, el, d.x, d.z, out);
   });
 }
@@ -210,7 +251,7 @@ function foeHit(w: World, f: Foe, k: number, out: Event[]): void {
   if (h.mode === "parry" && h.t <= PARRY.window) {
     // 받아쳤다: 기계는 튕겨 나가 멈추고 강인도가 크게 깎인다. 주인공은 곧바로 움직일 수 있고, 다음 공격이 반격 스킬로 나간다
     f.poise = Math.max(0, f.poise - FOE.parried);
-    Object.assign(f, { mode: f.poise === 0 ? "broken" : "stun", t: 0, calm: 0, flinch: 20, power: 2, pushX: -ox / dist, pushZ: -oz / dist, slide: 3 });
+    Object.assign(f, { mode: f.poise === 0 ? "broken" : "stun", t: 0, hold: FOE.stun, calm: 0, flinch: 20, power: 2, pushX: -ox / dist, pushZ: -oz / dist, slide: 3 });
     Object.assign(h, { mode: "free", t: 0, armed: ARMED, counter: COUNTER.window, safe: Math.max(h.safe, 10), yaw: yawOf(-ox, -oz) });
     w.stop = Math.max(w.stop, 7);
     out.push({ kind: "parried", foe: k, x: h.x - (ox / dist) * 0.45, z: h.z - (oz / dist) * 0.45 });
@@ -224,7 +265,7 @@ function foeHit(w: World, f: Foe, k: number, out: Event[]): void {
   }
   else if (h.safe === 0) {
     // 흙의 강화가 있으면 덜 아프게 맞는다
-    const dmg = Math.round(a.dmg * (h.buffs.earth > 0 ? BUFF.earth.guard : 1));
+    const dmg = damage(a.dmg, foeStats(f.level).atk, heroStats(w).def, h.buffs.earth > 0 ? BUFF.earth.guard : 1, f.level);
     h.hp = Math.max(0, h.hp - dmg);
     Object.assign(h, { mode: h.hp === 0 ? "down" : "hurt", t: 0, safe: HERO.safe, kx: ox / dist, kz: oz / dist, speed: 0, queued: false, combo: 0, landed: -1, yaw: yawOf(-ox, -oz) });
     w.stop = Math.max(w.stop, 3);
@@ -242,7 +283,7 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
   if (f.melt > 0 && f.mode !== "down" && f.mode !== "rise") {
     f.melt--;
     if (f.melt % MELT.every === 0) {
-      const dmg = Math.min(MELT.dmg, f.hp - 1);
+      const dmg = Math.min(damage(MELT.dmg, f.burn, foeStats(f.level).def * (1 - MELT.shred), 1, w.grow.level), f.hp - 1);
       f.hp -= dmg;
       out.push({ kind: "burn", foe: k, dmg, x: f.x, z: f.z });
       leave(w, "fire", f.x, f.z, out);
@@ -273,13 +314,13 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
   } else if (f.mode === "hurt") {
     if (f.t >= FOE.hurt) Object.assign(f, { mode: "chase", t: 0, rest: Math.max(f.rest, 14) });
   } else if (f.mode === "stun") {
-    if (f.t >= FOE.stun) Object.assign(f, { mode: "chase", t: 0, rest: 22 });
+    if (f.t >= f.hold) Object.assign(f, { mode: "chase", t: 0, rest: 22 });
   } else if (f.mode === "broken") {
     // 흐트러짐이 끝나면 강인도가 다 찬다
     if (f.t >= FOE.broken) (Object.assign(f, { mode: "chase", t: 0, rest: 30, poise: FOE.poise, calm: 0 }), out.push({ kind: "recovered", foe: k }));
   } else if (f.mode === "down") {
     // 쓰러진 기계는 제자리로 돌아가 다시 켜진다
-    if (f.t >= FOE.down) (Object.assign(f, { mode: "rise", t: 0, hp: FOE.hp, x: f.homeX, z: f.homeZ, slide: 0 }), out.push({ kind: "foeRise", foe: k }));
+    if (f.t >= FOE.down) (Object.assign(f, { mode: "rise", t: 0, hp: foeStats(f.level).hp, x: f.homeX, z: f.homeZ, slide: 0 }), out.push({ kind: "foeRise", foe: k }));
   } else if (f.t >= FOE.rise) Object.assign(f, { mode: "idle", t: 0 });
 }
 /** 떠 있는 동안의 높이. 내려서면 참을 돌려준다. */
@@ -306,6 +347,7 @@ export function step(w: World, i: Input): Event[] {
   if (h.cool > 0) h.cool = Math.max(0, h.cool - (h.buffs.water > 0 ? BUFF.water : 1));
   if (h.buffs.air > 0 && h.dashes < DASH.charges) h.dashFill -= BUFF.air.dash - 1;
   for (const el of Object.keys(h.buffs) as Element[]) (h.buffs[el] > 0 && h.buffs[el]--, w.traceGap[el] > 0 && w.traceGap[el]--);
+  if (h.infuse && h.buffs[h.infuse] === 0) h.infuse = null;
   // 속성흔: 가까이 가면 끌려오고, 닿으면 흡수되어 그 속성의 강화가 걸린다
   for (const t of [...w.traces]) {
     const ox = h.x - t.x, oz = h.z - t.z, dist = Math.hypot(ox, oz);
@@ -313,8 +355,9 @@ export function step(w: World, i: Input): Event[] {
     else if (dist < TRACE.reach && h.mode !== "down") {
       w.traces.splice(w.traces.indexOf(t), 1);
       h.buffs[t.el] = TRACE.buff;
+      h.infuse = t.el;
       out.push({ kind: "absorb", el: t.el });
-    } else if (dist < TRACE.pull) ((t.x += (ox / dist) * 4.5 * DT), (t.z += (oz / dist) * 4.5 * DT));
+    } else if (dist < BOOST.pull(w.grow.stage)) ((t.x += (ox / dist) * 4.5 * DT), (t.z += (oz / dist) * 4.5 * DT));
   }
   // 속성 발생기: 제 곁에 속성흔이 없으면 때마다 하나를 만든다
   for (const e of w.emitters) {
@@ -390,7 +433,7 @@ export function step(w: World, i: Input): Event[] {
     if (h.air || h.y > floorAt(w, h) + 0.01) ((h.air = true), fall(w, h, false));
     if (h.mode === "hurt" && h.t >= HERO.hurt) Object.assign(h, { mode: "free", t: 0 });
     // 훈련장에서는 쓰러져도 잠시 뒤 일어난다
-    else if (h.mode === "down" && h.t >= HERO.down && !h.air) (Object.assign(h, { mode: "free", t: 0, hp: HERO.hp, safe: 50 }), out.push({ kind: "revive" }));
+    else if (h.mode === "down" && h.t >= HERO.down && !h.air) (Object.assign(h, { mode: "free", t: 0, hp: heroStats(w).hp, safe: 50 }), out.push({ kind: "revive" }));
   } else if (h.mode === "dash") {
     // 처음이 빠르고 끝이 느리다
     const p = (u: number) => 1 - (1 - u) * (1 - u), dist = (h.back ? DASH.back : DASH.dist) * (p(h.t / DASH.ticks) - p((h.t - 1) / DASH.ticks));

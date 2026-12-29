@@ -1,0 +1,49 @@
+// 성장: 레벨, 승급, 능력치, 승급으로 열리고 강해지는 것. 구조는 docs/character/structure.md에 있다.
+// 숫자는 임시다 (사용자가 "적절히"라고 맡겼다).
+
+import type { World } from "./types";
+
+/** 승급의 단계. 처음은 니그레도이고, 단계마다 최대 레벨이 10씩 오른다. */
+export const STAGES = [
+  { id: "nigredo", name: "니그레도", cap: 30 },
+  { id: "albedo", name: "알베도", cap: 40 },
+  { id: "citrinitas", name: "치트리니타스", cap: 50 },
+  { id: "rubedo", name: "루베도", cap: 60 },
+] as const;
+export const MAX_LEVEL = 60;
+/** 스킬의 자리가 열리는 단계. */
+export const UNLOCK = { passive1: 0, skill1: 0, dash: 0, fatal: 0, counter: 0, chain: 0, burst: 1, skill2: 2, passive2: 3 } as const;
+export const unlocked = (stage: number, slot: keyof typeof UNLOCK): boolean => stage >= UNLOCK[slot];
+
+export interface Stats { hp: number; atk: number; def: number }
+/** 1레벨의 능력치. 프리마와 훈련 기계. */
+export const PRIMA: Stats = { hp: 1000, atk: 100, def: 60 };
+export const SPARBOT: Stats = { hp: 3600, atk: 100, def: 150 };
+/** 레벨 하나에 처음 값의 5%, 승급 하나에 8%가 오른다 (60레벨 루베도에서 처음의 4.9배쯤). */
+export const grown = (base: Stats, level: number, stage = 0): Stats => {
+  const k = (1 + 0.05 * (level - 1)) * (1 + 0.08 * stage);
+  return { hp: Math.round(base.hp * k), atk: Math.round(base.atk * k), def: Math.round(base.def * k) };
+};
+export const heroStats = (w: World): Stats => grown(PRIMA, w.grow.level, w.grow.stage);
+export const foeStats = (level: number): Stats => grown(SPARBOT, level);
+/** 방어력이 막아 내는 비율. 때리는 쪽의 레벨이 높을수록 같은 방어력이 덜 막는다: 레벨이 같으면 막는 비율이 레벨과 상관없이 같다
+ *  (그러지 않으면 둘 다 자랄수록 싸움이 끝없이 길어진다). 1레벨끼리는 방어력 300이 절반을 막는다. */
+export const guard = (def: number, level = 1): number => def / (def + 300 * (1 + 0.05 * (level - 1)));
+/** 공격의 세기(공격력의 10분의 몇)와 공격력, 상대의 방어력, 때리는 쪽의 레벨로 피해를 셈한다. */
+export const damage = (power: number, atk: number, def: number, more = 1, level = 1): number => Math.max(1, Math.round(((power * atk) / 10) * (1 - guard(def, level)) * more));
+
+/** 다음 레벨까지 필요한 경험치, 훈련 기계를 쓰러뜨려 얻는 경험치. */
+export const xpNeed = (level: number): number => Math.round(40 * level ** 1.5);
+export const xpFor = (foeLevel: number): number => Math.round(60 + 30 * foeLevel ** 1.35);
+
+/** 승급으로 강해지는 것 (프리마). 알베도: 용해가 오래 가고 속성흔을 멀리서 끌어온다. 치트리니타스: 수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 오래 굳힌다.
+ *  루베도: 카푸트 모르투움이 속성흔을 남기고, 마그눔 오푸스(패시브2)가 열려 흡수한 속성이 검에 깃든다. */
+export const BOOST = {
+  melt: (stage: number) => (stage >= 1 ? 1.5 : 1),
+  pull: (stage: number) => (stage >= 1 ? 4.2 : 2.6),
+  sweep: (stage: number) => (stage >= 2 ? 4 : 0),
+  fix: (stage: number) => (stage >= 2 ? 50 : 24),
+  residue: (stage: number) => stage >= 3,
+  /** 검에 깃든 속성이 기본기에 더하는 피해의 비율. */
+  infuse: (stage: number) => (stage >= 3 ? 0.25 : 0),
+};

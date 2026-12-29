@@ -55,6 +55,12 @@ const SCENES = [
   { name: "foe-counter", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}], [1, { parry: true }], [6, {}, true], [8, {}], [1, HIT, true], ...every(1, 3), ...every(2, 5)] },
   { name: "foe-fatal", kind: "lifir", look: [0.25, 0.2, 5.2], at: [6.1, -2, -Math.PI / 2], foe: true, js: "g.world.foes[0].poise = 5; g.world.hero.safe = 999", run: () => [[1, HIT], [14, {}, true], [1, { fatal: true }], [3, {}, true], ...every(3, 4), ...every(4, 9), ...every(8, 3)] },
   { name: "foe-dodge", kind: "lif", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 3, {}, true], [1, { dodge: true, mz: 1 }, true], [2, { mz: 1 }, true], [2, { mz: 1 }, true], [3, { mz: 1 }, true], [5, {}, true]] },
+  // 성장의 창: 처음과, 루베도 60레벨. 그리고 레벨에 따른 피해의 숫자
+  { name: "grow-1", kind: "lifir", js: "g.panel()", run: [[2, {}, true]] },
+  { name: "grow-60", kind: "lifir", js: "g.grow(60, 3, 60); g.panel()", run: [[2, {}, true]] },
+  { name: "numbers", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], js: "g.grow(30, 0, 1); g.world.hero.safe = 99999; g.world.foes[0].mode = 'stun'; g.world.foes[0].hold = 999", run: [[6, HIT], [1, HIT, true]] },
+  // 마그눔 오푸스: 루베도에서 불의 속성흔을 흡수한 채 벤다. 궤적과 숫자가 불의 색이다
+  { name: "infuse", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], js: "g.grow(60, 3, 60); Object.assign(g.world.hero, { safe: 99999, infuse: 'fire' }); g.world.hero.buffs.fire = 9999; g.world.foes[0].mode = 'stun'; g.world.foes[0].hold = 999", run: [[1, HIT], [3, HIT, true], [2, HIT, true], [2, HIT, true], [4, HIT, true], [3, HIT, true], [3, HIT, true]] },
   { name: "wide", kind: "lif", look: [0.9, 0.5, 7], at: [3, 3], run: [[6, {}, true]] },
 ];
 

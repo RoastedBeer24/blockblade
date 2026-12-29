@@ -5,7 +5,8 @@
 import * as THREE from "three";
 import { blowOf } from "../sim/game";
 import { DISMISS, HEAVY, PLUNGE, SKILL } from "../sim/rules";
-import { DT, TICK_HZ, type Fighter } from "../sim/types";
+import { DT, TICK_HZ, type Element, type Fighter } from "../sim/types";
+import { ELEMENTS } from "./elements";
 import { loadModel, type Model } from "./models";
 import { Trail } from "./trail";
 
@@ -33,6 +34,11 @@ export class Actor {
   readonly trail = new Trail(0.22);
   /** 디솔루티오의 달궈진 칼이 남기는 붉은 궤적. */
   readonly trailHot = new Trail(0.3, { hot: "#fff6d0", mid: "#ffb347", cool: "#f2561d", deep: "#7a1a10" });
+  /** 마그눔 오푸스: 흡수한 속성이 검에 깃들면 기본기의 궤적이 그 속성의 색이 된다. 에테르는 본래의 색이다. */
+  readonly trailOf = Object.fromEntries((["fire", "water", "air", "earth"] as const).map((el) => [el, new Trail(0.24, { hot: ELEMENTS[el].hot, mid: ELEMENTS[el].mid, cool: ELEMENTS[el].mid, deep: ELEMENTS[el].deep })])) as Record<"fire" | "water" | "air" | "earth", Trail>;
+  /** 지금 검에 깃든 속성 (main이 넣는다). */
+  tint: Element | null = null;
+  get trails(): THREE.Object3D[] { return [this.trail.mesh, this.trailHot.mesh, ...Object.values(this.trailOf).map((t) => t.mesh)]; }
   /** 칼날이 흩어지기 시작하는 순간에 부른다. */
   onScatter?: () => void;
   /** 대시의 잔상. 장면에 따로 올린다. */
@@ -200,7 +206,7 @@ export class Actor {
     if (s && swinging && !frozen && !again) {
       const cont = l.trail && l.clip === clip && at! > l.sec, steps = cont ? Math.max(1, Math.min(6, Math.ceil((at! - l.sec) * 150))) : 1;
       // 디솔루티오는 달궈진 칼의 붉은 궤적을, 나머지는 푸른 궤적을 남긴다
-      const hot = h.mode === "attack" && h.move === "skill", trail = hot ? this.trailHot : this.trail;
+      const hot = h.mode === "attack" && h.move === "skill", dyed = !hot && this.tint && this.tint !== "ether" && (h.mode === "plunge" || h.move === "combo" || h.move === "heavy") ? this.trailOf[this.tint] : null, trail = hot ? this.trailHot : (dyed ?? this.trail);
       if (!cont) trail.cut();
       for (let k = 1; k <= steps; k++) {
         const f = k / steps, dy = Math.atan2(Math.sin(yaw - l.yaw), Math.cos(yaw - l.yaw));
@@ -218,6 +224,7 @@ export class Actor {
     Object.assign(l, { clip, sec: at ?? 0, x, y, z, yaw, trail: swinging });
     this.trail.update(frozen ? 0 : dt);
     this.trailHot.update(frozen ? 0 : dt);
+    for (const t of Object.values(this.trailOf)) t.update(frozen ? 0 : dt);
 
     const going = this.dismissT >= 0;
     // 검을 거두는 손짓: 처음과 끝은 원래의 동작과 부드럽게 잇는다

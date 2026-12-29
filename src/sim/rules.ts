@@ -23,7 +23,7 @@ export interface Blow {
   slam?: boolean;
   /** 이 공격의 속성. 없으면 물리다 (기본기). 속성 피해는 속성흔을 남긴다. */
   el?: Element;
-  /** 타격마다의 피해와, 상대의 강인도를 깎는 양. */
+  /** 타격마다의 세기(공격력의 10분의 몇이 피해가 된다)와, 상대의 강인도를 깎는 양. */
   dmg: number[];
   poise: number[];
 }
@@ -39,8 +39,8 @@ export const COMBO: Blow[] = [
 export const HEAVY: Blow = { len: 46, hits: [16], chain: 33, lunge: 1.7, step: [13, 16], stop: 9, reach: 2.3, arc: 1.4, trail: [12, 21], slam: true, dmg: [46], poise: [34] };
 /** 스킬1 디솔루티오: 검을 끓는 온도까지 달구고 정면을 크게 긋는다. 맞은 대상에게 용해를 건다. cool은 다시 쓸 수 있을 때까지의 틱. */
 export const SKILL: Blow & { cool: number } = { len: 42, hits: [14], chain: 28, lunge: 1.5, step: [11, 14], stop: 8, reach: 2.4, arc: 1.6, trail: [11, 19], cool: 240, el: "ether", dmg: [50], poise: [22] };
-/** 용해: 남는 틱, 불 피해가 들어가는 간격과 그 피해, 그동안 피해를 더 받는 배수 (방어력 감소. 방어력과 보호막이 생기면 그쪽으로 옮긴다). */
-export const MELT = { ticks: 240, every: 30, dmg: 7, weak: 1.2 };
+/** 용해: 남는 틱, 불 피해가 들어가는 간격과 그 세기(공격력의 10분의 몇), 그동안 깎이는 방어력의 비율. 보호막 획득량 감소는 보호막이 생기면 넣는다. */
+export const MELT = { ticks: 240, every: 30, dmg: 6, shred: 0.45 };
 /** 속성흔: 남아 있는 틱, 흡수되는 거리와 끌려오기 시작하는 거리, 흡수한 강화가 남는 틱, 같은 속성의 흔이 피해로 다시 남기까지의 틱, 한꺼번에 남아 있을 수 있는 수. */
 export const TRACE = { life: 450, reach: 0.9, pull: 2.6, buff: 300, gap: 50, max: 10 };
 /** 속성흔을 흡수한 동안의 강화. 불: 피해가 는다. 물: 스킬을 다시 쓰는 시간이 빨리 간다. 공기: 빨리 움직이고 대시가 빨리 찬다.
@@ -76,15 +76,15 @@ export const JUMP = { v: 6.5, g: 19, fall: 1.4, cut: 2.4, coyote: 4 };
 export const DASH = { ticks: 8, dist: 3.1, back: 2.3, charges: 2, fill: 45, rush: 7, safe: 6 };
 /** 받아치기: 자세의 길이(틱), 그중 받아쳐지는 처음 몇 틱. */
 export const PARRY = { ticks: 16, window: 8 };
-/** 주인공의 몸: 체력, 맞고 밀리는 틱, 맞은 뒤 맞지 않는 틱, 쓰러져 있는 틱. */
-export const HERO = { hp: 100, hurt: 12, safe: 26, down: 70 };
-/** 훈련 기계의 공격 하나: 준비의 길이(이 틱에 닿는다), 신호가 뜨는 틱, 전체 길이, 닿는 거리와 앞쪽의 반각, 피해, 내딛는 거리. */
+/** 주인공의 몸: 맞고 밀리는 틱, 맞은 뒤 맞지 않는 틱, 쓰러져 있는 틱. 체력과 공격력과 방어력은 레벨을 따른다 (growth.ts). */
+export const HERO = { hurt: 12, safe: 26, down: 70 };
+/** 훈련 기계의 공격 하나: 준비의 길이(이 틱에 닿는다), 신호가 뜨는 틱, 전체 길이, 닿는 거리와 앞쪽의 반각, 세기(공격력의 10분의 몇), 내딛는 거리. */
 export interface FoeBlow { wind: number; cue: number; len: number; reach: number; arc: number; dmg: number; lunge: number }
-/** 훈련 기계 (임시): 체력, 몸의 반지름, 다가오는 빠르기, 알아채는 거리, 서는 거리, 공격 사이에 쉬는 틱의 범위, 맞고 휘청이는 틱, 받아치기에 당해 멈추는 틱, 쓰러져 있는 틱, 다시 켜지는 틱.
+/** 훈련 기계 (임시): 몸의 반지름, 다가오는 빠르기, 알아채는 거리, 서는 거리, 공격 사이에 쉬는 틱의 범위, 맞고 휘청이는 틱, 받아치기에 당해 멈추는 틱, 쓰러져 있는 틱, 다시 켜지는 틱.
  *  강인도(poise): 맞을 때마다 깎이고, 받아치기에 당하면 parried만큼 깎인다. 다 깎이면 broken틱 동안 흐트러져서 아무것도 못 하고 피해를 weak배로 받는다. 흐트러짐이 끝나면 다 찬다.
  *  calm틱 동안 깎이지 않으면 한 틱에 regen씩 되찬다. */
 export const FOE = {
-  hp: 640, r: 0.34, speed: 2.1, sight: 6.5, range: 1.5, rest: [34, 64] as [number, number], hurt: 14, stun: 45, down: 110, rise: 26,
+  r: 0.34, speed: 2.1, sight: 6.5, range: 1.5, rest: [34, 64] as [number, number], hurt: 14, stun: 45, down: 110, rise: 26,
   poise: 100, parried: 40, broken: 170, weak: 1.5, calm: 150, regen: 0.12,
   // 가로로 휘두르기와, 준비가 길고 아픈 내려치기
   attacks: [
