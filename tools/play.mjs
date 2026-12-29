@@ -1,7 +1,7 @@
 // 훈련장을 열어 장면을 records/play/*.png로 찍는다. 화면이나 동작을 고치면 이걸 돌려 눈으로 확인한다.
 //   node tools/play.mjs          전부
-//   node tools/play.mjs slash    이름에 slash가 들어간 것만
-// ?shot으로 열어 규칙을 한 틱씩 돌리며 찍는다. 동작은 이어지는 여러 장으로 본다.
+//   node tools/play.mjs combo    이름에 combo가 들어간 것만
+// ?shot으로 열어 규칙을 한 틱씩 돌리며 찍는다. 동작은 이어지는 여러 장을 한 장에 모아서 본다 (왼쪽 위부터 차례로).
 
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -9,16 +9,31 @@ import { createServer } from "vite";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const OUT = "records/play", only = process.argv[2], scale = Number(process.env.SHOT_SCALE ?? 1);
-const FWD = { mz: -1 };
-/** 장면: 누구로, 어디서 어디를 보며, 무엇을 차례로 누르고, 몇 틱마다 찍는가. */
+const FWD = { mz: -1 }, HIT = { attack: true };
+/** n틱마다 한 장씩 count장을 찍는다. */
+const every = (n, count, input = {}) => Array.from({ length: count }, () => [n, input, true]);
+/** 장면: 누구로, 어디서 어디를 보며(없으면 게임의 기본 카메라), 무엇을 차례로 누르고, 어느 틱 뒤에 찍는가. */
 const SCENES = [
-  { name: "stand-lifir", kind: "lifir", look: [0, 0.3], run: [[10, {}]] },
-  { name: "stand-lif", kind: "lif", look: [0, 0.3], run: [[10, {}]] },
-  { name: "front", kind: "lifir", look: [Math.PI, 0.25], run: [[10, {}]] },
-  { name: "run", kind: "lifir", look: [0.5, 0.32], run: [[12, FWD], [4, FWD, "a"], [4, FWD, "b"], [4, FWD, "c"]] },
-  { name: "slash", kind: "lifir", look: [0.35, 0.3], at: [0.3, 0.35], run: [[1, { attack: true }], [3, {}, "03"], [3, {}, "06"], [3, {}, "09"], [3, {}, "12"], [3, { attack: true }, "15"], [3, {}, "18"], [3, {}, "21"], [3, {}, "24"], [3, { attack: true }, "27"], [4, {}, "31"], [4, {}, "35"], [4, {}, "39"], [4, {}, "43"], [4, {}, "47"], [5, {}, "52"]] },
-  { name: "roll", kind: "lif", look: [0.6, 0.35], run: [[1, { dodge: true, mx: -1 }], [3, {}, "03"], [3, {}, "06"], [3, {}, "09"], [4, {}, "13"]] },
-  { name: "wide", kind: "lif", look: [0.9, 0.5, 6], at: [3, 3], run: [[6, {}]] },
+  { name: "stand-lifir", kind: "lifir", run: [[10, {}, true]] },
+  { name: "stand-lif", kind: "lif", run: [[10, {}, true]] },
+  { name: "front", kind: "lifir", look: [Math.PI, 0.2, 4], run: [[10, {}, true]] },
+  { name: "walk", kind: "lifir", run: [[14, FWD], ...every(3, 4, FWD)] },
+  { name: "run", kind: "lifir", look: [0.5, 0.3], run: [[14, { ...FWD, run: true }], ...every(2, 4, { ...FWD, run: true })] },
+  // 다섯 번 이어 베기: 베기마다 한 장에 모은다. 게임의 카메라와 옆에서 본 것
+  ...[["combo", undefined], ["side", [1.25, 0.16, 3.4]]].flatMap(([tag, look]) => [
+    { name: `${tag}-1`, kind: "lifir", look, at: [0, 0.9], run: [[1, HIT], ...every(1, 9)] },
+    { name: `${tag}-2`, kind: "lifir", look, at: [0, 0.9], run: [[1, HIT], [9, HIT], ...every(1, 9)] },
+    { name: `${tag}-3`, kind: "lifir", look, at: [0, 0.9], run: [[1, HIT], [10, HIT], [11, HIT], [1, {}], ...every(2, 9)] },
+    { name: `${tag}-4`, kind: "lifir", look, at: [0, 0.9], run: [[1, HIT], [10, HIT], [11, HIT], [19, HIT], [1, {}], ...every(2, 9)] },
+    { name: `${tag}-5`, kind: "lifir", look, at: [0, 0.9], run: [[1, HIT], [10, HIT], [11, HIT], [19, HIT], [18, HIT], [2, {}], ...every(3, 12)] },
+  ]),
+  { name: "lif-combo", kind: "lif", look: [0.9, 0.22, 4.6], at: [0, 0.9], run: [[1, HIT], [4, HIT, true], [6, HIT, true], [6, HIT, true], [5, HIT, true], [8, HIT, true], [9, HIT, true], [10, HIT, true], [12, HIT, true], [6, HIT, true], [6, HIT, true], [4, {}, true], [3, {}, true]] },
+  { name: "summon", kind: "lifir", look: [2.6, 0.15, 3.2], at: [4, 3], run: [[1, { parry: true }, true], ...every(1, 7)] },
+  { name: "dismiss", kind: "lifir", look: [2.6, 0.15, 3.2], at: [4, 3], run: [[1, { parry: true }], [116, {}], ...every(2, 12)] },
+  { name: "jump", kind: "lif", look: [0.7, 0.25], at: [4, 3], run: [[1, { jump: true, ...FWD }, true], ...every(3, 7, FWD)] },
+  { name: "plunge", kind: "lifir", look: [0.9, 0.22, 5], at: [0, 0.4], run: [[1, { jump: true }], [9, {}], [1, HIT, true], ...every(2, 11)] },
+  { name: "roll", kind: "lif", look: [0.6, 0.3], run: [[1, { dodge: true, mx: -1 }, true], ...every(3, 5)] },
+  { name: "wide", kind: "lif", look: [0.9, 0.5, 7], at: [3, 3], run: [[6, {}, true]] },
 ];
 
 const server = await createServer({ server: { port: Number(process.env.SHOT_PORT ?? 4190), strictPort: false }, logLevel: "error" });
@@ -28,24 +43,32 @@ mkdirSync(OUT, { recursive: true });
 try {
   for (const s of SCENES) {
     if (only && !s.name.includes(only)) continue;
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: scale });
+    const shots = s.run.filter((r) => r[2]).length, cols = shots > 1 ? 3 : 1, W = shots > 1 ? 640 : 1280, H = (W * 9) / 16;
+    const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: scale });
     page.on("pageerror", (e) => console.log("페이지 오류:", String(e).slice(0, 300)));
     page.on("console", (m) => m.type() === "error" && console.log("콘솔:", m.text().slice(0, 300)));
     await page.goto(server.resolvedUrls.local[0] + "?shot");
     await page.waitForFunction(() => window.__game);
     await page.evaluate(() => window.__game.ready);
     await page.evaluate(({ kind, at }) => { const g = window.__game; if (at) Object.assign(g.world.hero, { x: at[0], z: at[1] }); g.pick(kind); }, s);
-    const snap = async (tag) => {
-      await page.evaluate((look) => window.__game.look(...look), s.look);
-      const path = `${OUT}/${s.name}${tag ? "-" + tag : ""}.png`;
-      await page.screenshot({ path });
-      console.log(path);
-    };
-    for (const [n, input, tag] of s.run) {
+    if (shots > 1) await page.addStyleTag({ content: "#hud { display: none }" });
+    const frames = [];
+    for (const [n, input, snap] of s.run) {
       await page.evaluate(([n, input]) => window.__game.step(n, input), [n, input]);
-      if (tag) await snap(tag);
+      if (!snap) continue;
+      await page.evaluate((look) => window.__game.look(...(look ?? [])), s.look);
+      frames.push((await page.screenshot()).toString("base64"));
     }
-    if (!s.run.some((r) => r[2])) await snap("");
+    const path = `${OUT}/${s.name}.png`;
+    if (frames.length === 1) await page.screenshot({ path });
+    else {
+      // 이어지는 장면을 한 장에 모은다
+      const rows = Math.ceil(frames.length / cols), sheet = await browser.newPage({ viewport: { width: cols * 660, height: Math.ceil(rows * 660 * 9 / 16) } });
+      await sheet.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${cols},660px);background:#111">${frames.map((f) => `<img src="data:image/png;base64,${f}" style="width:660px;display:block">`).join("")}</body>`);
+      await sheet.screenshot({ path });
+      await sheet.close();
+    }
+    console.log(path);
     await page.close();
   }
 } finally {

@@ -1,38 +1,63 @@
-// 등 뒤에서 따라가는 카메라. 마우스로 둘레를 돌고, 벽 밖으로 나가지 않는다.
+// 등 뒤에서 따라가는 카메라. 마우스로 둘레를 돌고, 휠로 거리를 바꾸고, 벽 밖으로 나가지 않는다.
+// 주인공을 화면 가운데보다 조금 아래에 두고 머리 너머로 앞을 본다. 주인공의 키는 화면 높이의 4분의 1쯤이다.
 
 import * as THREE from "three";
 
+const FOV = 46;
+
 export class Chase {
-  readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
-  /** 보는 방향 (규칙의 yaw와 같은 약속: 0이면 -Z를 본다)과 내려다보는 각도. */
+  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 120);
+  /** 보는 방향 (규칙의 yaw와 같은 약속: 0이면 -Z를 본다)과 내려다보는 각도, 떨어진 거리. */
   yaw = 0;
-  pitch = 0.3;
-  dist = 3.3;
+  pitch = 0.26;
+  dist = 5.4;
   private at = new THREE.Vector3();
-  private kick = 0;
+  private shake = 0;
+  private punch = 0;
+  private clock = 0;
+  private reach = 5.4;
 
   /** 마우스가 움직인 만큼 돈다 (픽셀). */
   look(dx: number, dy: number): void {
     this.yaw -= dx * 0.0032;
-    this.pitch = Math.max(-0.1, Math.min(1.1, this.pitch + dy * 0.0026));
+    this.pitch = Math.max(-0.12, Math.min(1.15, this.pitch + dy * 0.0026));
   }
-  /** 타격의 순간 화면이 조금 밀린다. */
-  jolt(power: number): void {
-    this.kick = Math.max(this.kick, power);
+  /** 휠을 굴린 만큼 다가가거나 물러난다. */
+  zoom(d: number): void {
+    this.dist = Math.max(3, Math.min(9, this.dist * Math.exp(d * 0.0012)));
+  }
+  /** 타격의 순간 화면이 흔들린다. heavy면 화면이 살짝 당겨졌다 풀린다. */
+  jolt(power: number, heavy = false): void {
+    this.shake = Math.max(this.shake, power);
+    if (heavy) this.punch = 1;
   }
 
-  update(x: number, z: number, dt: number, bounds: { x0: number; x1: number; z0: number; z1: number }, snap = false): void {
-    const want = new THREE.Vector3(x, 0.92, z);
-    this.at.lerp(want, snap ? 1 : Math.min(1, dt * 12));
+  update(x: number, y: number, z: number, dt: number, bounds: { x0: number; x1: number; z0: number; z1: number }, snap = false): void {
+    // 뛰어오를 때는 높이의 절반만 따라간다. 화면이 덜 출렁이고 뛴 높이가 보인다
+    const want = new THREE.Vector3(x, 1.2 + y * 0.5, z);
+    this.at.lerp(want, snap ? 1 : Math.min(1, dt * 11));
     const c = Math.cos(this.pitch), dir = new THREE.Vector3(-Math.sin(this.yaw) * c, -Math.sin(this.pitch), -Math.cos(this.yaw) * c);
-    const eye = this.at.clone().addScaledVector(dir, -this.dist);
-    // 벽 안쪽에 머문다
-    eye.x = Math.max(bounds.x0 - 0.4, Math.min(bounds.x1 + 0.4, eye.x));
-    eye.z = Math.max(bounds.z0 - 0.4, Math.min(bounds.z1 + 0.4, eye.z));
-    eye.y = Math.max(0.25, eye.y);
-    this.kick *= Math.exp(-dt * 14);
-    eye.addScaledVector(dir, this.kick);
+    // 벽에 막히면 보는 방향은 그대로 두고 그만큼 다가간다
+    let far = this.dist;
+    const m = 0.35, back = dir.clone().negate();
+    if (back.x > 1e-4) far = Math.min(far, (bounds.x1 + m - this.at.x) / back.x);
+    if (back.x < -1e-4) far = Math.min(far, (bounds.x0 - m - this.at.x) / back.x);
+    if (back.z > 1e-4) far = Math.min(far, (bounds.z1 + m - this.at.z) / back.z);
+    if (back.z < -1e-4) far = Math.min(far, (bounds.z0 - m - this.at.z) / back.z);
+    if (back.y < -1e-4) far = Math.min(far, (0.3 - this.at.y) / back.y);
+    // 다가갈 때는 곧바로, 물러날 때는 천천히. 벽을 스칠 때 화면이 튀지 않는다
+    this.reach = snap || far < this.reach ? far : this.reach + (far - this.reach) * Math.min(1, dt * 6);
+    const eye = this.at.clone().addScaledVector(back, Math.max(1.2, this.reach));
+    this.clock += dt;
+    this.shake *= Math.exp(-dt * 12);
+    this.punch *= Math.exp(-dt * 7);
+    const s = this.shake, t = this.clock * 70;
     this.camera.position.copy(eye);
     this.camera.lookAt(this.at);
+    // 흔들림은 화면의 옆과 위아래로만. 앞뒤로 흔들면 멀미가 난다
+    this.camera.translateX(Math.sin(t * 1.3) * s);
+    this.camera.translateY(Math.cos(t * 1.7) * s * 0.8);
+    const fov = FOV - this.punch * 5;
+    if (Math.abs(fov - this.camera.fov) > 0.01) (this.camera.fov = fov), this.camera.updateProjectionMatrix();
   }
 }

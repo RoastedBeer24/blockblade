@@ -1,5 +1,5 @@
 // 위그드라실 본부의 훈련장. 바닥과 벽의 무늬는 코드로 칠한다 (한 칸에 32픽셀).
-// 실내 22×15칸, 벽 높이 4.6칸. 뒷벽에 기구의 깃발, 벽을 따라 하늘색 표시등, 구석에 훈련용 물건.
+// 실내 28×22칸, 벽 높이 4.6칸. 뒷벽에 기구의 깃발, 벽을 따라 하늘색 표시등, 구석에 훈련용 물건.
 
 import * as THREE from "three";
 
@@ -33,7 +33,7 @@ function ring(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, w:
   for (let y = Math.floor(cy - r - w); y <= cy + r + w; y++) for (let x = Math.floor(cx - r - w); x <= cx + r + w; x++) if (Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - r) < w / 2) g.fillRect(x, y, 1, 1);
 }
 
-const W = 22, D = 15, H = 4.6, GLOW = "#6fe3f5";
+const W = 28, D = 22, H = 4.6, GLOW = "#6fe3f5";
 
 function floorTexture(): THREE.Texture {
   return paint(W, D, (g, w, h) => {
@@ -168,11 +168,12 @@ export function buildStage(): THREE.Group {
   }
   // 구석의 상자들과 목검 걸이
   const crate = lit(crateTexture());
-  for (const [x, y, z, s, r] of [[-9.6, 0.5, -6.2, 1, 0.1], [-8.5, 0.4, -6.4, 0.8, -0.2], [-9.5, 1.35, -6.25, 0.7, 0.4], [9.4, 0.5, 6.0, 1, 0.3]] as const) box(s, s, s, crate, x, y, z).rotation.y = r;
+  for (const [x, y, z, s, r] of [[-W / 2 + 1.4, 0.5, -D / 2 + 1.3, 1, 0.1], [-W / 2 + 2.5, 0.4, -D / 2 + 1.1, 0.8, -0.2], [-W / 2 + 1.5, 1.35, -D / 2 + 1.25, 0.7, 0.4], [W / 2 - 1.6, 0.5, D / 2 - 1.5, 1, 0.3]] as const) box(s, s, s, crate, x, y, z).rotation.y = r;
   const wood = new THREE.MeshLambertMaterial({ color: "#7a5c3c" }), pale = new THREE.MeshLambertMaterial({ color: "#b99a6a" });
-  box(2.6, 0.12, 0.3, wood, 8.2, 1.25, -7.1), box(2.6, 0.12, 0.3, wood, 8.2, 0.35, -7.1);
-  for (const x of [7.1, 9.3]) box(0.14, 1.5, 0.3, wood, x, 0.75, -7.1);
-  for (const x of [7.5, 8.0, 8.5, 9.0]) box(0.09, 1.5, 0.05, pale, x, 0.95, -6.95).rotation.z = 0.06;
+  const RX = W / 2 - 2.8, RZ = -D / 2 + 0.4;
+  box(2.6, 0.12, 0.3, wood, RX, 1.25, RZ), box(2.6, 0.12, 0.3, wood, RX, 0.35, RZ);
+  for (const x of [-1.1, 1.1]) box(0.14, 1.5, 0.3, wood, RX + x, 0.75, RZ);
+  for (const x of [-0.7, -0.2, 0.3, 0.8]) box(0.09, 1.5, 0.05, pale, RX + x, 0.95, RZ + 0.15).rotation.z = 0.06;
   return stage;
 }
 
@@ -185,12 +186,12 @@ export function addLights(scene: THREE.Scene): void {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const c = sun.shadow.camera;
-  c.left = -13;
-  c.right = 13;
-  c.top = 10;
-  c.bottom = -10;
+  c.left = -17;
+  c.right = 17;
+  c.top = 14;
+  c.bottom = -14;
   c.near = 1;
-  c.far = 40;
+  c.far = 46;
   sun.shadow.bias = -0.0012;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);

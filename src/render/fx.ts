@@ -4,20 +4,24 @@
 import * as THREE from "three";
 import { clearFrame, createFrame, createFx, type Frame, type FxInstance, type FxModule } from "pixelfx";
 import * as critHit from "pixelfx/fx/impacts/crit-hit";
+import * as groundSlam from "pixelfx/fx/impacts/ground-slam";
 import * as hitSpark from "pixelfx/fx/impacts/hit-spark";
 import * as parry from "pixelfx/fx/impacts/parry";
+import * as dustPuff from "../art/fx/dust-puff";
+import * as shards from "../art/fx/shards";
+import * as summon from "../art/fx/summon";
 
-const REGISTRY: Record<string, FxModule> = { "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry };
+const REGISTRY: Record<string, FxModule> = { "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry, "impacts/ground-slam": groundSlam, "dust-puff": dustPuff as FxModule, summon: summon as FxModule, shards: shards as FxModule };
 /** 이펙트의 한 픽셀 (칸). 인물의 텍스처보다 조금 굵다. */
-const PX = 1 / 56;
+export const PX = 1 / 56;
 
-const VERT = /* glsl */ `
+export const VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
     vUv = vec2(uv.x, 1.0 - uv.y);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
-const FRAG = /* glsl */ `
+export const FRAG = /* glsl */ `
   uniform sampler2D tColor;
   uniform sampler2D tLight;
   uniform float uFade;
@@ -30,7 +34,7 @@ const FRAG = /* glsl */ `
     gl_FragColor = vec4(c.rgb * c.a * 1.1 + l * 1.15, c.a) * uFade;
     #include <colorspace_fragment>
   }`;
-const asTexture = (buf: Uint32Array, w: number, h: number) => {
+export const asTexture = (buf: Uint32Array, w: number, h: number) => {
   const t = new THREE.DataTexture(new Uint8Array(buf.buffer as ArrayBuffer), w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = t.minFilter = THREE.NearestFilter;
@@ -38,14 +42,14 @@ const asTexture = (buf: Uint32Array, w: number, h: number) => {
   t.needsUpdate = true;
   return t;
 };
-interface Live { fx: FxInstance; frame: Frame; mesh: THREE.Mesh; texC: THREE.DataTexture; texL: THREE.DataTexture; acc: number; step: number; left: number }
+interface Live { fx: FxInstance; frame: Frame; mesh: THREE.Mesh; texC: THREE.DataTexture; texL: THREE.DataTexture; acc: number; step: number; left: number; follow?: () => THREE.Vector3 }
 
 export class FxLayer {
   readonly group = new THREE.Group();
   private live: Live[] = [];
 
-  /** at은 이펙트의 기준점이 놓일 자리. flip이면 좌우를 뒤집는다. life가 지나면 끝나지 않은 것도 거둔다. */
-  spawn(name: string, at: THREE.Vector3, o: { seed?: number; flip?: boolean; scale?: number; with?: Record<string, unknown> } = {}): void {
+  /** at은 이펙트의 기준점이 놓일 자리. flip이면 좌우를 뒤집는다. follow를 주면 이펙트가 그 자리를 따라다닌다. */
+  spawn(name: string, at: THREE.Vector3, o: { seed?: number; flip?: boolean; scale?: number; with?: Record<string, unknown>; follow?: () => THREE.Vector3 } = {}): void {
     const mod = REGISTRY[name];
     if (!mod) return;
     const [w, h] = mod.meta.size, [ox, oy] = mod.meta.origin, k = PX * (o.scale ?? 1);
@@ -59,7 +63,7 @@ export class FxLayer {
     if (o.flip) mesh.scale.x = -1;
     mesh.renderOrder = 5;
     this.group.add(mesh);
-    const it: Live = { fx, frame, mesh, texC, texL, acc: 1, step: 1 / (mod.meta.fps || 30), left: mod.meta.duration + 0.3 };
+    const it: Live = { fx, frame, mesh, texC, texL, acc: 1, step: 1 / (mod.meta.fps || 30), left: mod.meta.duration + 0.3, follow: o.follow };
     this.live.push(it);
   }
 
@@ -70,6 +74,7 @@ export class FxLayer {
       it.acc += dt;
       it.left -= dt;
       it.mesh.quaternion.copy(camera.quaternion);
+      if (it.follow) it.mesh.position.copy(it.follow());
       if (it.left < 0.2) (it.mesh.material as THREE.ShaderMaterial).uniforms.uFade.value = Math.max(0, it.left / 0.2);
       // 되풀이되는 이펙트는 스스로 끝나지 않는다. 수명을 정해 거둔다
       if (it.fx.done() || it.left <= 0) {

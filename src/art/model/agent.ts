@@ -6,6 +6,8 @@
 import { placeFaces } from "./faces";
 import { flex, hex, leather, mat, on, type Paint, pick, R, ramp, sculpt, silk, steel, strands } from "./kit";
 import { placeSword } from "./prima";
+import { arts } from "./arts";
+import { merged } from "./moves";
 import { heroAnims } from "./strides";
 import type { BoneDef, ModelDef, RGBA, V3 } from "./types";
 
@@ -356,5 +358,5 @@ const bones: BoneDef[] = [
   { name: "shinL", parent: "legL", pivot: [-1.8, HIP - 6, 0] },
 ];
 
-  return { name: kind, bones, boxes, anims: heroAnims.map(flex(bones)), density: 3 };
+  return { name: kind, bones, boxes, anims: merged(heroAnims.map(flex(bones)), arts(bones, HIP)), density: 3 };
 }

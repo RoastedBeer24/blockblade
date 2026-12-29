@@ -15,6 +15,11 @@ const OUT = "records/shots", only = process.argv[2], scale = Number(process.env.
 const HEAD = { span: 0.56, at: 0.93 }, NO_SWORD = ["blade"], GRASS = "#4a7a3a";
 const still = (t) => ({ anim: "idle", hide: NO_SWORD, ...t });
 const SHOTS = [
+  // 동작을 틱마다 이어서 본다: 위는 게임의 카메라처럼 뒤에서, 아래는 앞옆에서
+  ...Object.entries({ attack1: [0, 2, 3, 4, 5, 6, 8, 12], attack2: [0, 2, 3, 4, 5, 6, 8, 12], attack3: [0, 2, 4, 5, 6, 7.5, 9, 10, 11, 12, 15, 19], attack4: [0, 3, 5, 6, 7, 8, 11, 15, 19, 22], attack5: [0, 4, 6, 7, 9, 11, 13, 15, 16, 18, 28, 34], plunge: [0, 2, 4, 6, 7, 8, 9, 11, 16, 20], jump: [0, 1, 3, 6, 9], fall: [0, 3, 6, 9], land: [0, 2, 4, 7], dismiss: [0, 2, 4, 6, 7, 9, 12, 16], guard: [0, 12, 24, 36] }).map(([anim, ticks]) => {
+    const n = Math.min(ticks.length, 8), rows = Math.ceil(ticks.length / n);
+    return { name: `strip-${anim}`, size: [n * 250, rows * 600], model: process.env.SHOT_MODEL ?? "lifir", cols: n, ground: GRASS, bg: GRASS, tiles: Array.from({ length: rows }, (_, r) => [[180, 22], [-90, 6]].flatMap(([yaw, pitch]) => Array.from({ length: n }, (_, k) => ticks[r * n + k]).map((t) => (t === undefined ? { hide: ["root"] } : { anim, time: t / 30 + 0.0005, yaw, pitch, span: 2.1, at: 0.72 })))).flat() };
+  }),
   { name: "lifir-sheet", size: [1800, 900], model: "lifir", cols: 3, tiles: [{ yaw: 0 }, { yaw: -90 }, { yaw: 180 }].map(still) },
   { name: "lifir-turn", size: [2000, 900], model: "lifir", cols: 4, tiles: [{ yaw: 35, pitch: 10 }, { yaw: -40, pitch: 10 }, { yaw: 145, pitch: 10 }, { yaw: -150, pitch: 10 }].map(still) },
   // alles의 화면과 같은 각도(33도 내려다보기)와 땅 위에서

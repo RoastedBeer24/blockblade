@@ -23,6 +23,9 @@
 - 얼굴은 `faces.ts`가 그린다. 표정 열한 가지가 `face_표정` 뼈로 들어가고 게임이 하나만 켠다. 눈동자의 고리는 `rings`, 무뚝뚝한 입은 `stern`.
 - 동작은 `strides.ts`와 `moves.ts`의 것을 뼈 이름으로 그대로 받는다 (`heroAnims.map(flex(bones))`). 망토는 `mantleA`, `mantleB` 뼈면 저절로 흔들린다.
 - 검은 `blade` 뼈다. 싸우지 않을 때는 숨긴다.
+- 전투 동작은 `arts.ts`에 적는다. 틱마다의 자세(`Beat`)를 적으면 자세로 들어가는 빠르기(`ease`)를 넣어 1초에 60번으로 굽는다. 발이 바닥에 닿게 몸의 높이를 스스로 맞추고, 뜬 높이는 `up`으로 준다.
+  이름이 같은 alles의 동작은 이것이 덮는다. 회전의 약속과 검이 가리키는 쪽을 셈하는 법은 그 파일의 머리에 있다.
+- `npm run shot -- strip-attack3`처럼 찍으면 동작 하나를 틱마다 뒤와 옆에서 본다 (`tools/shot.mjs`의 틱 목록).
 
 ## 화면
 
@@ -35,11 +38,14 @@
 - `npm test`가 규칙을 시험한다 (`tests/game.test.ts`).
 - `npm run play`가 `?shot`으로 열어 규칙을 한 틱씩 돌리며 `records/play/*.png`로 찍는다. 장면은 `tools/play.mjs`의 `SCENES`에 적는다: 누구로, 어디서 어디를 보며, 무엇을 누르고, 몇 틱마다 찍는가. 동작은 이어지는 여러 장으로 본다.
 - 공격의 길이와 닿는 순간(`src/sim/rules.ts`)을 바꾸면 동작 길이도 따라 바뀌므로 `npm run model`로 리피르와 리프를 다시 뽑는다.
-- 이펙트는 pixelfx다. `src/render/fx.ts`의 `REGISTRY`에 넣고 `fx.spawn("impacts/hit-spark", 자리)`로 띄운다. 카메라를 마주 보는 판에 그려진다.
+- 이펙트는 pixelfx다. `src/render/fx.ts`의 `REGISTRY`에 넣고 `fx.spawn("impacts/hit-spark", 자리)`로 띄운다. 카메라를 마주 보는 판에 그려진다. `follow`를 주면 움직이는 자리를 따라간다.
+- 직접 그린 이펙트는 `src/art/fx/`에 있다: 검이 나타날 때(`summon`), 흩어질 때(`shards`), 칼의 궤적 무늬(`slash-trail`), 발밑 먼지(`dust-puff`, alles의 것).
+- 칼의 궤적은 `src/render/trail.ts`다. 공격마다 궤적이 남는 틱은 `rules.ts`의 `trail`에 적는다.
+- `npm run play -- side`는 이어 베기를 옆에서, `combo`는 게임의 카메라로 찍는다. 이어지는 장면은 한 장에 모인다 (왼쪽 위부터).
 - 훈련장의 바닥과 벽은 `src/render/stage.ts`가 코드로 칠한다 (한 칸에 32픽셀).
 
 ## 아티팩트 (사용자가 해 보는 페이지)
 
 - `npx vite build`로 나온 `dist/`의 파일을 모두 올린다. 스크립트 이름은 빌드마다 바뀌므로 옛 파일은 지운다.
-- 주소: https://claude.ai/artifact/89MyEpFbnb8D716sQqtHHi (slug `39dad801-4c11-4754-b1f1-bf0523f02161`). 비공개다.
+- 주소: https://claude.ai/artifact/89MyEpFbnb8D716sQqtHHi (slug `39dad801-4c11-4754-b1f1-bf0523f02161`). 비공개다. 올릴 때 `mode: "replace"`를 쓰면 옛 스크립트가 함께 지워진다.
 - 그 페이지에서는 마우스를 잡지 못할 수 있다. 그때는 단추를 누른 채 끌거나 ←→로 돈다.

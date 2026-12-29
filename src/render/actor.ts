@@ -1,10 +1,12 @@
 // 주인공의 모델을 세우고, 규칙의 상태에 맞는 동작을 섞어 튼다.
-// 베기, 구르기, 받아치기는 규칙의 진행(틱)에 맞춰 튼다. 그림과 판정이 어긋나지 않는다.
+// 베기, 구르기, 내려찍기는 규칙의 진행(틱)에 맞춰 튼다. 그림과 판정이 어긋나지 않는다.
+// 검은 싸울 때 손잡이부터 칼끝까지 빛으로 채워지며 나타나고, 거둘 때 칼끝부터 조각으로 흩어진다.
 
 import * as THREE from "three";
-import { ARMED } from "../sim/rules";
-import { DT, type Fighter } from "../sim/types";
+import { COMBO, DISMISS, PLUNGE } from "../sim/rules";
+import { DT, TICK_HZ, type Fighter } from "../sim/types";
 import { loadModel, type Model } from "./models";
+import { Trail } from "./trail";
 
 const sources = import.meta.glob("../art/model/*.gltf", { query: "?raw", import: "default" }) as Record<string, () => Promise<string>>;
 /** 외곽선의 굵기: 모델의 0.7단위. */
@@ -12,71 +14,202 @@ export const OUTLINE = 0.7 / 32;
 export const openModel = async (name: string): Promise<Model> => loadModel(await sources[`../art/model/${name}.gltf`](), OUTLINE);
 
 /** 한 걸음 한 바퀴가 제 속도로 도는 이동 속도. 이보다 빠르면 동작도 그만큼 빨라진다. */
-const PACE = { walk: 2.2, run: 4.2 };
+const PACE = { walk: 2.2, run: 4.4 };
+/** 규칙의 진행에 맞춰 트는 동작들. 나머지는 되풀이해 튼다. */
+const TIMED = /^(attack|roll|parry|plunge|jump|fall|land)/;
+/** 검을 거두는 손짓에서 칼날이 흩어지기 시작하는 때와 다 흩어지는 때 (초). */
+const SCATTER = [7 * DT, 13 * DT];
+const SUMMON = 0.13;
+interface Spot { x: number; y: number; z: number; yaw: number }
+const spot = (h: Fighter): Spot => ({ x: h.x, y: h.y, z: h.z, yaw: h.yaw });
 
 export class Actor {
   readonly root = new THREE.Group();
+  /** 칼의 궤적. 장면에 따로 올린다 (세계의 자리에 남으므로). */
+  readonly trail = new Trail(0.22);
+  /** 칼날이 흩어지기 시작하는 순간에 부른다. */
+  onScatter?: () => void;
   private mixer: THREE.AnimationMixer;
+  private over: THREE.AnimationMixer;
+  private dismiss: THREE.AnimationAction | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
   private weight = new Map<string, number>();
   private loopT = 0;
   private blink = 2;
-  private prev = { x: 0, z: 0, yaw: 0 };
-  private now = { x: 0, z: 0, yaw: 0 };
+  private prev: Spot = { x: 0, y: 0, z: 0, yaw: 0 };
+  private now: Spot = { x: 0, y: 0, z: 0, yaw: 0 };
+  private last = { clip: "", sec: 0, x: 0, y: 0, z: 0, yaw: 0, trail: false };
+  private summonT = 9;
+  private dismissT = -1;
+  private landT = 9;
+  private fallT = 0;
+  private carry: THREE.Quaternion | null = null;
+  private sword: { bone: THREE.Object3D; inner: THREE.Vector3; tip: THREE.Vector3; mid: THREE.Vector3; u: { uReveal: { value: number }; uFlash: { value: number } } } | null = null;
 
   constructor(private model: Model) {
     this.root.add(model.scene);
     this.mixer = new THREE.AnimationMixer(model.scene);
+    this.over = new THREE.AnimationMixer(model.scene);
     for (const clip of model.clips) {
+      if (clip.name === "dismiss") {
+        this.dismiss = this.over.clipAction(clip);
+        this.dismiss.play();
+        continue;
+      }
       const a = this.mixer.clipAction(clip);
       a.play();
       a.setEffectiveWeight(0);
       this.actions.set(clip.name, a);
       this.weight.set(clip.name, 0);
     }
+    this.fitSword();
+    // 싸움 자세의 첫 순간에 검이 놓인 각도
+    const blade = model.bones.get("blade"), track = model.clips.find((c) => c.name === "guard")?.tracks.find((t) => blade && t.name === `${blade.name}.quaternion`);
+    if (track) this.carry = new THREE.Quaternion().fromArray(track.values as unknown as number[], 0);
+  }
+
+  /** 칼날의 몸과 외곽선에, 손잡이부터 칼끝까지 얼마나 드러났는가(uReveal)를 따르는 재질을 입힌다. */
+  private fitSword(): void {
+    const bone = this.model.bones.get("blade"), meshes = (bone?.children ?? []).filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh);
+    if (!bone || !meshes.length) return;
+    meshes[0].geometry.computeBoundingBox();
+    const box = meshes[0].geometry.boundingBox!, size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    // 가장 긴 축이 칼날이고, 원점(손)에서 먼 쪽 끝이 칼끝이다
+    const k = size.x > size.y && size.x > size.z ? "x" : size.y > size.z ? "y" : "z", far = Math.abs(box.max[k]) > Math.abs(box.min[k]) ? box.max[k] : box.min[k], near = far === box.max[k] ? box.min[k] : box.max[k];
+    const axis = new THREE.Vector3().setComponent("xyz".indexOf(k), 1), at = (v: number) => mid.clone().setComponent("xyz".indexOf(k), v);
+    const u = { uReveal: { value: 1 }, uFlash: { value: 0 }, uAxis: { value: axis }, uFrom: { value: near }, uLen: { value: far - near } };
+    const HEAD = "#include <common>\nvarying vec3 vLocal;", CUT = "#include <clipping_planes_fragment>\nfloat along = floor((dot(vLocal, uAxis) - uFrom) / uLen * 40.0) / 40.0;\nif (along > uReveal) discard;";
+    for (const mesh of meshes) {
+      const m = (mesh.material as THREE.Material).clone(), lit = (m as THREE.MeshLambertMaterial).isMeshLambertMaterial;
+      m.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, u);
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", HEAD).replace("#include <begin_vertex>", "#include <begin_vertex>\nvLocal = position;");
+        if (lit) sh.vertexShader = sh.vertexShader.replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\ntransformedNormal = normalize(mix(normalize(transformedNormal), vec3(0.0, 0.0, 1.0), 0.6));");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", HEAD + "\nuniform float uReveal, uFlash, uFrom, uLen;\nuniform vec3 uAxis;").replace("#include <clipping_planes_fragment>", CUT);
+        // 드러나는 끝은 하얗게 달아 있고, 나타난 직후에는 칼날 전체가 빛난다
+        if (lit) sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\nfloat edge = smoothstep(0.2, 0.0, uReveal - along) * step(uReveal, 0.999);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.7, 0.96, 1.0), max(edge, uFlash));");
+      };
+      m.customProgramCacheKey = () => (lit ? "blade-body" : "blade-hull");
+      mesh.material = m;
+    }
+    this.sword = { bone, inner: at(near + (far - near) * 0.42), tip: at(far), mid: at(near + (far - near) * 0.55), u };
+  }
+
+  /** 검이 나타난다. */
+  summon(): void {
+    this.summonT = 0;
+    this.dismissT = -1;
+  }
+  /** 검을 거둔다. */
+  sheathe(): void {
+    this.dismissT = 0;
+  }
+  /** 바닥에 내려섰다. */
+  land(): void {
+    this.landT = 0;
+  }
+  /** 칼날의 가운데와 칼끝 (세계의 자리). 방금 그린 자세의 것이다. */
+  bladeAt(): { mid: THREE.Vector3; tip: THREE.Vector3 } | null {
+    const s = this.sword;
+    return s ? { mid: s.bone.localToWorld(s.mid.clone()), tip: s.bone.localToWorld(s.tip.clone()) } : null;
   }
 
   /** 규칙이 한 틱 돈 뒤에 부른다. 틱 사이는 draw가 이어 그린다. */
   tick(h: Fighter, jump = false): void {
-    this.prev = jump ? { x: h.x, z: h.z, yaw: h.yaw } : this.now;
-    this.now = { x: h.x, z: h.z, yaw: h.yaw };
+    this.prev = jump ? spot(h) : this.now;
+    this.now = spot(h);
+  }
+
+  private place(x: number, y: number, z: number, yaw: number): void {
+    this.root.position.set(x, y, z);
+    this.root.rotation.y = yaw;
+  }
+  private pose(clip: string, at: number | null): void {
+    for (const [name, a] of this.actions) {
+      if (this.weight.get(name)! < 0.001) continue;
+      const len = a.getClip().duration;
+      a.time = name === clip && at !== null ? Math.min(at, len - 0.001) : TIMED.test(name) ? a.time : this.loopT % len;
+    }
+    this.mixer.update(0);
+    // 걷고 뛰는 동작은 검을 모른다. 검을 든 채로 걸을 때는 싸움 자세처럼 아래로 늘어뜨린다
+    if (this.carry && this.sword && (clip === "walk" || clip === "run")) this.sword.bone.quaternion.slerp(this.carry, this.weight.get(clip)!);
   }
 
   /** alpha는 지난 틱에서 이번 틱으로 가는 정도 (0..1). frozen이면 맞는 순간의 멈춤이라 동작이 흐르지 않는다. */
   draw(h: Fighter, dt: number, alpha: number, frozen: boolean): void {
     const p = this.prev, n = this.now, turn = Math.atan2(Math.sin(n.yaw - p.yaw), Math.cos(n.yaw - p.yaw));
-    this.root.position.set(p.x + (n.x - p.x) * alpha, 0, p.z + (n.z - p.z) * alpha);
-    this.root.rotation.y = p.yaw + turn * alpha;
+    const x = p.x + (n.x - p.x) * alpha, y = p.y + (n.y - p.y) * alpha, z = p.z + (n.z - p.z) * alpha, yaw = p.yaw + turn * alpha;
+    if (!frozen) (this.summonT += dt), (this.landT += dt);
 
     // 무엇을 틀 것인가
-    const sec = (h.t + (frozen ? 0 : alpha)) * DT;
-    let clip = h.armed > 0 ? "guard" : "idle", at: number | null = null;
-    if (h.mode === "attack") (clip = `attack${h.combo + 1}`), (at = sec);
+    const sec = (h.t + (frozen ? 0 : alpha)) * DT, air = h.mode === "free" && h.y > 0;
+    let clip = h.armed > 0 ? "guard" : "idle", at: number | null = null, window: [number, number] | null = null;
+    if (h.mode === "attack") (clip = `attack${h.combo + 1}`), (at = sec), (window = COMBO[h.combo].trail);
     else if (h.mode === "roll") (clip = "roll"), (at = sec);
     else if (h.mode === "parry") (clip = "parry"), (at = sec);
-    else if (h.speed > 0.3) clip = h.speed > 3 ? "run" : "walk";
+    else if (h.mode === "plunge") {
+      // 떨어지는 동안은 내리꽂는 자세로 머물고, 닿은 틱부터 뒤의 동작을 튼다
+      const land = PLUNGE.hang + 4;
+      (clip = "plunge"), (at = h.landed < 0 ? Math.min(sec, (land - 1) * DT) : (land + h.t - h.landed + (frozen ? 0 : alpha)) * DT), (window = [PLUNGE.hang, land + 2]);
+    } else if (air) (clip = h.vy > 0 ? "jump" : "fall"), (at = h.vy > 0 ? sec : this.fallT);
+    else if (h.speed > 0.3) clip = h.speed > 3.3 ? "run" : "walk";
+    else if (this.landT < 7 * DT) (clip = "land"), (at = this.landT);
+    this.fallT = clip === "fall" ? this.fallT + (frozen ? 0 : dt) : 0;
     if (!frozen) this.loopT += dt * (clip === "run" ? h.speed / PACE.run : clip === "walk" ? h.speed / PACE.walk : 1);
     for (const [name, a] of this.actions) {
-      const want = name === clip ? 1 : 0, rate = at === null && want ? 10 : 22;
+      const want = name === clip ? 1 : 0, rate = at === null ? 10 : 26;
       const w = this.weight.get(name)! + (want - this.weight.get(name)!) * Math.min(1, dt * rate);
       this.weight.set(name, w);
       a.setEffectiveWeight(w);
-      if (w < 0.001) continue;
-      const len = a.getClip().duration;
-      a.time = name === clip && at !== null ? Math.min(at, len - 0.001) : name === clip || !/^(attack|roll|parry)/.test(name) ? this.loopT % len : a.time;
     }
-    this.mixer.update(0);
 
-    // 표정: 싸울 때는 눈매가 매섭고, 가끔 눈을 깜빡인다
+    // 칼의 궤적: 화면 한 장 사이를 잘게 나눠 자세를 다시 잡고 칼날의 자리를 받는다. 빠른 베기도 둥글게 이어진다
+    const s = this.sword, l = this.last, swinging = window !== null && at !== null && at * TICK_HZ >= window[0] && at * TICK_HZ <= window[1];
+    // 같은 순간을 다시 그릴 때(멈춘 화면을 찍을 때)는 궤적에 더하지 않는다
+    const again = l.clip === clip && at === l.sec;
+    if (s && swinging && !frozen && !again) {
+      const cont = l.trail && l.clip === clip && at! > l.sec, steps = cont ? Math.max(1, Math.min(6, Math.ceil((at! - l.sec) * 150))) : 1;
+      if (!cont) this.trail.cut();
+      for (let k = 1; k <= steps; k++) {
+        const f = k / steps, dy = Math.atan2(Math.sin(yaw - l.yaw), Math.cos(yaw - l.yaw));
+        if (cont) this.place(l.x + (x - l.x) * f, l.y + (y - l.y) * f, l.z + (z - l.z) * f, l.yaw + dy * f);
+        else this.place(x, y, z, yaw);
+        this.pose(clip, cont ? l.sec + (at! - l.sec) * f : at);
+        this.root.updateMatrixWorld(true);
+        this.trail.add(s.bone.localToWorld(s.inner.clone()), s.bone.localToWorld(s.tip.clone()));
+      }
+    } else {
+      this.place(x, y, z, yaw);
+      this.pose(clip, at);
+    }
+    Object.assign(l, { clip, sec: at ?? 0, x, y, z, yaw, trail: swinging });
+    this.trail.update(frozen ? 0 : dt);
+
+    // 검을 거두는 손짓: 오른팔에만 덮어씌운다. 걷는 중에도 다리는 걷던 대로 걷는다
+    if (this.dismissT >= 0 && this.dismiss) {
+      const before = this.dismissT, arm = ["armR", "foreR", "blade"].map((b) => this.model.bones.get(b)).filter((b): b is THREE.Object3D => !!b), keep = arm.map((b) => b.quaternion.clone());
+      this.dismissT += frozen ? 0 : dt;
+      this.dismiss.time = Math.min(this.dismissT, DISMISS * DT - 0.001);
+      this.over.update(0);
+      // 처음과 끝은 원래의 동작과 부드럽게 잇는다
+      const w = Math.min(1, this.dismissT / 0.08, (DISMISS * DT - this.dismissT) / 0.1);
+      arm.forEach((b, i) => b.quaternion.copy(keep[i].slerp(b.quaternion, Math.max(0, w))));
+      if (before < SCATTER[0] && this.dismissT >= SCATTER[0]) (this.root.updateMatrixWorld(true), this.onScatter?.());
+      if (this.dismissT >= DISMISS * DT || h.armed > 0) this.dismissT = -1;
+    }
+
+    // 표정: 싸울 때는 눈매가 매섭고, 크게 내려칠 때는 소리친다. 가끔 눈을 깜빡인다
     this.blink -= dt;
     if (this.blink < -0.12) this.blink = 2.4 + Math.random() * 2.5;
-    const mood = h.mode === "attack" || h.mode === "parry" ? "fight" : this.blink < 0 ? "blink" : "calm";
+    const big = (h.mode === "attack" && h.combo === COMBO.length - 1 && h.t > COMBO[h.combo].step[0]) || (h.mode === "plunge" && h.t > PLUNGE.hang);
+    const mood = big ? "shout" : h.mode === "attack" || h.mode === "parry" || h.mode === "plunge" ? "fight" : this.blink < 0 ? "blink" : "calm";
     for (const [name, bone] of this.model.bones) if (name.startsWith("face_")) bone.visible = name === `face_${mood}`;
-    // 검: 싸울 때 손에 나타나고, 한동안 쓰지 않으면 사라진다
-    const blade = this.model.bones.get("blade");
-    if (blade) {
-      blade.visible = h.armed > 0;
-      blade.scale.setScalar(Math.min(1, 0.3 + (ARMED - h.armed + 1) * 0.35, 0.2 + h.armed * 0.14));
+    // 검: 싸울 때 손잡이부터 채워지며 나타나고, 거둘 때 칼끝부터 사라진다
+    if (s) {
+      const going = this.dismissT >= 0;
+      s.bone.visible = h.armed > 0 || going;
+      s.u.uReveal.value = going ? 1 - Math.max(0, Math.min(1, (this.dismissT - SCATTER[0]) / (SCATTER[1] - SCATTER[0]))) : Math.min(1, this.summonT / SUMMON);
+      s.u.uFlash.value = going ? Math.max(0, Math.min(0.9, (this.dismissT - SCATTER[0] + 0.1) / 0.1)) : Math.max(0, 1 - this.summonT / 0.32) * 0.9;
     }
   }
 }

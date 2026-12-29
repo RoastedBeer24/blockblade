@@ -1,35 +1,56 @@
-// 전투의 숫자. 동작(src/art/model/moves.ts)이 공격의 길이와 닿는 순간을 여기서 읽으므로, 바꾸면 모델을 다시 뽑는다.
-// 주인공의 베기 세 번은 alles의 값이다.
+// 전투의 숫자. 동작(src/art/model/arts.ts)이 공격의 길이와 닿는 순간을 여기서 읽으므로, 바꾸면 모델을 다시 뽑는다.
 
 export interface Blow {
   /** 공격의 길이 (틱). */
   len: number;
-  /** 닿는 순간. */
-  hit: number;
+  /** 닿는 순간들. 회전 베기처럼 여러 번 닿는 공격도 있다. */
+  hits: number[];
   /** 다음 공격으로 이어 갈 수 있는 때. */
   chain: number;
-  /** 베면서 내딛는 거리 (칸). */
+  /** 베면서 내딛는 거리 (칸)와, 내딛는 틱의 처음과 끝. */
   lunge: number;
+  step: [number, number];
   /** 맞는 순간 멈추는 틱. */
   stop: number;
-  leap?: { air: number };
+  /** 닿는 거리와 앞쪽의 반각 (라디안). */
+  reach: number;
+  arc: number;
+  /** 칼의 궤적이 남는 틱의 처음과 끝. */
+  trail: [number, number];
+  /** 바닥을 내리치는 공격인가 (닿는 순간 바닥에 충격이 인다). */
+  slam?: boolean;
 }
-const P: Blow[] = [
+/** 주인공의 이어 베기 다섯 번: 사선 베기, 가로 되베기, 회전 베기, 올려베기, 도약 내려찍기. */
+export const COMBO: Blow[] = [
+  { len: 16, hits: [5], chain: 9, lunge: 0.7, step: [1, 5], stop: 2, reach: 1.5, arc: 1.2, trail: [2, 8] },
+  { len: 16, hits: [5], chain: 9, lunge: 0.55, step: [1, 5], stop: 2, reach: 1.5, arc: 1.3, trail: [2, 8] },
+  { len: 23, hits: [5, 10], chain: 14, lunge: 1.0, step: [1, 10], stop: 2, reach: 1.55, arc: 3.2, trail: [2, 13] },
+  { len: 22, hits: [6], chain: 13, lunge: 0.5, step: [1, 6], stop: 3, reach: 1.5, arc: 1.1, trail: [3, 10] },
+  { len: 38, hits: [16], chain: 31, lunge: 1.3, step: [5, 16], stop: 6, reach: 2.0, arc: 1.5, trail: [10, 19], slam: true },
+];
+/** 공중 내려찍기: 잠깐 머무는 틱, 떨어지는 빠르기, 닿는 반경, 바닥에서 일어나는 틱, 멈추는 틱. */
+export const PLUNGE = { hang: 5, fall: 17, radius: 2.1, rise: 14, stop: 5 };
+
+// alles에서 가져온 동작 파일(moves.ts)이 읽는 값이다. 그 동작들은 쓰지 않지만 읽히기는 하므로 alles의 값을 그대로 둔다
+interface Old { len: number; hit: number; chain: number; lunge: number; stop: number; leap?: { air: number } }
+const OLD: Old[] = [
   { len: 17, hit: 6, chain: 12, lunge: 0.45, stop: 2 },
   { len: 17, hit: 6, chain: 12, lunge: 0.45, stop: 2 },
   { len: 24, hit: 10, chain: 21, lunge: 0.8, stop: 5 },
-  // 3, 4번은 alles의 활과 캔트립 자리다. 동작 파일이 읽으므로 남겨 둔다
   { len: 28, hit: 16, chain: 26, lunge: 0, stop: 0 },
   { len: 28, hit: 14, chain: 26, lunge: 0, stop: 0 },
 ];
-// 다른 무기의 동작은 아직 쓰지 않는다. 읽히기만 하도록 주인공의 값을 둔다
-export const STATS: Record<"player" | "goblin" | "archer" | "boss", { blows: Blow[] }> = { player: { blows: P }, goblin: { blows: P }, archer: { blows: P }, boss: { blows: P } };
+export const STATS: Record<"player" | "goblin" | "archer" | "boss", { blows: Old[] }> = { player: { blows: OLD }, goblin: { blows: OLD }, archer: { blows: OLD }, boss: { blows: OLD } };
 
-/** 움직임: 달리기와 걷기의 빠르기(1초에 몇 칸), 도는 빠르기(1초에 몇 라디안), 빨라지고 느려지는 정도. */
-export const MOVE = { run: 4.3, walk: 1.9, turn: 14, gain: 0.35 };
+/** 움직임: 걷기와 달리기의 빠르기(1초에 몇 칸), 도는 빠르기(1초에 몇 라디안), 빨라지고 느려지는 정도. */
+export const MOVE = { walk: 2.2, run: 4.8, turn: 14, gain: 0.35 };
+/** 뛰어오르기: 처음 빠르기와 중력 (높이 1칸쯤, 0.7초쯤 뜬다). */
+export const JUMP = { v: 6.4, g: 19 };
 /** 구르기: 길이(틱)와 가는 거리. */
-export const ROLL = { ticks: 12, dist: 3.3 };
+export const ROLL = { ticks: 12, dist: 3.4 };
 /** 받아치기 자세의 길이 (틱). */
 export const PARRY = { ticks: 12 };
-/** 검이 닿는 거리와 앞쪽의 반각(라디안), 검이 손에 남는 틱. */
-export const REACH = 1.75, ARC = 1.2, ARMED = 150;
+/** 검이 손에 남는 틱, 검이 사라지는 연출의 길이(틱), 공격이 가까운 표적을 스스로 향하는 거리. */
+export const ARMED = 105, DISMISS = 16, AIM = 3.6;
+/** 표적에게 파고들 때: 남겨 두는 거리(표적의 겉에서), 내려찍기가 남겨 두는 거리, 제 걸음보다 더 갈 수 있는 거리. */
+export const CLOSE = { keep: 0.62, slam: 0.9, more: 1.5 };
