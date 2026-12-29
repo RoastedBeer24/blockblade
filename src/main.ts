@@ -10,7 +10,7 @@ import { FxLayer, PX as FX_PX } from "./render/fx";
 import type { Model } from "./render/models";
 import { addLights, buildStage } from "./render/stage";
 import { createWorld, facing, step, turn, yawOf } from "./sim/game";
-import { LOCK } from "./sim/rules";
+import { DASH, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Event, type Input } from "./sim/types";
 
 type Kind = "lifir" | "lif";
@@ -68,7 +68,7 @@ function readInput(): Input {
   let mx = fx * f + rx * r, mz = fz * f + rz * r;
   const len = Math.hypot(mx, mz);
   if (len > 1) (mx /= len), (mz /= len);
-  const i: Input = { mx, mz, run: shiftAt >= 0, attack: attacking, ...tapped };
+  const i: Input = { mx, mz, run: shiftAt >= 0, attack: attacking, jumpHeld: held.has("Space"), ...tapped };
   tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = false;
   return i;
 }
@@ -138,8 +138,8 @@ if (!shot) {
 }
 
 // ---- 한 틱과 한 장
-const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!;
-const feet = () => new THREE.Vector3(world.hero.x, 0.02, world.hero.z);
+const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!, dashEl = document.getElementById("dash")!;
+const feet = () => new THREE.Vector3(world.hero.x, world.hero.y + 0.02, world.hero.z);
 /** 칼날이 화면에서 놓인 각도와 길이 (이펙트의 픽셀). 흩어지는 조각이 칼날을 따라 나오게 한다. */
 function bladeOnScreen(a: Actor): { at: THREE.Vector3; tilt: number; len: number } | null {
   const b = a.bladeAt();
@@ -157,17 +157,23 @@ function onEvents(events: Event[]): void {
       const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1, at = (y: number) => new THREE.Vector3(e.x - (ox / d) * 0.3, y, e.z - (oz / d) * 0.3);
       if (e.move === "skill" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 0.75 }), chase.jolt(0.14, true));
       else if (e.move === "skill" && e.n === 1) fx.spawn("melee/double-slash", at(0.62), { seed: hits, scale: 0.7, with: { palette: PAL.ice } });
-      fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: e.heavy ? 0.8 : 0.7 });
-      chase.jolt(e.heavy ? 0.07 : 0.03, e.heavy);
+      // 강공격은 불꽃도 흔들림도 가장 크다
+      const big = e.move === "heavy";
+      fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7 });
+      chase.jolt(big ? 0.2 : e.heavy ? 0.07 : 0.03, e.heavy);
     } else if (e.kind === "slam") {
-      fx.spawn("impacts/ground-slam", new THREE.Vector3(e.x, 0.02, e.z), { seed: world.tick, scale: 0.5 });
-      chase.jolt(0.12, true);
+      fx.spawn("impacts/ground-slam", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: 0.5 * e.power });
+      chase.jolt(0.12 * e.power, true);
     } else if (e.kind === "jump" || e.kind === "dash") fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.6 });
     else if (e.kind === "land") (hero?.land(), fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.7, with: { power: 1.5 } }));
     else if (e.kind === "draw" && hero) {
       const a = hero;
       a.summon();
       fx.spawn("summon", new THREE.Vector3(h.x + fx0 * 0.2, 0.6 + h.y, h.z + fz0 * 0.2), { seed: world.tick, scale: 0.6, follow: () => a.bladeAt()?.mid ?? feet() });
+    } else if (e.kind === "swing" && e.move === "heavy" && hero) {
+      // 강공격: 치켜드는 검으로 빛이 모여든다
+      const a = hero;
+      fx.spawn("summon", feet(), { seed: world.tick + 5, scale: 0.85, follow: () => a.bladeAt()?.tip ?? feet() });
     } else if (e.kind === "swing" && e.move === "skill" && hero) {
       // 무기 스킬: 세운 검으로 결정 조각이 크게 모여든다
       const a = hero;
@@ -200,12 +206,14 @@ function draw(dt: number, alpha: number): void {
   }
   skillEl.textContent = world.hero.cool > 0 ? `무기 스킬 ${(world.hero.cool * DT).toFixed(1)}초` : "무기 스킬 준비됨";
   skillEl.classList.toggle("wait", world.hero.cool > 0);
+  const pips = "◆".repeat(world.hero.dashes) + "◇".repeat(DASH.charges - world.hero.dashes);
+  if (dashEl.textContent !== `대시 ${pips}`) dashEl.textContent = `대시 ${pips}`;
   hero?.draw(world.hero, dt, alpha, world.stop > 0);
   // 허수아비: 맞은 쪽으로 기울었다가 몇 번 흔들리며 돌아온다
   world.dummies.forEach((d, i) => {
     const sway = dummies[i]?.bones.get("sway");
     if (!sway) return;
-    const t = (14 - d.flinch + (d.flinch > 0 && world.stop === 0 ? alpha : 0)) * DT, a = d.flinch > 0 ? 0.34 * Math.exp(-t * 5) * Math.cos(t * 22) : 0;
+    const t = (Math.round(14 + (d.power - 1) * 8) - d.flinch + (d.flinch > 0 && world.stop === 0 ? alpha : 0)) * DT, a = d.flinch > 0 ? 0.34 * Math.min(2, d.power) * Math.exp(-t * (5 / Math.sqrt(d.power))) * Math.cos(t * 22) : 0;
     // 허수아비가 돌아서 있으므로 밀린 방향을 그 몸의 방향으로 옮긴다
     const yaw = dummies[i].scene.rotation.y, lx = d.pushX * Math.cos(yaw) - d.pushZ * Math.sin(yaw), lz = d.pushX * Math.sin(yaw) + d.pushZ * Math.cos(yaw);
     sway.rotation.set(a * lz, 0, -a * lx);

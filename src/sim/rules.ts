@@ -28,10 +28,12 @@ export const COMBO: Blow[] = [
   { len: 22, hits: [6], chain: 13, lunge: 0.5, step: [1, 6], stop: 3, reach: 1.7, arc: 1.1, trail: [3, 10] },
   { len: 38, hits: [16], chain: 31, lunge: 1.3, step: [5, 16], stop: 6, reach: 2.2, arc: 1.5, trail: [10, 19], slam: true },
 ];
-/** 강공격 (돌진 일섬): 허리에 검을 모았다가 단숨에 파고들며 크게 긋는다. */
-export const HEAVY: Blow = { len: 32, hits: [10], chain: 21, lunge: 2.6, step: [7, 10], stop: 6, reach: 1.9, arc: 1.5, trail: [7, 15] };
+/** 강공격 (가르기): 두 손으로 검을 머리 뒤까지 치켜들어 힘을 모았다가, 뛰어들며 바닥까지 내리쪼갠다. 준비가 길고 한 방이 무겁다. */
+export const HEAVY: Blow = { len: 46, hits: [16], chain: 33, lunge: 1.7, step: [13, 16], stop: 9, reach: 2.3, arc: 1.4, trail: [12, 21], slam: true };
 /** 무기 스킬: 검에 빛을 모으고, 세 번 긋고, 찔러서 터뜨린다. cool은 다시 쓸 수 있을 때까지의 틱. */
 export const SKILL: Blow & { cool: number } = { len: 52, hits: [13, 17, 21, 31], chain: 40, lunge: 2.2, step: [9, 12], stop: 8, reach: 2.0, arc: 1.5, trail: [9, 34], cool: 240 };
+/** 대시 공격: 대시의 기세로 낮게 파고들며, 뒤로 늘어뜨린 검을 바닥을 스치듯 앞으로 올려 긋는다. */
+export const RUSH: Blow = { len: 24, hits: [5], chain: 11, lunge: 1.5, step: [1, 5], stop: 3, reach: 1.8, arc: 1.3, trail: [2, 10] };
 /** 공중 내려찍기: 잠깐 머무는 틱, 떨어지는 빠르기, 닿는 반경, 바닥에서 일어나는 틱, 멈추는 틱. */
 export const PLUNGE = { hang: 5, fall: 17, radius: 2.3, rise: 14, stop: 5 };
 
@@ -48,10 +50,10 @@ export const STATS: Record<"player" | "goblin" | "archer" | "boss", { blows: Old
 
 /** 움직임: 걷기와 달리기의 빠르기(1초에 몇 칸), 도는 빠르기(1초에 몇 라디안), 빨라지고 느려지는 정도. */
 export const MOVE = { walk: 2.5, run: 5.4, turn: 16, gain: 0.45 };
-/** 뛰어오르기: 처음 빠르기와 중력 (높이 1칸쯤, 0.7초쯤 뜬다). */
-export const JUMP = { v: 6.4, g: 19 };
-/** 대시: 길이(틱), 가는 거리, 뒤로 물러나는 거리, 다음 대시까지 쉬는 틱. */
-export const DASH = { ticks: 8, dist: 3.1, back: 2.3, rest: 5 };
+/** 뛰어오르기: 처음 빠르기와 중력 (높이 1.1칸쯤), 내려올 때 중력이 세지는 배수, 일찍 떼면 줄어드는 빠르기, 딛던 데서 벗어난 뒤에도 뛸 수 있는 틱. */
+export const JUMP = { v: 6.5, g: 19, fall: 1.4, cut: 2.4, coyote: 4 };
+/** 대시: 길이(틱), 가는 거리, 뒤로 물러나는 거리, 모아 둘 수 있는 횟수, 한 번이 채워지는 틱, 끝난 뒤 공격이 대시 공격으로 나가는 틱. */
+export const DASH = { ticks: 8, dist: 3.1, back: 2.3, charges: 2, fill: 45, rush: 7 };
 /** 받아치기 자세의 길이 (틱). */
 export const PARRY = { ticks: 12 };
 /** 검이 손에 남는 틱, 검이 사라지는 연출의 길이(틱), 공격이 가까운 표적을 스스로 향하는 거리, 고정한 표적을 향하는 거리. */

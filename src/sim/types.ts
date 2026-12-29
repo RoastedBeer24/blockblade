@@ -16,22 +16,28 @@ export interface Input {
   dodge: boolean;
   parry: boolean;
   jump: boolean;
+  /** 뛰어오르기를 누르고 있는가. 일찍 떼면 낮게 뛴다. */
+  jumpHeld: boolean;
   /** 강공격과 무기 스킬. */
   heavy: boolean;
   skill: boolean;
 }
-export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, heavy: false, skill: false };
+export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false };
 
 /** dash는 회피, plunge는 공중에서 내려찍기. */
 export type Mode = "free" | "attack" | "dash" | "parry" | "plunge";
-/** 공격의 종류: 이어 베기, 강공격, 무기 스킬. */
-export type Move = "combo" | "heavy" | "skill";
+/** 공격의 종류: 이어 베기, 강공격, 무기 스킬, 대시 공격. */
+export type Move = "combo" | "heavy" | "skill" | "rush";
 export interface Fighter {
   x: number;
   z: number;
-  /** 바닥에서 뜬 높이와 위로 가는 빠르기. */
+  /** 높이(훈련장의 바닥이 0)와 위로 가는 빠르기. 상자 위에 서 있으면 그 윗면의 높이다. */
   y: number;
   vy: number;
+  /** 떠 있는가, 딛고 있던 데서 벗어난 뒤에도 뛰어오를 수 있는 남은 틱, 이번 뛰어오르기를 낮게 끊었는가. */
+  air: boolean;
+  coyote: number;
+  cut: boolean;
   /** 보는 방향. 0이면 -Z를 보고, 보는 쪽은 (-sin, -cos)이다 (모델과 같다). */
   yaw: number;
   /** 지금의 빠르기 (1초에 몇 칸). */
@@ -46,10 +52,14 @@ export interface Fighter {
   queued: boolean;
   /** 검이 손에 남아 있는 틱. 0이면 검이 사라진다. */
   armed: number;
-  /** 대시의 방향, 뒤로 물러나는 대시인가, 다음 대시까지 남은 틱. */
+  /** 대시의 방향, 뒤로 물러나는 대시인가. */
   dashYaw: number;
   back: boolean;
-  dashRest: number;
+  /** 쓸 수 있는 대시의 횟수와, 다음 한 번이 채워질 때까지 남은 틱. */
+  dashes: number;
+  dashFill: number;
+  /** 대시가 끝난 뒤 공격이 대시 공격으로 나가는 남은 틱. */
+  rushOk: number;
   /** 이번 베기에서 내딛는 거리. */
   lunge: number;
   /** 내려찍기가 바닥에 닿은 틱 (닿기 전에는 -1). */
@@ -67,6 +77,8 @@ export interface Dummy {
   flinch: number;
   pushX: number;
   pushZ: number;
+  /** 마지막으로 맞은 세기. 셀수록 크게 흔들린다 (1이 가벼운 베기). */
+  power: number;
   hits: number;
 }
 export type Event =

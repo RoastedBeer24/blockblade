@@ -4,7 +4,7 @@
 
 import * as THREE from "three";
 import { blowOf } from "../sim/game";
-import { DISMISS, PLUNGE, SKILL } from "../sim/rules";
+import { DISMISS, HEAVY, PLUNGE, SKILL } from "../sim/rules";
 import { DT, TICK_HZ, type Fighter } from "../sim/types";
 import { loadModel, type Model } from "./models";
 import { Trail } from "./trail";
@@ -17,9 +17,9 @@ export const openModel = async (name: string): Promise<Model> => loadModel(await
 /** 한 걸음 한 바퀴가 제 속도로 도는 이동 속도. 이보다 빠르면 동작도 그만큼 빨라진다. */
 const PACE = { walk: 2.2, run: 4.4 };
 /** 규칙의 진행에 맞춰 트는 동작들. 나머지는 되풀이해 튼다. */
-const TIMED = /^(attack|heavy|skill|dash|backstep|parry|plunge|jump|fall|land)/;
+const TIMED = /^(attack|heavy|skill|rush|dash|backstep|parry|plunge|jump|fall|land)/;
 /** 한 팔에만 덮어씌우는 동작들. 온몸의 동작과 섞지 않고 따로 돌린다. */
-const LAYERS = ["carry", "dismiss"];
+const LAYERS = ["dismiss"];
 const ARM = ["armR", "foreR", "blade"];
 /** 검을 거두는 손짓에서 칼날이 흩어지기 시작하는 때와 다 흩어지는 때 (초). */
 const SCATTER = [7 * DT, 13 * DT];
@@ -37,7 +37,6 @@ export class Actor {
   readonly ghosts = new THREE.Group();
   private mixer: THREE.AnimationMixer;
   private layers = new Map<string, { mixer: THREE.AnimationMixer; action: THREE.AnimationAction }>();
-  private carryW = 0;
   private ghostT = 0;
   private actions = new Map<string, THREE.AnimationAction>();
   private weight = new Map<string, number>();
@@ -50,7 +49,7 @@ export class Actor {
   private dismissT = -1;
   private landT = 9;
   private fallT = 0;
-  private sword: { bone: THREE.Object3D; inner: THREE.Vector3; tip: THREE.Vector3; mid: THREE.Vector3; u: { uReveal: { value: number }; uFlash: { value: number } } } | null = null;
+  private sword: { bone: THREE.Object3D; root: THREE.Vector3; inner: THREE.Vector3; tip: THREE.Vector3; mid: THREE.Vector3; u: { uReveal: { value: number }; uFlash: { value: number } } } | null = null;
 
   constructor(private model: Model) {
     this.root.add(model.scene);
@@ -95,7 +94,7 @@ export class Actor {
       m.customProgramCacheKey = () => (lit ? "blade-body" : "blade-hull");
       mesh.material = m;
     }
-    this.sword = { bone, inner: at(near + (far - near) * 0.42), tip: at(far), mid: at(near + (far - near) * 0.55), u };
+    this.sword = { bone, root: at(near + (far - near) * 0.16), inner: at(near + (far - near) * 0.42), tip: at(far), mid: at(near + (far - near) * 0.55), u };
   }
 
   /** 검이 나타난다. */
@@ -169,7 +168,7 @@ export class Actor {
     if (!frozen) (this.summonT += dt), (this.landT += dt);
 
     // 무엇을 틀 것인가
-    const sec = (h.t + (frozen ? 0 : alpha)) * DT, air = h.mode === "free" && h.y > 0;
+    const sec = (h.t + (frozen ? 0 : alpha)) * DT, air = h.mode === "free" && h.air;
     let clip = h.armed > 0 ? "guard" : "idle", at: number | null = null, window: [number, number] | null = null;
     if (h.mode === "attack") (clip = h.move === "combo" ? `attack${h.combo + 1}` : h.move), (at = sec), (window = blowOf(h).trail);
     else if (h.mode === "dash") (clip = h.back ? "backstep" : "dash"), (at = sec);
@@ -179,10 +178,11 @@ export class Actor {
       const land = PLUNGE.hang + 4;
       (clip = "plunge"), (at = h.landed < 0 ? Math.min(sec, (land - 1) * DT) : (land + h.t - h.landed + (frozen ? 0 : alpha)) * DT), (window = [PLUNGE.hang, land + 2]);
     } else if (air) (clip = h.vy > 0 ? "jump" : "fall"), (at = h.vy > 0 ? sec : this.fallT);
-    else if (h.speed > 0.3) clip = h.speed > 3.6 ? "run" : "walk";
+    // 검을 든 채 걷고 달리는 동작은 따로 있다: 검을 몸 뒤로 눕혀 끌고, 검을 든 팔은 흔들지 않는다
+    else if (h.speed > 0.3) clip = (h.speed > 3.6 ? "run" : "walk") + (h.armed > 0 && this.actions.has("runArmed") ? "Armed" : "");
     else if (this.landT < 7 * DT) (clip = "land"), (at = this.landT);
     this.fallT = clip === "fall" ? this.fallT + (frozen ? 0 : dt) : 0;
-    if (!frozen) this.loopT += dt * (clip === "run" ? h.speed / PACE.run : clip === "walk" ? h.speed / PACE.walk : 1);
+    if (!frozen) this.loopT += dt * (clip.startsWith("run") ? h.speed / PACE.run : clip.startsWith("walk") ? h.speed / PACE.walk : 1);
     for (const [name, a] of this.actions) {
       const want = name === clip ? 1 : 0, rate = at === null ? 10 : 26;
       const w = this.weight.get(name)! + (want - this.weight.get(name)!) * Math.min(1, dt * rate);
@@ -203,7 +203,8 @@ export class Actor {
         else this.place(x, y, z, yaw);
         this.pose(clip, cont ? l.sec + (at! - l.sec) * f : at);
         this.root.updateMatrixWorld(true);
-        this.trail.add(s.bone.localToWorld(s.inner.clone()), s.bone.localToWorld(s.tip.clone()));
+        // 강공격은 칼날 전체가 굵은 띠를 남긴다
+        this.trail.add(s.bone.localToWorld((h.move === "heavy" && h.mode === "attack" ? s.root : s.inner).clone()), s.bone.localToWorld(s.tip.clone()));
       }
     } else {
       this.place(x, y, z, yaw);
@@ -212,10 +213,7 @@ export class Actor {
     Object.assign(l, { clip, sec: at ?? 0, x, y, z, yaw, trail: swinging });
     this.trail.update(frozen ? 0 : dt);
 
-    // 검을 든 채 걷거나 달릴 때: 오른팔이 검을 허리 옆에 눕혀 든다. 다리와 왼팔은 걷던 대로 움직인다
-    const going = this.dismissT >= 0, moving = clip === "walk" || clip === "run";
-    this.carryW += ((h.armed > 0 && moving && !going ? 1 : 0) - this.carryW) * Math.min(1, dt * 12);
-    this.layer("carry", this.loopT % (this.layers.get("carry")?.action.getClip().duration ?? 1), this.carryW < 0.01 ? 0 : this.carryW);
+    const going = this.dismissT >= 0;
     // 검을 거두는 손짓: 처음과 끝은 원래의 동작과 부드럽게 잇는다
     if (going) {
       const before = this.dismissT;
@@ -240,15 +238,15 @@ export class Actor {
     // 표정: 싸울 때는 눈매가 매섭고, 크게 내려칠 때는 소리친다. 가끔 눈을 깜빡인다
     this.blink -= dt;
     if (this.blink < -0.12) this.blink = 2.4 + Math.random() * 2.5;
-    const big = (b !== null && (h.move === "combo" ? h.combo === 4 : true) && h.t > b.step[0]) || (h.mode === "plunge" && h.t > PLUNGE.hang);
+    const big = (b !== null && (h.move === "combo" ? h.combo === 4 : h.move !== "rush") && h.t > b.step[0]) || (h.mode === "plunge" && h.t > PLUNGE.hang);
     const mood = big ? "shout" : h.mode === "attack" || h.mode === "parry" || h.mode === "plunge" ? "fight" : this.blink < 0 ? "blink" : "calm";
     for (const [name, bone] of this.model.bones) if (name.startsWith("face_")) bone.visible = name === `face_${mood}`;
     // 검: 싸울 때 손잡이부터 채워지며 나타나고, 거둘 때 칼끝부터 사라진다
     if (s) {
-      const going = this.dismissT >= 0, charged = h.mode === "attack" && h.move === "skill" && h.t < SKILL.hits[3] + 4;
+      const going = this.dismissT >= 0, charged = h.mode === "attack" && ((h.move === "skill" && h.t < SKILL.hits[3] + 4) || (h.move === "heavy" && h.t > 3 && h.t < HEAVY.hits[0] + 3));
       s.bone.visible = h.armed > 0 || going;
       s.u.uReveal.value = going ? 1 - Math.max(0, Math.min(1, (this.dismissT - SCATTER[0]) / (SCATTER[1] - SCATTER[0]))) : Math.min(1, this.summonT / SUMMON);
-      // 무기 스킬을 쓰는 동안은 칼날이 빛을 머금고 맥박처럼 뛴다
+      // 무기 스킬을 쓰는 동안과 강공격의 힘을 모으는 동안은 칼날이 빛을 머금고 맥박처럼 뛴다
       s.u.uFlash.value = going ? Math.max(0, Math.min(0.9, (this.dismissT - SCATTER[0] + 0.1) / 0.1)) : Math.max(charged ? 0.55 + 0.3 * Math.sin(h.t * 1.3) : 0, Math.max(0, 1 - this.summonT / 0.32) * 0.9);
     }
   }

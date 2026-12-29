@@ -9,7 +9,7 @@
 // 검은 주먹에 곧게 세워 쥔 모양이 0이다. x를 -90으로 하면 팔과 한 줄이 된다.
 //   검이 가리키는 쪽 = 팔 x + 팔꿈치 x + 90 + 검 x (0은 아래, 90은 앞, 180은 위, 270은 뒤).
 
-import { COMBO, DASH, DISMISS, HEAVY, PLUNGE, SKILL } from "../../sim/rules";
+import { COMBO, DASH, DISMISS, HEAVY, PLUNGE, RUSH, SKILL } from "../../sim/rules";
 import { TICK_HZ } from "../../sim/types";
 import type { AnimDef, BoneDef, Key } from "./types";
 
@@ -195,28 +195,33 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
     { at: DISMISS, pose: { armR: [0, 0, 5], foreR: [14, 0, 0], blade: [-108, 0, 0] }, ease: "io" },
   ], { plant: false });
 
-  // 달리기: 몸을 앞으로 기울이고 무릎을 높이 든다. 왼팔은 뒤로 덜 젖혀서 망토를 뚫지 않고, 망토는 뒤로 날리며 펄럭인다
-  const stride = (s: 1 | -1, t: number): Beat[] => {
-    const R = s > 0 ? "R" : "L", L = s > 0 ? "L" : "R";
-    // 왼팔(망토 쪽)은 앞으로만 크게 흔든다
-    const arm = (side: string, fwd: boolean): Pose => (side === "L" ? { armL: fwd ? [48, 0, -10] : [-14, 0, -16], foreL: [fwd ? 74 : 50, 0, 0] } : { armR: fwd ? [46, 0, 10] : [-40, 0, 14], foreR: [fwd ? 74 : 56, 0, 0] });
+  // 검을 든 채 걷고 달릴 때의 오른팔: 팔을 뒤로 뻗고 손목을 꺾어, 검을 몸 뒤로 거의 눕혀 끈다. 칼끝은 손보다 조금 낮고 바닥에는 닿지 않는다.
+  // 긴 검이라 손이 골반 높이에 있으면 칼끝을 아래로 내릴 수 없다 (바닥에 끌린다)
+  const CARRY: Pose = { armR: [-38, 0, 18], foreR: [8, 0, 0], blade: [-120, 0, -6] };
+  // 달리기: 몸을 앞으로 기울이고 무릎을 높이 든다. 왼팔은 뒤로 덜 젖혀서 망토를 뚫지 않고, 망토는 뒤로 날리며 펄럭인다.
+  // armed면 검을 든 달리기다: 오른 어깨를 뒤로 빼고 몸을 조금 틀어, 검을 든 팔은 거의 흔들지 않는다
+  const stride = (s: 1 | -1, t: number, armed: boolean): Beat[] => {
+    const R = s > 0 ? "R" : "L", L = s > 0 ? "L" : "R", twist = armed ? -14 : 0;
+    const left = (fwd: boolean): Pose => ({ armL: fwd ? [48, 0, -10] : [-14, 0, -16], foreL: [fwd ? 74 : 50, 0, 0] });
+    const right = (fwd: boolean): Pose => (armed ? { armR: [fwd ? -34 : -42, 0, 18], foreR: [fwd ? 12 : 6, 0, 0], blade: [fwd ? -118 : -124, 0, -6] } : { armR: fwd ? [46, 0, 10] : [-40, 0, 14], foreR: [fwd ? 74 : 56, 0, 0] });
     return [
       // 앞발이 닿는 순간
-      { at: t, pose: { tumble: [-4, 0, 0], body: [-17, -9 * s, 0], head: [11, 7 * s, 0], [`leg${R}`]: [50, 0, 0], [`shin${R}`]: [-24, 0, 0], [`leg${L}`]: [-38, 0, 0], [`shin${L}`]: [-62, 0, 0], ...arm(L, true), ...arm(R, false), cloakA: [-46, 0, -5], cloakB: [20, 0, 0] } as Pose, ease: "lin", up: 0.9 },
+      { at: t, pose: { tumble: [-4, 0, 0], body: [-17 - (armed ? 3 : 0), twist - (armed ? 5 : 9) * s, 0], head: [11, -twist + (armed ? 4 : 7) * s, 0], [`leg${R}`]: [50, 0, 0], [`shin${R}`]: [-24, 0, 0], [`leg${L}`]: [-38, 0, 0], [`shin${L}`]: [-62, 0, 0], ...left(s < 0), ...right(s > 0 ? false : true), cloakA: [-46, 0, -5], cloakB: [20, 0, 0] } as Pose, ease: "lin", up: 0.9 },
       // 몸이 그 발 위를 지나며 가라앉고, 뒷발이 접혀 올라온다
-      { at: t + 4, pose: { tumble: [-4, 0, 0], body: [-20, 0, 0], head: [13, 0, 0], [`leg${R}`]: [4, 0, 0], [`shin${R}`]: [-26, 0, 0], [`leg${L}`]: [24, 0, 0], [`shin${L}`]: [-104, 0, 0], cloakA: [-36, 0, -9], cloakB: [-8, 0, 0] } as Pose, ease: "lin", up: 0 },
+      { at: t + 4, pose: { tumble: [-4, 0, 0], body: [-20 - (armed ? 3 : 0), twist, 0], head: [13, -twist, 0], [`leg${R}`]: [4, 0, 0], [`shin${R}`]: [-26, 0, 0], [`leg${L}`]: [24, 0, 0], [`shin${L}`]: [-104, 0, 0], cloakA: [-36, 0, -9], cloakB: [-8, 0, 0] } as Pose, ease: "lin", up: 0 },
     ];
   };
-  const run = A("run", 16, "loop", [...stride(1, 0), ...stride(-1, 8), ...stride(1, 16).slice(0, 1)]);
-  // 검을 든 채 걷거나 달릴 때의 오른팔: 검을 뒤로 눕혀 허리 옆에 붙인다. 칼끝이 바닥에 끌리지 않는다. 오른팔에만 덮어씌운다
-  const CARRY: Pose = { armR: [-26, 0, 17], foreR: [38, 0, 0], blade: [-196, 0, -6] };
-  const carry = A("carry", 16, "loop", [
-    { at: 0, pose: CARRY },
-    { at: 4, pose: { armR: [-22, 0, 18], foreR: [42, 0, 0], blade: [-192, 0, -6] }, ease: "io" },
-    { at: 8, pose: CARRY, ease: "io" },
-    { at: 12, pose: { armR: [-22, 0, 18], foreR: [42, 0, 0], blade: [-192, 0, -6] }, ease: "io" },
-    { at: 16, pose: CARRY, ease: "io" },
-  ], { plant: false });
+  const runOf = (name: string, armed: boolean) => A(name, 16, "loop", [...stride(1, 0, armed), ...stride(-1, 8, armed), ...stride(1, 16, armed).slice(0, 1)]);
+  const run = runOf("run", false), runArmed = runOf("runArmed", true);
+  // 검을 든 걷기: 오른 어깨를 뒤로 빼고 검을 몸 뒤로 눕혀 든 채, 왼팔만 가볍게 흔들며 걷는다
+  const pace = (s: 1 | -1, t: number): Beat[] => {
+    const R = s > 0 ? "R" : "L", L = s > 0 ? "L" : "R";
+    return [
+      { at: t, pose: { tumble: [0, 0, 0], body: [-5, -13 - 3 * s, 0], head: [3, 12 + 2 * s, 0], [`leg${R}`]: [27, 0, 0], [`shin${R}`]: [-6, 0, 0], [`leg${L}`]: [-24, 0, 0], [`shin${L}`]: [-20, 0, 0], armL: [s > 0 ? -16 : 22, 0, -8], foreL: [s > 0 ? 14 : 28, 0, 0], armR: [-25 - 2 * s, 0, 15], foreR: [12, 0, 0], blade: [-152 - 2 * s, 0, -6], cloakA: [-9, 0, 0], cloakB: [-5, 0, 0] } as Pose, ease: "lin" },
+      { at: t + 6, pose: { tumble: [0, 0, 0], body: [-5, -13, 0], head: [3, 12, 0], [`leg${R}`]: [2, 0, 0], [`shin${R}`]: [-8, 0, 0], [`leg${L}`]: [14, 0, 0], [`shin${L}`]: [-46, 0, 0], cloakA: [-5, 0, 0], cloakB: [-9, 0, 0] } as Pose, ease: "lin" },
+    ];
+  };
+  const walkArmed = A("walkArmed", 24, "loop", [...pace(1, 0), ...pace(-1, 12), ...pace(1, 24).slice(0, 1)]);
 
   // 대시: 몸을 낮게 던지고 두 팔을 뒤로 뻗는다. 끝에서 달리는 자세로 풀린다
   const DT_ = DASH.ticks;
@@ -232,17 +237,36 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
     { at: DT_, pose: { ...GUARD, body: [-14, -20, 0], head: [10, 18, 0], legL: [34, 0, -5], shinL: [-52, 0, 0], legR: [-30, 0, 6], shinR: [-22, 0, 0], cloakA: [10, 0, 0], cloakB: [14, 0, 0] }, ease: "io", up: 0 },
   ]);
 
-  // 강공격 (돌진 일섬): 왼쪽 허리에 검을 모으고 깊이 웅크렸다가, 단숨에 파고들며 가로로 크게 긋고 그대로 버틴다
+  // 대시 공격: 낮게 파고든 채, 뒤로 늘어뜨린 검을 바닥을 스치듯 앞으로 올려 긋고 왼쪽 위로 뻗는다
+  const RH = RUSH.hits[0];
+  const rush = A("rush", RUSH.len, "hold", [
+    { at: 0, pose: { tumble: [-16, -12, 0], body: [-26, -30, 0], head: [24, 38, 0], armR: [-44, -10, 30], foreR: [8, 0, 0], blade: [-82, 0, 0], armL: [44, 20, -10], foreL: [50, 0, 0], legL: [58, 0, -4], shinL: [-62, 0, 0], legR: [-46, 0, 4], shinR: [-30, 0, 0], cloakA: [-44, 0, -6], cloakB: [10, 0, 0] } },
+    { at: RH - 2, pose: { tumble: [-18, -16, 0], body: [-28, -38, 0], head: [26, 48, 0], armR: [-54, -14, 34], foreR: [6, 0, 0], blade: [-80, 0, 0], armL: [50, 24, -10], legL: [64, 0, -4], shinL: [-72, 0, 0], legR: [-50, 0, 4], shinR: [-24, 0, 0] } },
+    { at: RH - 0.5, pose: { tumble: [-12, -4, 0], body: [-20, -8, 0], head: [16, 10, 0], armR: [24, -4, 26], foreR: [4, 0, 0], blade: [-70, 0, 0], armL: [10, 0, -30], foreL: [30, 0, 0] }, ease: "in" },
+    { at: RH, pose: { tumble: [-10, 2, 0], body: [-16, 6, 0], head: [12, -4, 0], armR: [84, -4, 10], foreR: [2, 0, 0], blade: [-66, 0, 0], armL: [-20, 0, -36], legR: [40, 0, 4], shinR: [-44, 0, 0], legL: [-30, 0, -4], shinL: [-20, 0, 0], cloakA: [-40, 0, 6], cloakB: [-10, 0, 0] }, ease: "lin" },
+    { at: RH + 1, pose: { tumble: [-4, 12, 0], body: [-6, 26, -4], head: [2, -22, 0], armR: [138, 30, 0], foreR: [6, 0, 0], blade: [-74, 0, 0], armL: [-34, 0, -44], cloakA: [-30, 0, 10], cloakB: [-24, 0, 0] }, ease: "lin" },
+    { at: RH + 4, pose: { tumble: [0, 18, 0], body: [4, 40, -6], head: [-8, -34, 0], armR: [164, 52, 0], foreR: [18, 0, 0], blade: [-70, 0, 0], armL: [-40, 0, -50], foreL: [20, 0, 0], legR: [50, 0, 4], shinR: [-58, 0, 0], legL: [-38, 0, -4], shinL: [-14, 0, 0], cloakA: [-10, 0, 6], cloakB: [-30, 0, 0] } },
+    { at: RUSH.len, pose: GUARD, ease: "io" },
+  ]);
+
+  // 강공격 (가르기): 두 손으로 검을 머리 뒤까지 치켜들고 몸을 활처럼 젖혀 힘을 모은다. 뛰어들며 바닥까지 내리쪼개고, 박힌 검을 뽑아 든다
   const HH = HEAVY.hits[0], HS = HEAVY.step[0];
-  const SHEATHED: Pose = { tumble: [0, 22, 0], body: [-26, 46, 4], head: [16, -62, 0], armR: [34, 74, 0], foreR: [62, 0, 0], blade: [-118, 0, 0], armL: [16, 26, -8], foreL: [70, 0, 0], legR: [58, 0, 6], shinR: [-84, 0, 0], legL: [-34, 0, -6], shinL: [-46, 0, 0], cloakA: [4, 0, 0], cloakB: [8, 0, 0] };
+  const HOIST: Pose = { tumble: [8, -10, 0], body: [20, -16, -4], head: [-12, 14, 0], armR: [176, 12, 6], foreR: [52, 0, 0], blade: [-66, 0, 0], armL: [172, -18, -6], foreL: [56, 0, 0], legL: [30, 0, -6], shinL: [-46, 0, 0], legR: [-26, 0, 6], shinR: [-34, 0, 0], cloakA: [16, 0, 0], cloakB: [14, 0, 0] };
+  const CLEAVE: Pose = { tumble: [-8, 8, 0], body: [-46, 10, 4], head: [30, -8, 0], armR: [50, 10, 0], foreR: [4, 0, 0], blade: [-64, 0, 0], armL: [48, -16, 0], foreL: [10, 0, 0], legL: [80, 0, -5], shinL: [-90, 0, 0], legR: [-48, 0, 6], shinR: [-48, 0, 0], cloakA: [-60, 0, 0], cloakB: [-30, 0, 0] };
   const heavy = A("heavy", HEAVY.len, "hold", [
-    { at: 0, pose: SHEATHED },
-    { at: HS - 1, pose: { ...SHEATHED, tumble: [0, 28, 0], body: [-32, 54, 5], head: [20, -74, 0], armR: [30, 84, 0], foreR: [70, 0, 0], legR: [64, 0, 6], shinR: [-96, 0, 0], legL: [-38, 0, -6], shinL: [-54, 0, 0] } },
-    { at: HH - 1, pose: { tumble: [-6, 12, 0], body: [-16, 22, 2], head: [10, -30, 0], armR: [76, 44, 0], foreR: [10, 0, 0], blade: [-84, 0, 0], armL: [-10, 0, -30], foreL: [30, 0, 0], legL: [50, 0, -4], shinL: [-44, 0, 0], legR: [-36, 0, 5], shinR: [-30, 0, 0], cloakA: [-40, 0, 0], cloakB: [-10, 0, 0] }, ease: "in", up: 0.8 },
-    { at: HH, pose: { tumble: [-6, -6, 0], body: [-12, -8, 0], head: [6, 8, 0], armR: [88, -6, 0], foreR: [2, 0, 0], blade: [-86, 0, 0], armL: [-24, 0, -44], foreL: [20, 0, 0], legL: [58, 0, -4], shinL: [-56, 0, 0], legR: [-46, 0, 5], shinR: [-14, 0, 0], cloakA: [-48, 0, 6], cloakB: [-16, 0, 0] }, ease: "lin" },
-    { at: HH + 1, pose: { tumble: [-4, -22, 0], body: [-8, -40, -3], head: [2, 40, 0], armR: [92, -62, 0], blade: [-84, 0, 0], armL: [-30, 0, -52], cloakA: [-40, 0, 10], cloakB: [-26, 0, 0] }, ease: "lin" },
-    { at: HH + 4, pose: { tumble: [0, -30, 0], body: [-6, -56, -5], head: [0, 62, 0], armR: [98, -104, 0], foreR: [6, 0, 0], blade: [-80, 0, 0], armL: [-34, 0, -56], foreL: [16, 0, 0], legL: [64, 0, -4], shinL: [-70, 0, 0], legR: [-52, 0, 5], shinR: [-20, 0, 0], cloakA: [-16, 0, 8], cloakB: [-34, 0, 0] } },
-    { at: HEAVY.chain, pose: { tumble: [0, -30, 0], body: [-8, -54, -5], head: [2, 60, 0], armR: [92, -100, 0], foreR: [8, 0, 0], blade: [-84, 0, 0], armL: [-30, 0, -50], legL: [62, 0, -4], shinL: [-68, 0, 0], legR: [-50, 0, 5], shinR: [-22, 0, 0], cloakA: [-4, 0, 0], cloakB: [-8, 0, 0] }, ease: "io" },
+    // 검을 뒤로 돌려 올린다
+    { at: 0, pose: { ...GUARD, body: [-10, -26, 0], armR: [-30, -10, 20], foreR: [20, 0, 0], blade: [-130, 0, 0], armL: [30, 10, -10] } },
+    { at: 5, pose: { ...HOIST, tumble: [2, -8, 0], body: [8, -20, -4], head: [-4, 16, 0], armR: [150, 4, 10], foreR: [70, 0, 0], armL: [140, -20, -8], foreL: [76, 0, 0] }, ease: "io" },
+    // 끝까지 치켜들고 버틴다. 몸이 더 젖혀지고 무릎이 깊어진다
+    { at: 9, pose: HOIST },
+    { at: HS - 1, pose: { ...HOIST, tumble: [10, -12, 0], body: [24, -18, -5], head: [-14, 16, 0], armR: [182, 12, 6], foreR: [58, 0, 0], armL: [178, -18, -6], foreL: [62, 0, 0], legL: [38, 0, -6], shinL: [-62, 0, 0], legR: [-30, 0, 6], shinR: [-46, 0, 0] } },
+    // 뛰어들며 내리친다
+    { at: HH - 1.5, pose: { tumble: [0, -2, 0], body: [4, -4, 0], head: [-2, 4, 0], armR: [150, 8, 0], foreR: [20, 0, 0], blade: [-76, 0, 0], armL: [146, -16, 0], foreL: [26, 0, 0], legL: [56, 0, -5], shinL: [-70, 0, 0], legR: [-20, 0, 6], shinR: [-60, 0, 0], cloakA: [10, 0, 0], cloakB: [20, 0, 0] }, ease: "in", up: 4.5 },
+    { at: HH, pose: CLEAVE, ease: "lin", up: 0 },
+    { at: HH + 2, pose: { ...CLEAVE, body: [-54, 10, 4], head: [36, -8, 0], armR: [42, 10, 0], armL: [40, -16, 0], cloakA: [-20, 0, 0], cloakB: [-40, 0, 0] } },
+    { at: HH + 8, pose: { ...CLEAVE, body: [-48, 10, 4], cloakA: [-4, 0, 0], cloakB: [-10, 0, 0] }, ease: "io" },
+    // 박힌 검을 비틀어 뽑는다
+    { at: HEAVY.chain - 3, pose: { ...CLEAVE, tumble: [-4, 0, 0], body: [-36, -8, 0], head: [24, 8, 0], armR: [60, -6, 6], blade: [-74, 0, 0], armL: [20, 0, -20], foreL: [30, 0, 0], legL: [70, 0, -5], shinL: [-84, 0, 0], cloakA: [-4, 0, 0], cloakB: [-6, 0, 0] }, ease: "io" },
     { at: HEAVY.len, pose: GUARD, ease: "io" },
   ]);
 
@@ -277,7 +301,7 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
 
   // 옷자락이 따로 달린 모델(리프의 코트 자락)은 망토를 따라 움직인다
   const known = new Set(bones.map((b) => b.name)), scale = (k: Key[] | undefined, f: number): Key[] | undefined => k?.map(([t, x, y, z]) => [t, x * f, y * f, z * f]);
-  return [guard, cut1, cut2, spin, rise, slam, plunge, jump, fall, land, dismiss, run, carry, dash, backstep, heavy, skill].map((a) => {
+  return [guard, cut1, cut2, spin, rise, slam, plunge, jump, fall, land, dismiss, run, runArmed, walkArmed, dash, backstep, rush, heavy, skill].map((a) => {
     const t = { ...a.tracks };
     // 망토는 어깨에서 통째로 들리므로 크게 돌리면 판자처럼 뻗는다. mantle로 적은 값은 덜 들리게 한다. cloak으로 적은 값은 그대로 쓴다
     if (t.mantleA) t.mantleA = { rot: scale(t.mantleA.rot, 0.4) };

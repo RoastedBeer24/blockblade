@@ -42,7 +42,8 @@
 - 직접 그린 이펙트는 `src/art/fx/`에 있다: 검이 나타날 때(`summon`), 흩어질 때(`shards`), 칼의 궤적 무늬(`slash-trail`), 발밑 먼지(`dust-puff`, alles의 것).
 - 칼의 궤적은 `src/render/trail.ts`다. 공격마다 궤적이 남는 틱은 `rules.ts`의 `trail`에 적는다.
 - 훈련장에 물건을 놓거나 옮길 때는 `src/sim/arena.ts`를 고친다. 화면(`stage.ts`)과 부딪힘(`BLOCKS`)이 그 값을 함께 쓴다.
-- 한 팔에만 덮어씌우는 동작(검을 든 채 달리기 `carry`, 검을 거두기 `dismiss`)은 `actor.ts`의 `LAYERS`에 이름을 넣는다.
+- 한 팔에만 덮어씌우는 동작(검을 거두기 `dismiss`)은 `actor.ts`의 `LAYERS`에 이름을 넣는다. 걷고 달리는 동작에는 쓰지 않는다 (몸과 따로 논다). 검을 든 걷기와 달리기는 `walkArmed`, `runArmed`로 따로 있다.
+- `npm test`에는 조작을 아무렇게나 넣어 보는 시험이 들어 있다. 규칙을 고치면 벽과 상자를 뚫는지, 숫자가 어긋나는지를 이것이 잡는다.
 - 망토를 `mantleA`로 적으면 덜 들리게 줄여서 들어가고, `cloakA`로 적으면 적은 값 그대로 들어간다 (달리기, 대시).
 - `npm run play -- side`는 이어 베기를 옆에서, `combo`는 게임의 카메라로 찍는다. 이어지는 장면은 한 장에 모인다 (왼쪽 위부터).
 - 훈련장의 바닥과 벽은 `src/render/stage.ts`가 코드로 칠한다 (한 칸에 32픽셀).
