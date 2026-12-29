@@ -537,7 +537,7 @@ function draw(dt: number, alpha: number): void {
 }
 
 // ---- 지구의 지도: 오른쪽 위의 작은 그림. 바탕은 한 번만 그리고, 주인공의 자리만 그때그때 얹는다
-const MAP = 1.05, mapBase = document.createElement("canvas");
+const MAP = 2, mapBase = document.createElement("canvas");
 function paintMap(): void {
   const W = Math.round(DW * MAP), H = Math.round(DD * MAP), at = (x: number, z: number): [number, number] => [(x + DW / 2) * MAP, (z + DD / 2) * MAP];
   if (mapBase.width !== W) {
@@ -549,7 +549,7 @@ function paintMap(): void {
     for (const l of LOTS) rect(l, "#3f6a48");
     for (const p of PAVED) rect(p, p.kind === "walk" ? "#9aa0a8" : p.kind === "path" ? "#b8a078" : p.kind === "court" ? "#8a5a4a" : "#a8b0bc");
     for (const b of BUILDINGS) for (const p of b.parts) rect({ x0: p.x - p.hw, x1: p.x + p.hw, z0: p.z - p.hd, z1: p.z + p.hd }, b.id === "training" ? "#6fe3f5" : b.style === "shop" ? "#d8a878" : b.style === "dorm" ? "#c8b89c" : "#e0e6ee");
-    rect({ x0: PLAZA.x - 3, x1: PLAZA.x + 3, z0: PLAZA.z - 3, z1: PLAZA.z + 3 }, "#8a2030");
+    rect({ x0: PLAZA.x - 2.5, x1: PLAZA.x + 2.5, z0: PLAZA.z - 2.5, z1: PLAZA.z + 2.5 }, "#8a2030");
     rect({ x0: GATE.x - GATE.span - 2, x1: GATE.x + GATE.span + 2, z0: GATE.z - 1, z1: GATE.z + 1 }, "#edc866");
     g.strokeStyle = "#6fe3f5";
     g.setLineDash([3, 3]);

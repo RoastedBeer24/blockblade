@@ -1,103 +1,92 @@
 // 위그드라실 본부 지구의 배치. 규칙(부딪힘, 문)과 화면(src/render/district.ts)과 지도가 같은 값을 쓴다.
-// 작은 도시에 가까운 캠퍼스다. 찻길이 지구를 몇 개의 터(lot)로 가른다: 가운데 녹지와 본부의 건물들이 있는 북쪽의 큰 터,
-// 남서쪽의 숙소 터, 남동쪽의 민간 상점 터, 그리고 둘레를 두른 좁은 풀밭 띠.
+// 작은 캠퍼스다. 걸어서 금방 닿는 거리에 모든 것이 모여 있다 (끝에서 끝까지 달려서 십몇 초).
+// 찻길은 둘뿐이다: 지구를 동서로 가로지르는 길과, 거기서 남쪽의 관문으로 내려가는 길. 이 둘이 지구를 세 터(lot)로 가른다:
+// 본부의 건물들이 녹지를 둘러싼 북쪽의 큰 터, 남서쪽의 숙소 터, 남동쪽의 민간 상점 터.
 // 터는 찻길보다 한 뼘 높고, 찻길에 닿은 가장자리에는 인도가 깔린다. 찻길은 터 사이에 남은 자리다 (겹쳐 깔지 않는다).
-// 장벽은 없다. 둘레의 풀밭 띠 바깥 가장자리가 경계이고, 그 너머는 길 하나를 건너 바로 도시다.
+// 장벽은 없다. 터의 바깥 가장자리가 경계이고, 그 너머는 길 하나를 건너 바로 도시다.
 // 북쪽이 -Z, 동쪽이 +X. 한 칸은 1미터쯤으로 잡는다: 주인공의 키가 1.75칸, 한 층이 3.2칸, 문의 높이가 2.3칸이다.
 
 import type { Block } from "./arena";
 
 /** 지구의 반쪽 크기 (경계까지). */
-export const HX = 92, HZ = 72;
+export const HX = 44, HZ = 39;
 export const DW = HX * 2, DD = HZ * 2;
 /** 주인공이 다닐 수 있는 안쪽. 경계선의 바로 안이다. */
 export const DISTRICT_BOUNDS = { x0: -HX + 0.5, x1: HX - 0.5, z0: -HZ + 0.5, z1: HZ - 0.5 };
 /** 한 층의 높이, 터가 찻길보다 높은 만큼 (턱), 인도의 너비 (칸). */
 export const FLOOR = 3.2, CURB = 0.12, WALK = 2.6;
+/** 동서로 가로지르는 찻길(z의 범위)과, 관문으로 내려가는 찻길(x의 범위). */
+export const STREET = { z0: 3, z1: 11 }, AVENUE = { x0: -4, x1: 4 };
 
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 const rect = (x0: number, x1: number, z0: number, z1: number): Rect => ({ x0, x1, z0, z1 });
 const within = (r: Rect, x: number, z: number, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
 
 export type Side = "n" | "s" | "e" | "w";
-/** 터: 찻길로 둘러싸인 땅. belt는 둘레의 풀밭 띠다. walk는 인도가 깔리는 가장자리 (찻길에 닿은 쪽). */
+/** 터: 찻길과 경계로 둘러싸인 땅. walk는 인도가 깔리는 가장자리 (찻길에 닿은 쪽). */
 export interface Lot extends Rect { id: string; kind: "campus" | "dorm" | "shop" | "belt"; walk: Side[] }
 export const LOTS: Lot[] = [
-  { id: "campus", kind: "campus", ...rect(-76, 76, -56, 6), walk: ["n", "s", "e", "w"] },
-  { id: "dorms", kind: "dorm", ...rect(-76, -4, 14, 56), walk: ["n", "s", "e", "w"] },
-  { id: "shops", kind: "shop", ...rect(4, 76, 14, 56), walk: ["n", "s", "e", "w"] },
-  { id: "belt-n", kind: "belt", ...rect(-HX, HX, -HZ, -64), walk: ["s"] },
-  { id: "belt-sw", kind: "belt", ...rect(-HX, -4, 64, HZ), walk: ["n", "e"] },
-  { id: "belt-se", kind: "belt", ...rect(4, HX, 64, HZ), walk: ["n", "w"] },
-  { id: "belt-wn", kind: "belt", ...rect(-HX, -84, -64, 6), walk: ["e", "s"] },
-  { id: "belt-ws", kind: "belt", ...rect(-HX, -84, 14, 64), walk: ["e", "n"] },
-  { id: "belt-en", kind: "belt", ...rect(84, HX, -64, 6), walk: ["w", "s"] },
-  { id: "belt-es", kind: "belt", ...rect(84, HX, 14, 64), walk: ["w", "n"] },
+  { id: "campus", kind: "campus", ...rect(-HX, HX, -HZ, STREET.z0), walk: ["s"] },
+  { id: "dorms", kind: "dorm", ...rect(-HX, AVENUE.x0, STREET.z1, HZ), walk: ["n", "e"] },
+  { id: "shops", kind: "shop", ...rect(AVENUE.x1, HX, STREET.z1, HZ), walk: ["n", "w"] },
 ];
-/** 찻길의 가운뎃줄이 그어지는 구간. 길이 만나는 자리에서는 끊는다. */
+/** 찻길의 가운뎃줄이 그어지는 구간. 길이 만나는 자리에서는 끊는다. 앞의 셋이 지구 안이다. */
 export interface Lane { x0: number; z0: number; x1: number; z1: number }
+const MID = (STREET.z0 + STREET.z1) / 2;
 export const LANES: Lane[] = [
-  { x0: -76, z0: -60, x1: 76, z1: -60 },
-  { x0: -76, z0: 60, x1: -4, z1: 60 },
-  { x0: 4, z0: 60, x1: 76, z1: 60 },
-  { x0: -80, z0: -56, x1: -80, z1: 6 },
-  { x0: -80, z0: 14, x1: -80, z1: 56 },
-  { x0: 80, z0: -56, x1: 80, z1: 6 },
-  { x0: 80, z0: 14, x1: 80, z1: 56 },
-  { x0: -76, z0: 10, x1: -4, z1: 10 },
-  { x0: 4, z0: 10, x1: 76, z1: 10 },
-  { x0: 0, z0: 14, x1: 0, z1: 56 },
+  { x0: -HX, z0: MID, x1: AVENUE.x0, z1: MID },
+  { x0: AVENUE.x1, z0: MID, x1: HX, z1: MID },
+  { x0: 0, z0: STREET.z1, x1: 0, z1: HZ },
   // 지구의 밖으로 나가는 길 셋 (서쪽, 동쪽, 남쪽의 관문)
-  { x0: -260, z0: 10, x1: -84, z1: 10 },
-  { x0: 84, z0: 10, x1: 260, z1: 10 },
-  { x0: 0, z0: 64, x1: 0, z1: 230 },
+  { x0: -260, z0: MID, x1: -HX, z1: MID },
+  { x0: HX, z0: MID, x1: 260, z1: MID },
+  { x0: 0, z0: HZ, x1: 0, z1: 230 },
 ];
-/** 건널목: 가운데의 자리와, 줄무늬가 x축을 따라 늘어서는가 (남북으로 뻗은 길을 건넌다). */
+/** 건널목: 가운데의 자리와, 줄무늬가 x축을 따라 늘어서는가 (남북으로 뻗은 길을 건넌다). 두 길이 만나는 자리의 세 갈래에 있다. */
 export const CROSSWALKS: { x: number; z: number; alongX: boolean }[] = [
-  ...[-80, 80].flatMap((x) => [{ x, z: 4.2, alongX: true }, { x, z: 15.8, alongX: true }, { x: x + (x < 0 ? 5.8 : -5.8), z: 10, alongX: false }]),
-  { x: -5.8, z: 10, alongX: false }, { x: 5.8, z: 10, alongX: false }, { x: 0, z: 15.8, alongX: true },
-  { x: 0, z: 54.2, alongX: true }, { x: -5.8, z: 60, alongX: false }, { x: 5.8, z: 60, alongX: false },
+  { x: AVENUE.x0 - 1.8, z: MID, alongX: false }, { x: AVENUE.x1 + 1.8, z: MID, alongX: false }, { x: 0, z: STREET.z1 + 1.8, alongX: true },
 ];
 
 /** 포장한 바닥의 종류: 인도, 걷는 길(따뜻한 벽돌), 광장의 큰 돌, 훈련 마당의 바닥. */
 export type Paving = "walk" | "path" | "plaza" | "court";
 export interface Paved extends Rect { kind: Paving }
 const band = (r: Lot, side: Side): Paved => ({ kind: "walk", ...(side === "n" ? rect(r.x0, r.x1, r.z0, r.z0 + WALK) : side === "s" ? rect(r.x0, r.x1, r.z1 - WALK, r.z1) : side === "w" ? rect(r.x0, r.x0 + WALK, r.z0, r.z1) : rect(r.x1 - WALK, r.x1, r.z0, r.z1)) });
+const path = (x0: number, x1: number, z0: number, z1: number): Paved => ({ kind: "path", ...rect(x0, x1, z0, z1) });
 /** 문장의 광장, 지휘동 앞의 단, 야외 훈련 마당, 의무동 옆의 쉼터. */
-export const PLAZA = { x: 0, z: -16, half: 8, rise: 0.2 };
-export const TERRACE = { x: 0, z: -38.3, hw: 9, hd: 1.7, rise: 0.6, steps: 3, tread: 0.6 };
-export const YARD: Rect = rect(-70, -44, -4.4, 2.6);
-export const REST: Rect = rect(44, 70, -4.4, 2.6);
+export const PLAZA = { x: 0, z: -11, half: 5, rise: 0.2 };
+export const TERRACE = { x: 0, z: -25.4, hw: 6, hd: 1.1, rise: 0.45, steps: 3, tread: 0.5 };
+export const YARD: Rect = rect(-38.5, -24.5, -4.5, -0.3);
+export const REST: Rect = rect(24.5, 38.5, -4.5, -0.3);
+/** 길의 너비의 절반, 녹지의 둘레 길이 놓인 x, 건물 앞을 가로지르는 길의 z, 인도의 안쪽 가장자리. */
+const PW = 1.2, RING = 20.2, FRONT = { z0: -23.3, z1: -20.9 }, SOUTH = STREET.z0 - WALK, COURT = -24.25;
 export const PAVED: Paved[] = [
   ...LOTS.flatMap((l) => l.walk.map((s) => band(l, s))),
-  // 북쪽의 큰 터: 건물 앞을 가로지르는 길, 녹지의 둘레와 열십자, 문에서 나오는 길
-  // (건물 앞을 가로지르는 길은 양 끝에서 터의 인도에 닿는다)
-  { kind: "path", ...rect(-73.4, 73.4, -35.4, -32.4) },
-  { kind: "path", ...rect(-39.5, -36.5, -35.4, 3.4) },
-  { kind: "path", ...rect(36.5, 39.5, -35.4, 3.4) },
-  { kind: "path", ...rect(-1.5, 1.5, -32.4, 3.4) },
-  { kind: "path", ...rect(-36.5, 36.5, -17.5, -14.5) },
-  { kind: "path", ...rect(-44, -39.5, -19.5, -16.5) },
-  { kind: "path", ...rect(39.5, 44, -19.5, -16.5) },
-  { kind: "path", ...rect(-59.5, -56.5, -38, -35.4) },
-  // 정비동의 셔터 앞: 차가 드나드는 포장한 마당
-  { kind: "walk", ...rect(-69.4, -46.6, -38, -35.4) },
-  { kind: "path", ...rect(56.5, 59.5, -38, -35.4) },
-  { kind: "path", ...rect(-9, 9, -36.6, -35.4) },
+  // 북쪽의 큰 터: 건물 앞을 가로지르는 길 (양 끝은 정비동과 연구동의 앞마당에 닿는다), 녹지의 둘레와 열십자, 문에서 나오는 길
+  path(-37, 37, FRONT.z0, FRONT.z1),
+  { kind: "walk", ...rect(-37, -24, -26, FRONT.z0) },
+  { kind: "walk", ...rect(24, 37, -26, FRONT.z0) },
+  path(-RING - PW, -RING + PW, FRONT.z1, SOUTH),
+  path(RING - PW, RING + PW, FRONT.z1, SOUTH),
+  path(-PW, PW, FRONT.z1, SOUTH),
+  path(-RING + PW, RING - PW, PLAZA.z - PW, PLAZA.z + PW),
+  path(-23.5, -RING - PW, PLAZA.z - PW, PLAZA.z + PW),
+  path(RING + PW, 23.5, PLAZA.z - PW, PLAZA.z + PW),
   { kind: "plaza", ...rect(PLAZA.x - PLAZA.half, PLAZA.x + PLAZA.half, PLAZA.z - PLAZA.half, PLAZA.z + PLAZA.half) },
   { kind: "court", ...YARD },
   { kind: "plaza", ...REST },
   // 훈련 마당과 쉼터는 녹지 둘레의 길로 이어진다
-  { kind: "path", ...rect(-44, -39.5, -2.4, 0.6) },
-  { kind: "path", ...rect(39.5, 44, -2.4, 0.6) },
-  // 숙소 터: 두 줄 사이의 안뜰을 지나는 길과 문 앞의 길
-  { kind: "path", ...rect(-73.4, -6.6, 33.5, 36.5) },
-  ...[-61, -40, -19].flatMap((x) => [{ kind: "path" as const, ...rect(x - 1.3, x + 1.3, 29, 33.5) }, { kind: "path" as const, ...rect(x - 1.3, x + 1.3, 36.5, 41) }]),
-  // 상점 터: 두 줄 사이의 걷는 거리. 가게의 뒤는 인도가 뒷문까지 닿는다
-  { kind: "plaza", ...rect(6.6, 73.4, 30, 40) },
-  { kind: "walk", ...rect(6.6, 73.4, 16.6, 19) },
-  { kind: "walk", ...rect(6.6, 73.4, 51, 53.4) },
+  path(YARD.x1, -RING - PW, -3.6, -1.2),
+  path(RING + PW, REST.x0, -3.6, -1.2),
+  // 숙소 터: 두 동 사이의 안뜰을 지나는 길, 문 앞의 길, 안뜰 끝의 작은 마당
+  path(COURT - PW, COURT + PW, STREET.z1 + WALK, 34.4),
+  path(-30, COURT - PW, 23.8, 26.2),
+  path(COURT + PW, -18.5, 23.8, 26.2),
+  { kind: "plaza", ...rect(COURT - 3.5, COURT + 3.5, 34.4, 37.4) },
+  // 상점 터: 두 줄 사이의 걷는 거리. 북쪽 줄의 뒤는 인도에 바로 닿는다
+  { kind: "plaza", ...rect(AVENUE.x1 + WALK, 42, 20.8, 27.8) },
 ];
+/** 꽃밭: 건물 앞길의 녹지 쪽 가장자리. */
+export const BEDS: Rect[] = [rect(-18, -2.6, -20.7, -20), rect(2.6, 18, -20.7, -20)];
 
 /** 건물의 겉모습. 화면이 이 이름으로 벽의 무늬를 고른다. */
 export type Style = "command" | "training" | "workshop" | "research" | "medical" | "dorm" | "shop";
@@ -113,16 +102,19 @@ export interface Building {
   /** 민간의 가게는 차양과 간판의 색이 저마다 다르다. */
   tint?: string;
 }
-const DORM_X = [-61, -40, -19], SHOP_X = [13, 26.3, 39.6, 52.9, 66.2];
-const SHOPS = ["식당", "카페", "잡화점", "서점", "편의점", "꽃집", "빵집", "수리점", "약국", "옷가게"], TINTS = ["#b8503a", "#3a6eb8", "#b88a36", "#3f8a5e", "#7a52b4", "#b8527c", "#b86a3a", "#4f7c8c", "#3f988a", "#9c52ac"];
+const SHOP_X = [11.4, 24.3, 37.2];
+const SHOPS = ["식당", "카페", "잡화점", "서점", "편의점", "꽃집"], TINTS = ["#b8503a", "#3a6eb8", "#b88a36", "#3f8a5e", "#7a52b4", "#b8527c"];
 export const BUILDINGS: Building[] = [
-  { id: "command", name: "지휘동", style: "command", parts: [{ x: 0, z: -46, hw: 20, hd: 6, floors: 6 }, { x: -31, z: -45.5, hw: 11, hd: 5, floors: 4 }, { x: 31, z: -45.5, hw: 11, hd: 5, floors: 4 }], door: { x: 0, z: -40, side: "s" } },
-  { id: "training", name: "훈련동", style: "training", parts: [{ x: -57, z: -18, hw: 13, hd: 12, floors: 3 }], door: { x: -44, z: -18, side: "e" } },
-  { id: "workshop", name: "정비동", style: "workshop", parts: [{ x: -58, z: -45, hw: 12, hd: 7, floors: 2 }], door: { x: -58, z: -38, side: "s" } },
-  { id: "research", name: "연구동", style: "research", parts: [{ x: 58, z: -45, hw: 12, hd: 7, floors: 4 }], door: { x: 58, z: -38, side: "s" } },
-  { id: "medical", name: "의무동", style: "medical", parts: [{ x: 57, z: -18, hw: 13, hd: 12, floors: 3 }], door: { x: 44, z: -18, side: "w" } },
-  ...DORM_X.flatMap((x, k) => [0, 1].map((row) => ({ id: `dorm${row * 3 + k}`, name: `숙소 ${"가나다라마바"[row * 3 + k]}동`, style: "dorm" as const, parts: [{ x, z: row ? 46 : 24, hw: 9, hd: 5, floors: 4 }], door: { x, z: row ? 41 : 29, side: (row ? "n" : "s") as Side } }))),
-  ...SHOP_X.flatMap((x, k) => [0, 1].map((row) => ({ id: `shop${row * 5 + k}`, name: SHOPS[row * 5 + k], style: "shop" as const, parts: [{ x, z: row ? 45.5 : 24.5, hw: 5.8, hd: 5.5, floors: 1 + ((k + row) % 2) }], door: { x, z: row ? 40 : 30, side: (row ? "n" : "s") as Side }, tint: TINTS[row * 5 + k] }))),
+  { id: "command", name: "지휘동", style: "command", parts: [{ x: 0, z: -31, hw: 10, hd: 4.5, floors: 5 }, { x: -14.5, z: -30.5, hw: 4.5, hd: 3.5, floors: 3 }, { x: 14.5, z: -30.5, hw: 4.5, hd: 3.5, floors: 3 }], door: { x: 0, z: -26.5, side: "s" } },
+  { id: "training", name: "훈련동", style: "training", parts: [{ x: -31, z: -11, hw: 7.5, hd: 6.5, floors: 3 }], door: { x: -23.5, z: -11, side: "e" } },
+  { id: "workshop", name: "정비동", style: "workshop", parts: [{ x: -30.5, z: -30.5, hw: 7, hd: 4.5, floors: 2 }], door: { x: -30.5, z: -26, side: "s" } },
+  { id: "research", name: "연구동", style: "research", parts: [{ x: 30.5, z: -30.5, hw: 7, hd: 4.5, floors: 3 }], door: { x: 30.5, z: -26, side: "s" } },
+  { id: "medical", name: "의무동", style: "medical", parts: [{ x: 31, z: -11, hw: 7.5, hd: 6.5, floors: 3 }], door: { x: 23.5, z: -11, side: "w" } },
+  // 숙소 두 동이 안뜰을 사이에 두고 마주 본다
+  { id: "dorm0", name: "숙소 가동", style: "dorm", parts: [{ x: -35.5, z: 25, hw: 5.5, hd: 9, floors: 4 }], door: { x: -30, z: 25, side: "e" } },
+  { id: "dorm1", name: "숙소 나동", style: "dorm", parts: [{ x: -13, z: 25, hw: 5.5, hd: 9, floors: 4 }], door: { x: -18.5, z: 25, side: "w" } },
+  // 가게 여섯 곳이 걷는 거리를 사이에 두고 세 곳씩 마주 본다
+  ...SHOP_X.flatMap((x, k) => [0, 1].map((row) => ({ id: `shop${row * 3 + k}`, name: SHOPS[row * 3 + k], style: "shop" as const, parts: [{ x, z: row ? 31.4 : 17.2, hw: 4.8, hd: 3.6, floors: 1 + ((k + row) % 2) }], door: { x, z: row ? 27.8 : 20.8, side: (row ? "n" : "s") as Side }, tint: TINTS[row * 3 + k] }))),
 ];
 /** 문에서 밖으로 d만큼 나온 자리와, 문에서 밖을 보는 방향. */
 export function doorSpot(b: Building, d = 0): { x: number; z: number; yaw: number } {
@@ -132,12 +124,12 @@ export function doorSpot(b: Building, d = 0): { x: number; z: number; yaw: numbe
   if (side === "s") return { x, z: z + d, yaw: Math.PI };
   return { x, z: z - d, yaw: 0 };
 }
-/** 관문: 남쪽으로 나가는 길 위에 선 문틀. 기둥은 길 양옆의 풀밭 띠에 선다. */
-export const GATE = { x: 0, z: 67, span: 5.2, post: 0.9, height: 6 };
+/** 관문: 남쪽으로 나가는 길 위에 선 문틀. 기둥은 길 양옆의 인도에 선다. */
+export const GATE = { x: 0, z: 37, span: 5.2, post: 0.9, height: 6 };
 /** 길이 경계를 지나는 자리 (서쪽, 동쪽, 남쪽). 바닥에 경계의 줄이 그어진다. */
-export const EXITS: Rect[] = [rect(-HX - 0.2, -HX + 0.2, 6, 14), rect(HX - 0.2, HX + 0.2, 6, 14), rect(-4, 4, HZ - 0.2, HZ + 0.2)];
+export const EXITS: Rect[] = [rect(-HX - 0.2, -HX + 0.2, STREET.z0, STREET.z1), rect(HX - 0.2, HX + 0.2, STREET.z0, STREET.z1), rect(AVENUE.x0, AVENUE.x1, HZ - 0.2, HZ + 0.2)];
 
-// ---- 소품의 자리. 서로 겹치지 않게, 그리고 건물과 포장한 바닥을 가려 가며 놓는다
+// ---- 소품의 자리. 줄과 쓰임에 맞춰 놓는다. 서로 겹치지 않게, 그리고 건물과 포장한 바닥을 가려 가며 놓는다
 /** s는 크기의 배율, yaw는 돌아간 각도 (모델의 앞이 보는 쪽). */
 export interface Spot { x: number; z: number; yaw: number; s: number }
 const rnd = (a: number, b: number) => {
@@ -155,72 +147,74 @@ const take = (x: number, z: number, r: number): boolean => {
   used.push({ x, z, r });
   return true;
 };
+const E = -Math.PI / 2, W = Math.PI / 2, S = Math.PI, N = 0;
 
-/** 가로등: 인도의 찻길 쪽 가장자리에 열여섯 칸마다 서서 찻길을 비춘다. 길 건너편과는 엇갈린다. 걷는 길에는 낮은 등이 길의 가장자리에 선다. */
+/** 가로등: 인도의 찻길 쪽 가장자리에 열서너 칸마다 서서 찻길을 비춘다. 길 건너편과는 엇갈린다. 걷는 길에는 낮은 등이 길의 바로 바깥에 선다. */
 export const LAMPS: Spot[] = [];
 const lamp = (x: number, z: number, yaw: number, s = 1) => void (take(x, z, 0.6) && LAMPS.push({ x, z, yaw, s }));
-for (const l of LANES.slice(0, 10)) {
-  const alongX = l.z0 === l.z1, len = alongX ? l.x1 - l.x0 : l.z1 - l.z0, n = Math.max(1, Math.round(len / 16));
+for (const l of LANES.slice(0, 3)) {
+  const alongX = l.z0 === l.z1, len = alongX ? l.x1 - l.x0 : l.z1 - l.z0, n = Math.max(1, Math.round(len / 14));
   for (let k = 0; k < n; k++)
     for (const side of [1, -1]) {
       // 인도의 턱에서 0.6칸 들어온 자리. 등의 팔이 찻길 쪽을 본다 (모델의 앞은 -Z다)
       const t = (k + (side > 0 ? 0.25 : 0.75)) / n, a = (alongX ? l.x0 : l.z0) + len * t, off = side * 4.6;
-      if (alongX) lamp(a, l.z0 + off, side > 0 ? 0 : Math.PI);
-      else lamp(l.x0 + off, a, side > 0 ? Math.PI / 2 : -Math.PI / 2);
+      if (alongX) lamp(a, l.z0 + off, side > 0 ? N : S);
+      else lamp(l.x0 + off, a, side > 0 ? W : E);
     }
 }
-/** 걷는 길의 낮은 등: 길의 바로 바깥 풀밭(가장자리에서 0.35칸)에 열두 칸마다, 길을 보고 선다. */
-const PATH_LAMP = 0.72;
-// 녹지를 가로지르는 길 (동서), 녹지의 가운데 길 (남북), 건물 앞을 가로지르는 길
-for (const x of [-30, -18, 18, 30]) lamp(x, -17.85, Math.PI, PATH_LAMP);
-for (const z of [-26, -6]) lamp(1.85, z, Math.PI / 2, PATH_LAMP);
-// 건물 앞을 가로지르는 길은 남쪽(녹지 쪽) 가장자리에 세운다. 건물 쪽에는 문과 셔터가 있다
-for (const x of [-66, -50, -28, -14, 14, 28, 50, 66]) lamp(x, -32.05, 0, PATH_LAMP);
-for (const z of [-26, -8]) (lamp(-39.85, z, -Math.PI / 2, PATH_LAMP), lamp(39.85, z, Math.PI / 2, PATH_LAMP));
-// 숙소의 안뜰: 건물과 건물 사이의 자리에
-for (const x of [-71.5, -50.5, -29.5, -8.5]) lamp(x, 33.15, Math.PI, PATH_LAMP);
+/** 걷는 길의 낮은 등: 길의 바로 바깥 풀밭(가장자리에서 0.35칸)에, 길을 보고 선다. */
+const PATH_LAMP = 0.72, OFF = PW + 0.35;
+// 녹지를 가로지르는 길 (북쪽 가장자리), 가운데 길 (동쪽 가장자리), 건물 앞을 가로지르는 길 (건물 쪽 가장자리, 건물과 건물 사이), 둘레의 길 (바깥쪽 가장자리)
+for (const x of [-10.5, 10.5]) lamp(x, PLAZA.z - OFF, S, PATH_LAMP);
+for (const z of [-18.5, -3.2]) lamp(OFF, z, W, PATH_LAMP);
+for (const x of [-21.2, -8.5, 8.5, 21.2]) lamp(x, FRONT.z0 - 0.35, S, PATH_LAMP);
+for (const z of [-17.2, -6.2]) (lamp(-RING - OFF, z, E, PATH_LAMP), lamp(RING + OFF, z, W, PATH_LAMP));
+// 숙소의 안뜰: 길의 서쪽 가장자리
+for (const z of [17.2, 32.6]) lamp(COURT - OFF, z, E, PATH_LAMP);
 // 상점의 거리: 가게와 가게 사이의 자리에, 양쪽을 번갈아
-const GAPS = [19.65, 32.95, 46.25, 59.55];
-GAPS.forEach((x, k) => lamp(x, k % 2 ? 39 : 31, k % 2 ? 0 : Math.PI, PATH_LAMP));
+const GAPS = [17.85, 30.75];
+GAPS.forEach((x, k) => lamp(x, k % 2 ? 27.1 : 21.5, k % 2 ? N : S, PATH_LAMP));
 
-/** 안내 단말기: 길이 갈리는 자리의 포장 위에 선다 (훈련동 앞, 광장의 남쪽, 관문, 상점 거리의 들머리). */
+/** 안내 단말기: 길이 갈리는 자리의 모퉁이에 선다 (훈련동 앞, 광장의 남쪽, 관문, 상점 거리의 들머리). */
 export const SIGNS: Spot[] = [
-  { x: -39.9, z: -20.2, yaw: -Math.PI / 2, s: 1 },
-  { x: 1.1, z: -6.6, yaw: Math.PI, s: 1 },
-  { x: 5.4, z: 62, yaw: Math.PI, s: 1 },
-  { x: 7.6, z: 30.8, yaw: Math.PI / 2, s: 1 },
+  { x: -RING - PW - 0.5, z: PLAZA.z - PW - 0.5, yaw: E, s: 1 },
+  { x: PW + 0.5, z: PLAZA.z + PLAZA.half + 1.2, yaw: S, s: 1 },
+  { x: 5.5, z: 33.4, yaw: W, s: 1 },
+  { x: 7.4, z: 21.4, yaw: W, s: 1 },
 ].filter((s) => take(s.x, s.z, 0.5));
 /** 화분: 돌 상자에 심은 떨기나무. 문의 양옆에 짝지어 놓고, 상점의 거리에서는 가게 사이에 놓는다. */
 export const PLANTERS: Spot[] = [];
 const planter = (x: number, z: number) => void (take(x, z, 0.8) && PLANTERS.push({ x, z, yaw: 0, s: 1 }));
-/** 벤치: 길의 가장자리(포장 위)에 등을 풀밭 쪽으로 두고 길을 보고 앉게 놓는다. yaw는 앉은 사람이 보는 쪽이다. */
+/** 벤치: 길가에 등을 풀밭 쪽으로 두고 길을 보고 앉게 놓는다. yaw는 앉은 사람이 보는 쪽이다. */
 export const BENCHES: Spot[] = [];
 const bench = (x: number, z: number, yaw: number) => void (take(x, z, 0.9) && BENCHES.push({ x, z, yaw, s: 1 }));
 for (const b of BUILDINGS) {
-  // 문의 양옆에 화분 한 쌍 (가게는 차양이 있으므로 놓지 않는다)
-  if (b.style === "shop") continue;
-  const d = doorSpot(b, 0.85), sideways = b.door.side === "e" || b.door.side === "w", gap = b.id === "command" ? 5.2 : 2.1;
-  for (const s of [-1, 1]) planter(d.x + (sideways ? 0 : s * gap), d.z + (sideways ? s * gap : 0));
+  // 문의 양옆에 화분 한 쌍 (가게는 차양이, 지휘동은 계단과 돌난간이 있으므로 놓지 않는다)
+  if (b.style === "shop" || b.id === "command") continue;
+  const d = doorSpot(b, 0.85), sideways = b.door.side === "e" || b.door.side === "w";
+  for (const s of [-1, 1]) planter(d.x + (sideways ? 0 : s * 2.1), d.z + (sideways ? s * 2.1 : 0));
 }
-// 광장으로 드는 네 길목: 길의 양 가장자리에 벤치가 마주 본다
-for (const x of [-12.5, 12.5]) (bench(x, -17.1, Math.PI), bench(x, -14.9, 0));
-for (const z of [-28.5, -3.5]) (bench(-1.1, z, -Math.PI / 2), bench(1.1, z + 2.5, Math.PI / 2));
-// 녹지 둘레의 길: 잔디밭을 보고 앉는다
-for (const z of [-24, -10]) (bench(-36.9, z, -Math.PI / 2), bench(36.9, z, Math.PI / 2));
-// 숙소의 안뜰: 길의 북쪽 가장자리에, 건물의 문과 문 사이
-for (const x of [-56, -45, -35, -24]) bench(x, 33.9, Math.PI);
+// 광장으로 드는 길: 북쪽 가장자리의 풀밭에서 길을 보고 앉는다
+for (const x of [-14, -7, 7, 14]) bench(x, PLAZA.z - PW - 0.45, S);
+// 가운데 길: 등의 건너편 가장자리에
+bench(-PW - 0.45, -3.2, E);
+// 녹지 둘레의 길: 바깥쪽 가장자리에서 잔디밭을 보고 앉는다
+(bench(-RING - PW - 0.45, -14.6, E), bench(RING + PW + 0.45, -14.6, W));
+// 숙소의 안뜰: 등의 건너편 가장자리에, 그리고 안뜰 끝의 마당에 둘
+for (const z of [17.2, 32.6]) bench(COURT + PW + 0.45, z, W);
+for (const s of [-1, 1]) bench(COURT + s * 1.9, 36.9, N);
 // 상점의 거리: 가게 사이의 자리마다 가운데에 등을 맞댄 벤치 한 쌍과, 등의 건너편에 화분
-GAPS.forEach((x, k) => (bench(x, 34.5, 0), bench(x, 35.5, Math.PI), planter(x, k % 2 ? 31 : 39)));
-// 쉼터: 의무동 옆의 포장한 자리에 벤치 셋과 그 사이의 화분
-for (const x of [50, 57, 64]) bench(x, -3.7, Math.PI);
-for (const x of [46.5, 53.5, 60.5, 67.5]) planter(x, -3.5);
+GAPS.forEach((x, k) => (bench(x, 23.8, N), bench(x, 24.8, S), planter(x, k % 2 ? 21.6 : 27)));
+// 쉼터: 의무동 옆의 포장한 자리에 벤치 둘과 그 사이의 화분
+for (const x of [28.4, 34.6]) bench(x, REST.z0 + 0.8, S);
+for (const x of [25.4, 31.5, 37.6]) planter(x, REST.z0 + 0.8);
 
 /** 생울타리: 건물의 문이 난 벽(앞면) 밑동에만 심는다. 문의 양옆으로 벽의 끝까지 끊김 없이 잇는다. */
 export const HEDGES: Spot[] = [];
 for (const b of BUILDINGS) {
   // 가게는 진열창이, 정비동은 셔터가 앞면을 채우므로 심지 않는다
   if (b.style === "shop" || b.style === "workshop") continue;
-  const side = b.door.side, alongX = side === "n" || side === "s", out = side === "n" || side === "w" ? -1 : 1, clearDoor = b.id === "command" ? 9.6 : b.id === "research" ? 4.7 : 3.4;
+  const side = b.door.side, alongX = side === "n" || side === "s", out = side === "n" || side === "w" ? -1 : 1, clearDoor = b.id === "command" ? TERRACE.hw + 0.8 : 3.4;
   for (const p of b.parts) {
     // 그 덩어리의 앞면을 따라, 문에서 먼 쪽 끝부터 두 칸씩
     const c = alongX ? p.x : p.z, h = alongX ? p.hw : p.hd, d = alongX ? b.door.x : b.door.z;
@@ -235,36 +229,29 @@ for (const b of BUILDINGS) {
   }
 }
 
-/** 나무: 줄을 맞춰 심는다. 찻길을 따라 인도 안쪽에 열 칸마다, 녹지의 둘레 길을 따라, 숙소의 안뜰에. 건물의 벽 가까이에는 심지 않는다. */
+/** 나무: 줄을 맞춰 심는다. 녹지의 네 가장자리를 따라, 터의 바깥 가장자리를 따라, 숙소의 안뜰에. m은 건물의 벽에서 떨어져야 하는 거리다. */
 export const TREES: Spot[] = [];
-const tree = (x: number, z: number, s = 1.7) => {
-  if (inBuilding(x, z, 3.2) || onPaved(x, z, 1.2) || !take(x, z, 2.2)) return;
+const tree = (x: number, z: number, s = 1.6, m = 3.2) => {
+  if (inBuilding(x, z, m) || onPaved(x, z, 1.2) || !take(x, z, 1.3 * s)) return;
   TREES.push({ x, z, yaw: rnd(x, z) * Math.PI * 2, s: s * (0.96 + rnd(z, x) * 0.1) });
 };
-// 가로수: 터마다 인도 바로 안쪽 (찻길에서 보면 인도 너머에 한 줄로 선다)
-for (const l of LOTS.slice(0, 3)) {
-  const nx = Math.round((l.x1 - l.x0 - 12) / 10), nz = Math.round((l.z1 - l.z0 - 12) / 10);
-  for (let k = 0; k <= nx; k++) for (const z of [l.z0 + WALK + 1.7, l.z1 - WALK - 1.7]) tree(l.x0 + 6 + ((l.x1 - l.x0 - 12) * k) / nx, z);
-  for (let k = 1; k < nz; k++) for (const x of [l.x0 + WALK + 1.7, l.x1 - WALK - 1.7]) tree(x, l.z0 + 6 + ((l.z1 - l.z0 - 12) * k) / nz);
-}
-// 둘레의 띠: 풀밭의 가운데에 열 칸마다 한 줄
-for (const l of LOTS.slice(3)) {
-  const alongX = l.x1 - l.x0 > l.z1 - l.z0, len = alongX ? l.x1 - l.x0 : l.z1 - l.z0, n = Math.round((len - 8) / 10);
-  const mid = alongX ? (l.z0 + l.z1) / 2 + (l.walk.includes("s") ? -1.3 : l.walk.includes("n") ? 1.3 : 0) : (l.x0 + l.x1) / 2 + (l.walk.includes("e") ? -1.3 : 1.3);
-  for (let k = 0; k <= n; k++) alongX ? tree(l.x0 + 4 + ((len - 8) * k) / n, mid, 1.8) : tree(mid, l.z0 + 4 + ((len - 8) * k) / n, 1.8);
-}
-// 녹지: 둘레의 길 안쪽을 따라 한 줄씩 (가운데의 잔디밭은 비워 둔다)
-for (const z of [-29.5, -22.5, -9.5, -2.5]) (tree(-33.6, z, 1.85), tree(33.6, z, 1.85));
-for (const x of [-26, -18, -10, 10, 18, 26]) (tree(x, -29.8, 1.85), tree(x, 0.4, 1.85));
-// 숙소의 안뜰: 길의 양쪽에, 건물과 건물 사이
-for (const x of [-71.5, -50.5, -29.5, -8.5]) (tree(x, 31.2, 1.5), tree(x, 38.8, 1.5));
+// 녹지: 북쪽과 남쪽 가장자리에 한 줄씩, 둘레의 길 안쪽에 둘씩 (가운데의 잔디밭은 비워 둔다)
+for (const x of [-15, -10, -5, 5, 10, 15]) (tree(x, FRONT.z1 + 2.3), tree(x, SOUTH - 2.1));
+for (const z of [-14.6, -7.4]) (tree(-RING + PW + 2.2, z), tree(RING - PW - 2.2, z));
+// 터의 동쪽과 서쪽 가장자리: 경계의 안쪽에 한 줄
+for (const z of [-34, -27, -20, -13, -6]) (tree(-HX + 2.8, z, 1.7, 2.4), tree(HX - 2.8, z, 1.7, 2.4));
+// 숙소의 안뜰: 문의 양옆에 작은 나무. 남쪽 가장자리에는 큰 나무
+for (const z of [20.6, 29.4]) (tree(COURT - 2.5, z, 1.2, 1.4), tree(COURT + 2.5, z, 1.2, 1.4));
+for (const x of [-38, -32.5, -16, -10.5]) tree(x, 36.9, 1.5, 2.4);
+// 상점 터의 남쪽 가장자리
+for (const x of [14.5, 21, 27.5, 34, 40.5]) tree(x, 37.1, 1.5, 1.8);
 
-/** 경계의 표지: 둘레의 띠 바깥 가장자리를 따라 여덟 칸마다. */
+/** 경계의 표지: 터의 바깥 가장자리를 따라 여덟 칸마다. */
 export const POSTS: Spot[] = [];
 for (let x = -HX + 4; x <= HX - 4; x += 8) for (const z of [-HZ + 0.6, HZ - 0.6]) if (onLot(x, z)) POSTS.push({ x, z, yaw: z < 0 ? 0 : Math.PI, s: 1 });
-for (let z = -HZ + 8; z <= HZ - 8; z += 8) for (const x of [-HX + 0.6, HX - 0.6]) if (onLot(x, z)) POSTS.push({ x, z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, s: 1 });
+for (let z = -HZ + 7; z <= HZ - 7; z += 8) for (const x of [-HX + 0.6, HX - 0.6]) if (onLot(x, z)) POSTS.push({ x, z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, s: 1 });
 /** 훈련 마당의 허수아비 (세워 두기만 한다). */
-export const YARD_DUMMIES: Spot[] = [-64, -58, -52].map((x) => ({ x, z: -2.4, yaw: Math.PI, s: 1.15 }));
+export const YARD_DUMMIES: Spot[] = [-35, -31.5, -28].map((x) => ({ x, z: YARD.z0 + 1.1, yaw: Math.PI, s: 1.15 }));
 
 /** 문: 다가가서 쓰면 다른 곳으로 넘어간다. to가 없으면 아직 들어갈 수 없는 문이다. */
 export interface Door { id: string; name: string; x: number; z: number; r: number; to: "hall" | "district" | null; note?: string }
@@ -306,12 +293,12 @@ export const DISTRICT_BLOCKS: Block[] = [
 export function placeAt(x: number, z: number): string {
   if (Math.abs(x - PLAZA.x) < PLAZA.half + 1 && Math.abs(z - PLAZA.z) < PLAZA.half + 1) return "문장의 광장";
   if (within(YARD, x, z, 0.5)) return "야외 훈련 마당";
-  if (within(rect(-36.5, 36.5, -32.4, 3.4), x, z)) return "중앙 녹지";
-  if (within(rect(6.6, 73.4, 28, 42), x, z)) return "상점과 식당의 거리";
+  if (within(rect(-RING + PW, RING - PW, FRONT.z1, SOUTH), x, z)) return "중앙 녹지";
+  if (within(rect(AVENUE.x1 + WALK, 42, 19.8, 28.8), x, z)) return "상점과 식당의 거리";
+  if (z > 31 && Math.abs(x) < 8) return "관문";
   if (within(LOTS[2], x, z)) return "상점 구획";
   if (within(LOTS[1], x, z)) return "숙소 구획";
-  if (z > 60 && Math.abs(x) < 12) return "관문";
-  let best = "", d = 12;
+  let best = "", d = 8;
   for (const b of BUILDINGS.slice(0, 5))
     for (const p of b.parts) {
       const q = Math.hypot(Math.max(0, Math.abs(x - p.x) - p.hw), Math.max(0, Math.abs(z - p.z) - p.hd));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ascend, createWorld, doorNear, gainXp, setFoeLevel, setLevel, step, travel } from "../src/sim/game";
 import { ENTER, EXIT } from "../src/sim/arena";
-import { ARRIVE, BENCHES, BUILDINGS, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, TERRACE, TREES } from "../src/sim/district";
+import { ARRIVE, BENCHES, BUILDINGS, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, HX, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, STREET, TERRACE, TREES } from "../src/sim/district";
 import { damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
 import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE, TRANS } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
@@ -597,7 +597,7 @@ describe("본부 지구", () => {
     expect(run(w, 1, { use: true }).find((e) => e.kind === "closed")).toMatchObject({ name: "지휘동" });
     expect(w.zone).toBe("district");
     // 동쪽 큰길로 달려 나가 본다
-    Object.assign(w.hero, { x: 80, z: 10, y: 0 });
+    Object.assign(w.hero, { x: HX - 12, z: (STREET.z0 + STREET.z1) / 2, y: 0 });
     const ev = run(w, TICK_HZ * 6, { mx: 1, run: true });
     expect(w.hero.x).toBeLessThanOrEqual(DISTRICT_BOUNDS.x1);
     expect(ev.filter((e) => e.kind === "turnback").length).toBeGreaterThanOrEqual(1);
@@ -607,7 +607,7 @@ describe("본부 지구", () => {
     const w = createWorld();
     travel(w, "district");
     // 찻길에서 인도로 올라선다 (턱의 높이만큼)
-    Object.assign(w.hero, { x: 20, z: 10, y: 0, yaw: 0 });
+    Object.assign(w.hero, { x: 10, z: (STREET.z0 + STREET.z1) / 2, y: 0, yaw: 0 });
     let ev = run(w, TICK_HZ * 3, { mz: -1 });
     expect(w.hero.y).toBeCloseTo(CURB);
     expect(ev.some((e) => e.kind === "land" || e.kind === "jump")).toBe(false);
@@ -616,7 +616,7 @@ describe("본부 지구", () => {
     ev = run(w, TICK_HZ * 2, { mz: -1 });
     expect(w.hero.y).toBeCloseTo(CURB + PLAZA.rise);
     expect(ev.some((e) => e.kind === "land" || e.kind === "jump")).toBe(false);
-    run(w, TICK_HZ * 8, { mz: -1 });
+    run(w, TICK_HZ * 3.5, { mz: -1 });
     expect(w.hero.y).toBeCloseTo(CURB);
     expect(w.hero.air).toBe(false);
     // 지휘동의 계단: 세 단을 디뎌 단 위에 선다
@@ -676,8 +676,10 @@ describe("본부 지구", () => {
       const d = doorSpot(b, 0.4);
       expect(onPaved(d.x, d.z, 0.05) || b.id === "command", `${b.name}의 문`).toBe(true);
     }
-    expect(TREES.length).toBeGreaterThan(60);
-    expect(LAMPS.length).toBeGreaterThan(50);
+    expect(TREES.length).toBeGreaterThan(30);
+    expect(LAMPS.length).toBeGreaterThan(20);
+    // 작은 캠퍼스다: 끝에서 끝까지 달려서 이십 초가 걸리지 않는다
+    expect((HX * 2) / MOVE.run).toBeLessThan(20);
   });
 });
 

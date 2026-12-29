@@ -6,7 +6,7 @@
 // 소품은 Blockbench 모델을 자리마다 한꺼번에 놓는다. 밤이 되면 창과 가로등에 불이 들어온다.
 
 import * as THREE from "three";
-import { BENCHES, BUILDINGS, CROSSWALKS, CURB, EXITS, FLOOR, GATE, HEDGES, HX, HZ, LAMPS, LANES, LOTS, PAVED, PLANTERS, PLAZA, POSTS, SIGNS, TERRACE, TREES, YARD, YARD_DUMMIES, type Building, type Lot, type Part, type Rect, type Side, type Spot, type Style } from "../sim/district";
+import { AVENUE, BEDS, BENCHES, BUILDINGS, CROSSWALKS, CURB, EXITS, FLOOR, GATE, HEDGES, HX, HZ, LAMPS, LANES, LOTS, PAVED, PLANTERS, PLAZA, POSTS, SIGNS, STREET, TERRACE, TREES, YARD, YARD_DUMMIES, type Building, type Lot, type Part, type Rect, type Side, type Spot, type Style } from "../sim/district";
 import type { Model } from "./models";
 import { emblem, hash, label, mix, paint } from "./stage";
 
@@ -89,10 +89,9 @@ function lotTexture(lot: Lot, r: Rect): THREE.Texture {
   const fill = (q: Rect, style: string | CanvasPattern, m = 0) => ((g.fillStyle = style), g.fillRect(px(q.x0) - m, px(q.z0) - m, px(q.x1) - px(q.x0) + m * 2, px(q.z1) - px(q.z0) + m * 2));
   fill(r, P.grass);
   // 깎은 줄: 네 칸마다 밝기가 살짝 갈린다
-  if (lot.kind !== "belt") for (let x = Math.floor(r.x0 / 8) * 8; x < r.x1; x += 8) fill({ x0: x, x1: x + 4, z0: r.z0, z1: r.z1 }, "#ffffff0b");
+  for (let x = Math.floor(r.x0 / 8) * 8; x < r.x1; x += 8) fill({ x0: x, x1: x + 4, z0: r.z0, z1: r.z1 }, "#ffffff0b");
   // 꽃밭: 건물 앞길의 가장자리와 안뜰
-  const beds: Rect[] = lot.id === "campus" ? [-1, 1].flatMap((s) => [{ x0: s < 0 ? -34 : 12, x1: s < 0 ? -12 : 34, z0: -32.1, z1: -31.2 }, { x0: s < 0 ? -34 : 4, x1: s < 0 ? -4 : 34, z0: 2.2, z1: 3 }]) : lot.id === "dorms" ? [{ x0: -72, x1: -8, z0: 31.9, z1: 32.6 }, { x0: -72, x1: -8, z0: 37.4, z1: 38.1 }] : [];
-  for (const b of beds) {
+  for (const b of BEDS.filter((b) => overlaps(b, r))) {
     fill(b, "#4a3828");
     for (let i = 0; i < (b.x1 - b.x0) * 5; i++) ((g.fillStyle = ["#e86a7a", "#f0c040", "#f4f0e8", "#b070d0", "#3f7a3c", "#3f7a3c"][Math.floor(hash(i, b.z0, 3) * 6)]), g.fillRect(px(b.x0) + Math.floor(hash(i, b.x0, 1) * (px(b.x1) - px(b.x0) - 3)), px(b.z0) + Math.floor(hash(i, 2, b.x0) * (px(b.z1) - px(b.z0) - 3)), 3, 3));
   }
@@ -159,13 +158,13 @@ const plazaTop = (): THREE.Texture =>
     for (let j = 0; j * T < h; j++) for (let i = 0; i * T < w; i++) ((g.fillStyle = mix("#9aa1ac", "#b0b7c2", hash(i, j, 7))), g.fillRect(i * T, j * T, T, T), (g.fillStyle = "#737b88"), g.fillRect(i * T, j * T + T - 1, T, 1), g.fillRect(i * T + T - 1, j * T, 1, T));
     g.fillStyle = "#5c6470";
     g.fillRect(0, 0, w, 5), g.fillRect(0, h - 5, w, 5), g.fillRect(0, 0, 5, h), g.fillRect(w - 5, 0, 5, h);
-    const cx = w / 2, cy = h / 2;
+    const cx = w / 2, cy = h / 2, u = PLAZA.half * 4;
     g.fillStyle = "#6e1523";
-    g.beginPath(), g.arc(cx, cy, 6.2 * 32, 0, 7), g.fill();
+    g.beginPath(), g.arc(cx, cy, 6.2 * u, 0, 7), g.fill();
     g.fillStyle = "#4a0e1a";
-    g.beginPath(), g.arc(cx, cy, 5.7 * 32, 0, 7), g.fill();
-    emblem(g, cx, cy, 4 * 32, "#edc866");
-    for (let a = 0; a < 16; a++) ((g.fillStyle = "#d4ab52"), g.fillRect(Math.round(cx + Math.cos((a * Math.PI) / 8) * 7.1 * 32) - 3, Math.round(cy + Math.sin((a * Math.PI) / 8) * 7.1 * 32) - 3, 6, 6));
+    g.beginPath(), g.arc(cx, cy, 5.7 * u, 0, 7), g.fill();
+    emblem(g, cx, cy, 4 * u, "#edc866");
+    for (let a = 0; a < 16; a++) ((g.fillStyle = "#d4ab52"), g.fillRect(Math.round(cx + Math.cos((a * Math.PI) / 8) * 7.1 * u) - 2, Math.round(cy + Math.sin((a * Math.PI) / 8) * 7.1 * u) - 2, 4, 4));
   });
 
 // ---------------------------------------------------------------- 건물의 벽
@@ -230,7 +229,7 @@ type El = "win" | "tall" | "small" | "low" | "wide" | "ribbon" | "slit" | "hall"
 /** 크기 (너비, 높이)와 창턱의 높이 (그 층의 바닥에서). win은 건물의 겉마다 다르다 (Look.win). */
 const SIZE: Record<El, [number, number, number]> = {
   win: [1.5, 1.6, 0.95], tall: [1.5, 1.95, 0.9], small: [0.9, 0.8, 1.75], low: [1.5, 1.0, 1.25], wide: [2.5, 1.8, 0.85], ribbon: [3.3, 0.95, 1.8], slit: [0.85, 2.3, 0.6],
-  hall: [2.4, 4.1, 0.9], atrium: [1.9, 5.2, 0.9], front: [3.4, 2.15, 0.45], lobby: [2.3, 2.3, 0.28], balc: [1.5, 2.2, 0.08], shutter: [3.4, 2.9, 0.02], svc: [1.1, 2.15, 0.02], vent: [0.9, 0.55, 2.35],
+  hall: [2.4, 4.1, 0.9], atrium: [1.9, 5.2, 0.9], front: [2.8, 2.15, 0.45], lobby: [2.3, 2.3, 0.28], balc: [1.5, 2.2, 0.08], shutter: [3.4, 2.9, 0.02], svc: [1.1, 2.15, 0.02], vent: [0.9, 0.55, 2.35],
 };
 const sizeOf = (L: Look, el: El): [number, number, number] => (el === "win" ? L.win : SIZE[el]);
 /** 창 안의 모습이 몇 가지인가 (맑은 유리, 반쯤 내린 가리개, 다 내린 가리개, 양옆으로 걷은 커튼, 닫은 커튼, 창가의 화분). 문과 셔터는 한 가지뿐이다. */
@@ -439,7 +438,7 @@ function towerTile(kind: Kind, glow: boolean): THREE.Texture {
 /** 벽 한 면에 붙일 것 하나: 무엇을, 면의 가운데에서 얼마나 옆(a)에, 몇 층(f)에. dy는 창턱의 높이를 바꿀 때 쓴다. */
 interface Item { el: El; a: number; f: number; dy?: number }
 /** 벽 한 면: 어느 건물의 몇째 덩어리의 어느 쪽인가, 앞(문이 난 벽과 나란히 밖을 보는 벽)인가 뒤인가 옆인가, 너비와 층수, 문의 자리 (면의 가운데에서 옆으로; 문이 없으면 null). */
-interface Face { kind: Kind; id: string; pi: number; role: "front" | "back" | "end"; outer: boolean; w: number; floors: number; door: number | null; seed: number }
+interface Face { kind: Kind; id: string; pi: number; role: "front" | "back" | "end"; outer: boolean; w: number; floors: number; door: number | null; seed: number; /** 옆에 붙은 덩어리가 가리는 층수 (지휘동의 가운데 채). */ cover: number }
 /** 그 면에 무엇을 붙일지 정한다. 모서리에는 맨벽을 남기고, 그 사이를 고른 칸으로 나눈다. 칸마다 쓰임이 있다: 방의 창, 계단, 문, 맨벽. */
 function grid(kind: Kind, w: number, door: boolean): { n: number; bw: number; usable: number } {
   const L = LOOKS[kind], usable = w - L.edge * 2;
@@ -456,6 +455,10 @@ function plan(fc: Face): Item[] {
   const stack = (el: El, k: number, f0 = 0, f1 = F - 1) => {
     for (let f = f0; f <= f1; f++) put(el, k, f);
   };
+  /** 벽의 한가운데에 f0층부터 한 줄로 (좁은 옆벽). */
+  const center = (el: El, f0 = 0) => {
+    for (let f = f0; f < F; f++) out.push({ el, a: 0, f });
+  };
   const front = fc.role === "front", back = fc.role === "back", pick = (m: number) => Math.floor(hash(fc.seed, m, 51) * 1000);
   switch (fc.kind) {
     case "command": {
@@ -467,16 +470,16 @@ function plan(fc: Face): Item[] {
           else if (d > 1.5) (put("tall", k, 0), stack("win", k, 1, F - 2), put("low", k, F - 1));
         }
         else if (back) for (let k = 0; k < n; k++) {
-          if (k === 2 || k === n - 3) stack("slit", k);
-          else if (k === mid) (put("svc", k, 0), stack("win", k, 1, F - 2), put("low", k, F - 1));
+          if (k === 1 || k === n - 2) stack("slit", k);
+          else if (k === Math.floor(mid)) (put("svc", k, 0), stack("win", k, 1, F - 2), put("low", k, F - 1));
           else (put("small", k, 0), stack("win", k, 1, F - 2), put("low", k, F - 1));
         }
-        // 옆: 날개가 가리는 4층까지는 비우고, 그 위에만 가운데에 창을 낸다
-        else stack("win", Math.round(mid), 4, F - 1);
+        // 옆: 날개가 가리는 층까지는 비우고, 그 위에만 가운데에 창을 낸다
+        else center("win", fc.cover);
       } else if (front) for (let k = 0; k < n; k++) (put("tall", k, 0), stack("win", k, 1));
       else if (back) for (let k = 0; k < n; k++) (k === 1 ? stack("slit", k) : k === n - 2 ? (put("svc", k, 0), stack("win", k, 1)) : (put("small", k, 0), stack("win", k, 1)));
       // 날개의 바깥쪽 끝: 복도 끝의 창이 한 줄. 안쪽 끝은 가운데 채에 붙어 보이지 않는다
-      else if (fc.outer) stack("win", Math.round(mid), 0);
+      else if (fc.outer) center("win");
       break;
     }
     case "training": {
@@ -493,14 +496,14 @@ function plan(fc: Face): Item[] {
       // 정비동: 앞에는 차가 드나드는 셔터, 2층에는 높이 낸 띠창
       if (front) for (let k = 0; k < n; k++) (put("ribbon", k, 1), k === mid ? 0 : k === n - 1 ? put("win", k, 0) : put("shutter", k, 0));
       else if (back) for (let k = 0; k < n; k++) (put("ribbon", k, 1), k === 1 ? put("svc", k, 0) : k === n - 2 && put("vent", k, 0));
-      else (put("ribbon", Math.round(mid), 1), put("vent", Math.round(mid), 0));
+      else out.push({ el: "ribbon", a: 0, f: 1 }, { el: "vent", a: 0, f: 0 });
       break;
     }
     case "research": {
       // 연구동: 넓은 창이 층마다 이어진다. 현관의 양옆은 문틀보다 낮은 유리벽
       if (front) for (let k = 0; k < n; k++) (stack("wide", k, k === mid ? 2 : 1), k === mid ? 0 : Math.abs(k - mid) === 1 ? put("lobby", k, 0) : put("wide", k, 0));
       else if (back) for (let k = 0; k < n; k++) (k === 1 ? stack("slit", k) : (stack("win", k, 1), k === n - 2 ? put("svc", k, 0) : put("small", k, 0)));
-      else (stack("slit", Math.round(mid)), put("vent", 0, 0));
+      else center("slit");
       break;
     }
     case "medical": {
@@ -518,19 +521,19 @@ function plan(fc: Face): Item[] {
         else for (let f = 1; f < F - 1; f++) put("slit", k, f, 1.0);
       }
       else if (back) for (let k = 0; k < n; k++) (k === mid ? stack("small", k) : (put("win", k, 0), stack("balc", k, 1)));
-      else for (let f = 0; f < F; f++) out.push({ el: "win", a: 0, f });
+      else center("win");
       break;
     }
     case "shop": {
       // 가게: 앞은 문의 양옆에 진열창. 2층은 살림집의 창 셋. 뒤는 뒷문과 높은 작은 창
       const h = fc.w / 2;
       if (front) {
-        for (const s of [-1, 1]) out.push({ el: "front", a: s * (h - 0.7 - 1.7), f: 0 });
-        if (F > 1) for (const a of [-3.4, 0, 3.4]) out.push({ el: "win", a, f: 1 });
+        for (const s of [-1, 1]) out.push({ el: "front", a: s * (h - 0.6 - SIZE.front[0] / 2), f: 0 });
+        if (F > 1) for (const a of [-h * 0.6, 0, h * 0.6]) out.push({ el: "win", a, f: 1 });
       } else if (back) {
         const s = pick(1) % 2 ? 1 : -1;
-        out.push({ el: "svc", a: s * 2.6, f: 0 }, { el: "small", a: -s * 1.2, f: 0 }, { el: "vent", a: -s * 3.9, f: 0 });
-        if (F > 1) for (const a of [-2.9, 2.9]) out.push({ el: "win", a, f: 1 });
+        out.push({ el: "svc", a: s * h * 0.45, f: 0 }, { el: "small", a: -s * h * 0.2, f: 0 }, { el: "vent", a: -s * h * 0.7, f: 0 });
+        if (F > 1) for (const a of [-h * 0.5, h * 0.5]) out.push({ el: "win", a, f: 1 });
       }
       break;
     }
@@ -727,7 +730,7 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
       const front = own ? own.b.door.side : null, role = side === front ? "front" : front && side === opposite[front] ? "back" : "end";
       // 지휘동의 날개는 가운데 채에 붙은 쪽 끝이 보이지 않는다
       const outer = !own || own.b.id !== "command" || own.pi === 0 || (own.pi === 1 ? side === "w" : side === "e");
-      const items = plan({ kind, id: own?.b.id ?? "", pi: own?.pi ?? 0, role, outer, w: f.w, floors: p.floors, door: doorA, seed });
+      const items = plan({ kind, id: own?.b.id ?? "", pi: own?.pi ?? 0, role, outer, w: f.w, floors: p.floors, door: doorA, seed, cover: own && own.b.parts.length > 1 ? own.b.parts[1].floors : 0 });
       /** 밑단이 지나가지 못하는 자리 (문, 셔터, 바닥까지 내려온 유리). */
       const gaps: [number, number][] = doorA !== null ? [[doorA - (own!.b.id === "command" ? 2.75 : 1.4), doorA + (own!.b.id === "command" ? 2.75 : 1.4)]] : [];
       const hallOn = hash(seed, 3, 71) < 0.7;
@@ -862,12 +865,12 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
     m.position.set(hq.x + k * hqGrid.bw, CURB + FLOOR * 2.4, hq.z + hq.hd + 0.2);
     group.add(m);
   }
-  const crest = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), new THREE.MeshLambertMaterial({ map: paint(4.4, 4.4, (g, w) => {
+  const crest = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), new THREE.MeshLambertMaterial({ map: paint(3.6, 3.6, (g, w) => {
     g.fillStyle = "#4a0e1a";
     g.beginPath(), g.arc(w / 2, w / 2, w / 2, 0, 7), g.fill();
     emblem(g, w / 2, w / 2, w * 0.36, "#edc866");
   }), transparent: true, alphaTest: 0.5 }));
-  crest.position.set(hq.x, CURB + FLOOR * 4.9, hq.z + hq.hd + 0.2);
+  crest.position.set(hq.x, CURB + FLOOR * (hq.floors - 1.02), hq.z + hq.hd + 0.2);
   group.add(crest);
   const med = BUILDINGS[4].parts[0], mark = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), new THREE.MeshBasicMaterial({ map: paint(1.9, 1.9, (g, w) => {
     g.fillStyle = "#f4f6f8";
@@ -880,8 +883,9 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
   mark.rotation.y = -Math.PI / 2;
   group.add(mark);
   // 훈련 마당의 울타리: 남쪽과 서쪽. 기둥 사이에 가로대 둘
-  for (let x = YARD.x0; x <= YARD.x1 + 0.01; x += 2.6) trim.box(x, CURB + 0.6, YARD.z1 - 0.1, 0.14, 1.2, 0.14, "#4a5160");
-  for (let z = YARD.z0; z <= YARD.z1 + 0.01; z += 2.33) trim.box(YARD.x0 + 0.1, CURB + 0.6, z, 0.14, 1.2, 0.14, "#4a5160");
+  const fx = Math.round((YARD.x1 - YARD.x0) / 2.4), fz = Math.round((YARD.z1 - YARD.z0) / 2.1);
+  for (let k = 0; k <= fx; k++) trim.box(YARD.x0 + ((YARD.x1 - YARD.x0) * k) / fx, CURB + 0.6, YARD.z1 - 0.1, 0.14, 1.2, 0.14, "#4a5160");
+  for (let k = 0; k <= fz; k++) trim.box(YARD.x0 + 0.1, CURB + 0.6, YARD.z0 + ((YARD.z1 - YARD.z0) * k) / fz, 0.14, 1.2, 0.14, "#4a5160");
   for (const y of [0.5, 1.05]) (trim.box((YARD.x0 + YARD.x1) / 2, CURB + y, YARD.z1 - 0.1, YARD.x1 - YARD.x0, 0.08, 0.06, "#6c7482"), trim.box(YARD.x0 + 0.1, CURB + y, (YARD.z0 + YARD.z1) / 2, 0.06, 0.08, YARD.z1 - YARD.z0, "#6c7482"));
 
   // ---- 관문: 길 양옆의 기둥과 그 사이를 가로지른 보, 길가의 초소
@@ -914,8 +918,8 @@ export function buildDistrict(models: { tree: Model; lamp: Model; bench: Model; 
     };
     const lots: Rect[] = [
       ...cut(-X1, X1, []).map(([a, b]) => ({ x0: a, x1: b, z0: -Z1, z1: -Z0 })),
-      ...cut(-X1, X1, [[-4, 4]]).map(([a, b]) => ({ x0: a, x1: b, z0: Z0, z1: Z1 })),
-      ...cut(-Z0 + 8, Z0 - 8, [[6, 14]]).flatMap(([a, b]) => [{ x0: -X1, x1: -X0, z0: a, z1: b }, { x0: X0, x1: X1, z0: a, z1: b }]),
+      ...cut(-X1, X1, [[AVENUE.x0, AVENUE.x1]]).map(([a, b]) => ({ x0: a, x1: b, z0: Z0, z1: Z1 })),
+      ...cut(-Z0 + 8, Z0 - 8, [[STREET.z0, STREET.z1]]).flatMap(([a, b]) => [{ x0: -X1, x1: -X0, z0: a, z1: b }, { x0: X0, x1: X1, z0: a, z1: b }]),
     ];
     lots.forEach((l, li) => {
       const cx = (l.x0 + l.x1) / 2, cz = (l.z0 + l.z1) / 2, w = l.x1 - l.x0, d = l.z1 - l.z0;
