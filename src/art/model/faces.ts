@@ -197,7 +197,7 @@ function draw(m: Mood, c: FaceColors): RGBA[] {
   const [shape, shine] = SHAPES[c.eyes ?? "round"];
   let iris = c.iris;
   const ink = (): Record<string, RGBA> => ({
-    K: c.lash, k: c.shade, D: iris[0], G: iris[1], g: iris[2], h: iris[3], P: hex("#0b1f2a"), W: hex("#f4f5ff"), e: hex("#eba893"),
+    K: c.lash, k: c.shade, D: iris[0], G: iris[1], g: iris[2], h: iris[3], R: [0, 1, 2].map((k) => (iris[0][k] * 3 + iris[1][k]) / 4).concat(255) as RGBA, P: hex("#0b1f2a"), W: hex("#f4f5ff"), e: hex("#eba893"),
     m: hex("#a8505a"), n: hex("#dc9488"), f: c.fang ? hex("#fffaf6") : hex("#93354a"), l: hex("#ee8580"), t: hex("#fff4ee"), L: hex("#93354a"),
   });
   let INK = ink();
@@ -231,20 +231,20 @@ function draw(m: Mood, c: FaceColors): RGBA[] {
         for (let j = 0; j < thick; j++) if (top + drop + j < 11) art[top + drop + j][i] = "K";
       }
     if (c.rings) {
-      // 고리: 눈동자의 가운데에서 같은 거리에 있는 칸을 한 줄 짙게 한다. 동공은 가운데의 작은 점만 남긴다
+      // 고리: 눈동자의 본래 명암은 두고, 동공 둘레에 밝은 고리와 짙은 고리를 한 줄씩 얹는다
       const cells = art.flatMap((r, j) => r.flatMap((ch, i) => ("DGghP".includes(ch) ? [[i, j]] : [])));
       const pupil = cells.filter(([i, j]) => art[j][i] === "P"), cx = pupil.reduce((a, q) => a + q[0], 0) / pupil.length, cy = pupil.reduce((a, q) => a + q[1], 0) / pupil.length;
-      const top = Math.min(...cells.map((q) => q[1]));
       for (const [i, j] of cells) {
         const d = Math.hypot(i - cx, j - cy);
-        art[j][i] = d < 0.9 ? "P" : d < 1.9 ? "h" : d < 2.9 ? "D" : j === top ? "D" : j < cy ? "G" : "g";
+        art[j][i] = d < 1.2 ? "P" : d < 2.1 ? "h" : d < 3.0 ? "R" : art[j][i] === "P" ? "G" : art[j][i];
       }
     }
     stamp(art.map((r) => r.join("")), x, y, flip);
     // 빛: 왼쪽 위에 크게, 오른쪽 아래에 작게
     const ix = flip ? x + 1 : x + 3, white = hex("#ffffff"), low = Array.isArray(eye) ? Math.round((eye[0] + eye[1]) / 2) : 0;
-    for (const [i, j] of eye === "wide" ? [[2, 4], [3, 4], [2, 5]] : shine) glint(ix + i, y + j + Math.min(2, low), white);
-    if (eye !== "wide") glint(ix + 6, y + 8, white), glint(ix + 5, y + 9, iris[3]);
+    // 고리가 있는 눈은 빛을 작게 찍어 고리를 가리지 않는다
+    for (const [i, j] of eye === "wide" ? [[2, 4], [3, 4], [2, 5]] : c.rings ? shine.slice(0, 2) : shine) glint(ix + i, y + j + Math.min(2, low), white);
+    if (eye !== "wide" && !c.rings) glint(ix + 6, y + 8, white), glint(ix + 5, y + 9, iris[3]);
   }
   const mouth = c.stern && m.mouth === "soft" ? [".mmmmmm."] : MOUTHS[m.mouth];
   stamp(mouth, 20 - mouth[0].length / 2, 31);

@@ -25,6 +25,11 @@ const SHOTS = [
   { name: "lifir-bust", size: [2000, 660], model: "lifir", cols: 3, tiles: [{ yaw: 0 }, { yaw: 40, pitch: 12 }, { yaw: -40, pitch: 12 }].map((t) => still({ span: 0.62, at: 0.74, ...t })) },
   { name: "lifir-rear", size: [2000, 660], model: "lifir", cols: 3, tiles: [{ yaw: 180 }, { yaw: 140, pitch: 12 }, { yaw: -140, pitch: 12 }].map((t) => still({ span: 0.9, at: 0.6, ...t })) },
   { name: "lifir-legs", size: [2000, 660], model: "lifir", cols: 3, tiles: [{ yaw: 0 }, { yaw: 45, pitch: 12 }, { yaw: -90 }].map((t) => still({ span: 0.62, at: 0.26, ...t })) },
+  { name: "lif-game", size: [1800, 800], model: "lif", cols: 3, ground: GRASS, bg: GRASS, tiles: [{ yaw: 0, pitch: 33 }, { yaw: 30, pitch: 33, anim: "guard", time: 0.3, hide: [] }, { yaw: 160, pitch: 20, anim: "guard", time: 0.3, hide: [] }].map(still) },
+  { name: "lif-turn", size: [2000, 900], model: "lif", cols: 4, tiles: [{ yaw: 35, pitch: 10 }, { yaw: -40, pitch: 10 }, { yaw: 145, pitch: 10 }, { yaw: -150, pitch: 10 }].map(still) },
+  { name: "lif-bust", size: [2000, 660], model: "lif", cols: 3, tiles: [{ yaw: 0 }, { yaw: 40, pitch: 12 }, { yaw: -40, pitch: 12 }].map((t) => still({ span: 0.62, at: 0.7, ...t })) },
+  { name: "lif-sheet", size: [1800, 900], model: "lif", cols: 3, tiles: [{ yaw: 0 }, { yaw: -90 }, { yaw: 180 }].map(still) },
+  { name: "lif-face", size: [2000, 500], model: "lif", cols: 4, tiles: [{ face: "calm" }, { face: "smile" }, { face: "fight" }, { face: "hurt" }].map((t) => still({ span: 0.56, at: 0.89, ...t })) },
   { name: "prima", size: [1500, 800], model: "prima", cols: 3, tiles: [{ yaw: 90, span: 0.75, at: 0.25 }, { yaw: 0, span: 0.75, at: 0.25 }, { yaw: 60, pitch: 10, span: 0.75, at: 0.25 }] },
 ];
 
