@@ -14,6 +14,7 @@ import { FoeActor } from "./render/foe";
 import { ascend, ascendArm, createWorld, facing, fatalTarget, setArmLevel, setFoeLevel, setLevel, standing, step, targets, turn, yawOf, doorNear, travel } from "./sim/game";
 import { mountTouch, type Pad } from "./touch";
 import { Hud, icon, type Tone } from "./hud";
+import { ARM_COMMON, ARM_STEPS, rowsOf, SKILLS, tagsOf } from "./skills";
 import { Waves } from "./render/wave";
 import { buildDistrict, type District } from "./render/district";
 import { Sky } from "./render/sky";
@@ -236,9 +237,13 @@ if (!shot) {
     if (e.repeat) return;
     held.add(e.code);
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
-      shiftAt = now();
-      // 움직이는 중에 누르면 곧바로 그쪽으로 대시한다. 기다리지 않는다
-      if (moving()) tapped.dodge = true;
+      // 캐릭터 창이 열려 있으면 Shift는 세부 설명을 보는 글쇠다 (대시하지 않는다)
+      if (growEl.classList.contains("on")) ((detail.held = true), paintDetail());
+      else {
+        shiftAt = now();
+        // 움직이는 중에 누르면 곧바로 그쪽으로 대시한다. 기다리지 않는다
+        if (moving()) tapped.dodge = true;
+      }
     }
     if (e.code === "Space") (tapped.jump = true), e.preventDefault();
     if (e.code === "KeyQ") qAt = now();
@@ -255,6 +260,7 @@ if (!shot) {
   addEventListener("keyup", (e) => {
     if (e.code === "AltLeft" || e.code === "AltRight") e.preventDefault();
     held.delete(e.code);
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") ((detail.held = false), paintDetail());
     if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && shiftAt >= 0) {
       // 제자리에서 짧게 눌렀다 떼면 뒤로 물러난다 (누르고 있다가 걸음을 떼면 대시 없이 달린다)
       if (now() - shiftAt < TAP && !moving()) tapped.dodge = true;
@@ -262,7 +268,7 @@ if (!shot) {
     }
     if (e.code === "KeyQ" && qAt >= 0) (nextLock(), (qAt = -1));
   });
-  addEventListener("blur", () => (held.clear(), (shiftAt = qAt = -1), (attacking = false)));
+  addEventListener("blur", () => ((detail.held = false), paintDetail(), held.clear(), (shiftAt = qAt = -1), (attacking = false)));
   // 단추를 여럿 함께 누르면 pointerdown은 처음 하나에만 온다. mousedown으로 받는다
   canvas.addEventListener("mousedown", (e) => {
     if (document.pointerLockElement !== canvas) grab();
@@ -466,18 +472,6 @@ function pop(text: string, at: THREE.Vector3, color: string, big: boolean): void
 
 // ---- 캐릭터의 창 (Tab): 능력치, 스킬, 승급. 만드는 동안 쓰는 시험 도구도 여기에 있다
 /** 스킬의 칸: 열리는 단계의 이름표(없으면 처음부터), 그림, 갈래, 이름, 쓰는 법, 설명, 만들어졌는가. */
-const SLOTS: [keyof typeof UNLOCK | null, string, string, string, string[], string, boolean][] = [
-  ["passive1", "passive1", "패시브", "알케미아", [], "스킬의 피해와 용해의 불이 난 자리에 속성흔이 남는다. 다가가면 흡수되어 그 속성의 강화가 걸린다.", true],
-  ["skill1", "skill1", "스킬 1", "디솔루티오", ["E"], "달군 검으로 정면을 긋고 용해를 건다. 용해된 상대는 방어력이 깎이고 불에 탄다.", true],
-  ["dash", "rush", "대시 스킬", "수블리마티오", ["Shift", "좌클릭"], "대시하는 중이나 직후에 베면 낮게 찔러 들어간다.", true],
-  ["counter", "counter", "반격 스킬", "픽사티오", ["우클릭", "좌클릭"], "받아치거나 흘린 뒤의 베기가 반격이 된다. 맞은 상대는 잠깐 굳는다.", true],
-  ["fatal", "fatal", "치명 스킬", "카푸트 모르투움", ["F"], "강인도가 다해 흐트러진 상대를 크게 내리쳐 끝낸다.", true],
-  ["burst", "burst", "버스트", "프로이엑티오", ["R"], "게이지가 다 차면 빛기둥을 세 번 솟구치게 하고 크게 터뜨린다. 쓰는 동안은 맞지 않는다. 마지막 폭발이 용해와 굳음을 터뜨리고, 지닌 속성이 있으면 그 속성으로 바뀐다.", true],
-  ["skill2", "skill2", "스킬 2", "트란스무타티오", ["G"], "지닌 속성의 강화를 모두 태워 참격의 파동을 내보낸다. 태운 속성마다 더 세지고 효과가 붙는다.", true],
-  ["passive2", "passive2", "패시브", "마그눔 오푸스", [], "흡수한 속성이 검에 깃든다. 강화가 이어지는 동안 기본기가 그 속성의 피해를 더 낸다.", true],
-  ["chain", "chain", "연계 스킬", "코니웅크티오", [], "교대하며 잇는 스킬. 두 번째 캐릭터와 함께 만든다.", false],
-  [null, "armskill", "무기 스킬", "솔베 에트 코아굴라", ["Alt", "우클릭"], "무기 마테리아의 스킬. 칼날의 조각을 내쏘아 첫 상대에게 박고, 그동안은 검의 복제본으로 싸운다. 다시 누르면 조각이 돌아오며 길 위의 상대를 베고, 박혀 있던 상대와 길 위의 속성흔을 끌어온다.", true],
-];
 const BOOSTS = ["", "용해가 1.5배 오래 가고, 속성흔을 더 멀리서 끌어온다", "수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 두 배 오래 굳힌다", "카푸트 모르투움이 속성흔을 남기고, 프로이엑티오가 상태를 더 크게 터뜨리고, 흡수한 속성이 검에 깃든다"];
 const byId = (id: string) => document.getElementById(id)!;
 let slotsFor = -1;
@@ -501,22 +495,33 @@ function paintGrow(): void {
   (byId("g-armascend") as HTMLButtonElement).disabled = !(topA && arm.stage < ARM_STAGES.length - 1);
   if (!byId("g-armpic").firstChild) byId("g-armpic").append(icon("weapon", 64));
   byId("g-def").textContent = n(me.def);
-  byId("g-stages").innerHTML = STAGES.map((q, k) => `<li class="${k === g.stage ? "now" : k < g.stage ? "done" : ""}"><b>${q.name}</b><span>최대 Lv.${q.cap}${k === g.stage ? " · 지금" : ""}</span><p>${BOOSTS[k] || "첫 단계"}${(Object.keys(UNLOCK) as (keyof typeof UNLOCK)[]).filter((u) => UNLOCK[u] === k && k > 0).map((u) => ` <i>새로 열림 · ${SLOTS.find((q2) => q2[0] === u)?.[3] ?? ""}</i>`).join("")}</p></li>`).join("");
+  byId("g-stages").innerHTML = STAGES.map((q, k) => `<li class="${k === g.stage ? "now" : k < g.stage ? "done" : ""}"><b>${q.name}</b><span>최대 Lv.${q.cap}${k === g.stage ? " · 지금" : ""}</span><p>${BOOSTS[k] || "첫 단계"}${(Object.keys(UNLOCK) as (keyof typeof UNLOCK)[]).filter((u) => UNLOCK[u] === k && k > 0).map((u) => ` <i>새로 열림 · ${SKILLS.find((q2) => q2.slot === u)?.name ?? ""}</i>`).join("")}</p></li>`).join("");
   // 스킬의 목록은 단계가 바뀔 때만 다시 짠다 (그림을 다시 그리지 않게)
   if (slotsFor !== g.stage) {
     slotsFor = g.stage;
     const list = byId("g-slots");
-    list.innerHTML = SLOTS.map(([slot, , kindOf, name, keys, desc, made]) => {
-      const open = slot ? unlocked(g.stage, slot) : true, state = !made ? "아직 만들지 않았다" : open ? "" : `${STAGES[UNLOCK[slot!]].name}에서 열린다`;
-      return `<li class="${open && made ? "" : "off"}"><div class="pic"></div><div class="head"><b>${name}</b><em>${kindOf}</em><span class="state">${state}</span><span class="how">${keys.map((k) => `<kbd>${k}</kbd>`).join("+")}</span></div><div class="desc">${desc}</div></li>`;
+    list.innerHTML = SKILLS.map((q) => {
+      const open = q.slot ? unlocked(g.stage, q.slot) : true, state = !q.made ? "아직 만들지 않았다" : open ? "" : `${STAGES[UNLOCK[q.slot!]].name}에서 열린다`;
+      return `<li class="${open && q.made ? "" : "off"}"><div class="pic"></div><div class="head"><b>${q.name}</b><em>${q.kind}</em>${tagsOf(q.tags)}<span class="state">${state}</span><span class="how">${q.keys.map((k) => `<kbd>${k}</kbd>`).join("+")}</span></div><div class="desc">${q.sum}</div>${rowsOf(q.rows(g.stage))}</li>`;
     }).join("");
-    [...list.children].forEach((li, k) => li.querySelector(".pic")!.append(icon(SLOTS[k][1], 48)));
+    [...list.children].forEach((li, k) => li.querySelector(".pic")!.append(icon(SKILLS[k].ico, 48)));
+    byId("g-armsteps").innerHTML = ARM_STEPS.map((q) => `<li><b>${q.name}</b><span class="desc">${q.sum}</span>${rowsOf(q.rows())}</li>`).join("");
+    byId("g-armcommon").innerHTML = rowsOf(ARM_COMMON());
   }
   byId("g-foe").innerHTML = `<b>훈련 기계</b> · Lv.${f?.level ?? 1} · 체력 ${n(them.hp)} · 공격력 ${n(them.atk)} · 방어력 ${n(them.def)}`;
   (byId("g-ascend") as HTMLButtonElement).disabled = !(top && g.stage < 3);
 }
+// 스킬의 세부 설명(계수와 조건)은 Shift를 누르고 있는 동안 보인다. 창의 "자세히" 단추로 켜 둘 수도 있다
+const detail = { held: false, kept: false };
+const paintDetail = () => growEl.classList.toggle("detail", detail.held || detail.kept);
+// Shift를 누른 채 굴리면 브라우저는 옆으로 굴린다. 세부를 보면서도 아래로 굴러가게 한다
+growEl.addEventListener("wheel", (e) => {
+  const page = growEl.querySelector<HTMLElement>("section.on");
+  if (e.shiftKey && page) ((page.scrollTop += e.deltaY || e.deltaX), e.preventDefault());
+}, { passive: false });
 function toggleGrow(): void {
   growEl.classList.toggle("on");
+  if (!growEl.classList.contains("on")) ((detail.held = false), paintDetail());
   if (growEl.classList.contains("on")) (document.exitPointerLock?.(), paintGrow());
 }
 growEl.addEventListener("click", (e) => {
@@ -528,6 +533,7 @@ growEl.addEventListener("click", (e) => {
   }
   if (!act) return;
   if (act === "close") return toggleGrow();
+  if (act === "detail") return void ((detail.kept = !detail.kept), paintDetail());
   if (act === "up1") setLevel(world, g.level + 1);
   if (act === "up10") setLevel(world, g.level + 10);
   if (act === "cap") setLevel(world, 99);
@@ -754,6 +760,7 @@ if (shot) {
       grow: (level: number, stage: number, foe: number) => { world.grow.stage = stage; setLevel(world, level); setFoeLevel(world, foe); paintGrow(); },
       panel: toggleGrow,
       help: () => hud.toggleHelp(),
+      detail: (on: boolean) => ((detail.kept = on), paintDetail()),
       tab: (name: string) => growEl.querySelector<HTMLElement>(`[data-tab="${name}"]`)?.click(),
       lock: (k: number) => (k < 0 ? setLock(-1) : k === 9 ? nextLock() : setLock(k)),
       step: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) (tick({ ...NO_INPUT, ...i }), draw(DT, 1)); },

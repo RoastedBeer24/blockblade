@@ -283,7 +283,7 @@ export class Actor {
       if (h.mode === "attack" && h.move === "solve") {
         if (tt < SH) ghost = 0;
         else if (tt < C0) ((ghost = 0), (cut = Math.max(0, 1 - (tt - SH) / 2.5)));
-        else ((ghost = 1), (cut = Math.min(1, (tt - C0) / (C1 - C0 - 3))));
+        else ((ghost = 1), (cut = Math.max(0, Math.min(1, (tt - C0 - 1) / (C1 - C0 - 4)))));
       } else if (h.mode === "attack" && h.move === "coagula") {
         if (tt < KH - 4.5) ghost = 1;
         else if (tt < KH - 2) ((ghost = 1), (cut = Math.max(0, 1 - (tt - (KH - 4.5)) / 2)));

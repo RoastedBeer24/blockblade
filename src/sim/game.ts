@@ -167,7 +167,7 @@ function move(w: World, h: Fighter, dx: number, dz: number): void {
 }
 
 /** 공격이 향할 방향과 표적까지의 거리: 고정한 표적이 있으면 그 표적. 없으면 누른 쪽(누르지 않았으면 보는 쪽)에서 가까운 표적. */
-function aim(w: World, h: Fighter, i: Input): { yaw: number; dist: number | null } {
+function aim(w: World, h: Fighter, i: Input, far = AIM): { yaw: number; dist: number | null } {
   const locked = targets(w)[w.lock];
   if (locked && standing(locked)) {
     const ox = locked.x - h.x, oz = locked.z - h.z, dist = Math.hypot(ox, oz);
@@ -177,7 +177,8 @@ function aim(w: World, h: Fighter, i: Input): { yaw: number; dist: number | null
   let best = { yaw: want, dist: null as number | null }, score = Infinity;
   for (const d of targets(w)) {
     const ox = d.x - h.x, oz = d.z - h.z, dist = Math.hypot(ox, oz), off = Math.abs(turn(want, yawOf(ox, oz)));
-    if (!standing(d) || dist > AIM || off > (pressed ? 0.9 : 1.9)) continue;
+    // 칼이 닿는 거리 밖(멀리 쏘는 스킬만 본다)에서는 거의 정면에 있는 것만 향한다
+    if (!standing(d) || dist > far || off > (dist > AIM ? 0.55 : pressed ? 0.9 : 1.9)) continue;
     const s = dist + off * 1.5;
     if (s < score) (score = s), (best = { yaw: yawOf(ox, oz), dist: dist - d.r });
   }
@@ -198,7 +199,7 @@ function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out:
   Object.assign(h, { move: kind, combo: n });
   const prey = kind === "fatal" ? fatalTarget(w) : null, b = blowOf(h);
   // 조각을 되모을 때는 조각이 박힌 쪽을 본다
-  const to = prey ? { yaw: yawOf(prey.x - h.x, prey.z - h.z), dist: Math.hypot(prey.x - h.x, prey.z - h.z) - prey.r } : kind === "coagula" && w.shard && Math.hypot(w.shard.x - h.x, w.shard.z - h.z) > 0.3 ? { yaw: yawOf(w.shard.x - h.x, w.shard.z - h.z), dist: null } : aim(w, h, i);
+  const to = prey ? { yaw: yawOf(prey.x - h.x, prey.z - h.z), dist: Math.hypot(prey.x - h.x, prey.z - h.z) - prey.r } : kind === "coagula" && w.shard && Math.hypot(w.shard.x - h.x, w.shard.z - h.z) > 0.3 ? { yaw: yawOf(w.shard.x - h.x, w.shard.z - h.z), dist: null } : aim(w, h, i, kind === "solve" ? SOLVE.reach : AIM);
   // 치명 스킬은 멀리서도 단숨에 붙고, 쓰는 동안은 맞지 않는다
   if (kind === "fatal") h.safe = Math.max(h.safe, FATAL.len + 12);
   // 표적이 있으면 칼이 닿는 거리까지 파고든다. 이미 가까우면 제자리에서 벤다
@@ -308,14 +309,16 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     const tone = el ?? (BOOST.infuse(w.grow.stage) > 0 ? h.infuse : null);
     out.push({ kind: "hit", move: kind, n, heavy, last, dummy: k, x: d.x, z: d.z, foe: isFoe(d), dmg, el: tone });
     // 깃든 속성의 피해는 흔을 남기지 않는다. 남기면 흡수한 흔 하나가 저 스스로를 끝없이 잇는다
-    if (el) leave(w, el, d.x, d.z, out);
+    // 무기 스킬도 같다: 제 속성(에테르)으로 낸 피해만 흔을 남기고, 검에 깃든 속성을 빌려 낸 피해는 남기지 않는다
+    if (el && !((kind === "solve" || kind === "coagula") && el !== OWN)) leave(w, el, d.x, d.z, out);
   });
   // 닿으면 버스트가 찬다 (버스트 자신은 채우지 않는다). 한 번의 타격에 한 번만 센다
   if (any && kind !== "burst") charge(w, art ? BURST.gain.art : heavy ? BURST.gain.heavy : BURST.gain.hit);
   return any;
 }
 /** 무기 스킬의 속성: 든 사람의 속성(프리마는 에테르)이고, 검에 속성이 깃들어 있으면 그 속성이다. */
-const armTone = (w: World, h: Fighter): Element => (BOOST.infuse(w.grow.stage) > 0 && h.infuse ? h.infuse : "ether");
+const OWN: Element = "ether";
+const armTone = (w: World, h: Fighter): Element => (BOOST.infuse(w.grow.stage) > 0 && h.infuse ? h.infuse : OWN);
 /** 솔베: 칼날의 조각이 보는 쪽으로 곧게 날아가, 길 위의 첫 상대에게 박힌다. 없으면 닿는 거리의 끝 바닥에 박힌다. */
 function solve(w: World, h: Fighter, out: Event[]): void {
   const [fx, fz] = facing(h.yaw), el = armTone(w, h);
@@ -330,7 +333,7 @@ function solve(w: World, h: Fighter, out: Event[]): void {
   out.push({ kind: "solve", x0: h.x + fx * 0.9, z0: h.z + fz * 0.9, x, z, on, el });
   if (d) strike(w, h, "solve", 0, false, true, SOLVE.reach, Math.PI, SOLVE.stop, SOLVE.dmg[0], SOLVE.poise[0], el, out, on);
 }
-/** 코아굴라: 조각이 박힌 자리에서 주인공에게 돌아온다. cut이면 지나는 길의 상대를 베고, 박혀 있던 상대를 끌어오고, 길 위의 속성흔을 함께 끌어온다. */
+/** 코아굴라: 조각이 박힌 자리에서 주인공에게 돌아온다. cut이면 지나는 길의 상대를 베고, 박혀 있던 상대를 끌어온다. (속성흔은 건드리지 않는다: 속성흔은 프리마의 패시브이지 무기의 것이 아니다.) */
 function coagula(w: World, h: Fighter, cut: boolean, out: Event[]): void {
   const s = w.shard;
   if (!s) return;
@@ -353,8 +356,6 @@ function coagula(w: World, h: Fighter, cut: boolean, out: Event[]): void {
       Object.assign(d, dist > 1e-6 ? { pushX: ox / dist, pushZ: oz / dist, slide: go / (DT * 5) } : { slide: 0 });
     }
   });
-  // 길 위의 속성흔도 조각에 실려 온다 (곧 흡수된다)
-  for (const t of w.traces) if (off(t.x, t.z) <= COAGULA.width + 0.5) ((t.x = h.x), (t.z = h.z));
 }
 /** 버스트의 게이지를 채운다. 버스트가 열린 단계(알베도)부터다. */
 function charge(w: World, n: number): void {

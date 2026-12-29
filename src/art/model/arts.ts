@@ -375,20 +375,26 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
     { at: BURST.len, pose: GUARD, ease: "io" },
   ]);
 
-  // 무기 스킬 1단 솔베 (직검을 쓰는 누구나 같은 동작이다): 검을 오른쪽 허리로 당겼다가 곧게 찔러 칼날을 풀어 내쏜다.
-  // 이어서 복제: 빈 손을 가슴 앞으로 들어 올리고, 왼손으로 그 위를 쓸어 올리며 새 칼날을 뽑아 세운다
+  // 무기 스킬 1단 솔베 (직검을 쓰는 누구나 같은 동작이다): 칼끝을 상대에게 겨눈 채 검을 옆구리로 당겼다가, 곧게 찔러 칼날을 풀어 내쏜다.
+  // 이어서 복제: 빈 손잡이를 왼쪽 허리로 가져가 왼손에 대고, 칼집에서 뽑듯이 앞으로 뽑아낸다 (뽑혀 나오는 만큼 새 칼날이 맺힌다). 끝에 한 번 털어 내린다
   const SH = SOLVE.hits[0], [C0, C1] = SOLVE.copy;
+  const HIP: Pose = { tumble: [0, 14, 0], body: [-9, 34, 2], head: [7, -44, 0], armR: [30, 78, 0], foreR: [66, 0, 0], blade: [-84, 0, 0], armL: [14, 24, -8], foreL: [72, 0, 0], legL: [22, 0, -5], shinL: [-34, 0, 0], legR: [12, 0, 6], shinR: [-38, 0, 0], cloakA: [-4, 0, 0], cloakB: [6, 0, 0] };
   const solve = A("solve", SOLVE.len, "hold", [
     { at: 0, pose: { ...GUARD, body: [-6, -26, 0], armR: [0, -20, 14], foreR: [50, 0, 0], blade: [-66, 0, 0] } },
-    { at: SH - 4, pose: { tumble: [0, -26, 0], body: [-10, -40, -3], head: [6, 60, 0], armR: [-20, -30, 10], foreR: [84, 0, 0], blade: [-80, 0, 0], armL: [70, 20, -6], foreL: [20, 0, 0], legL: [40, 0, -5], shinL: [-60, 0, 0], legR: [-24, 0, 6], shinR: [-40, 0, 0], cloakA: [-10, 0, 0], cloakB: [10, 0, 0] }, ease: "io" },
+    { at: SH - 4, pose: { tumble: [0, -26, 0], body: [-10, -40, -3], head: [6, 60, 0], armR: [-40, -20, 10], foreR: [110, 0, 0], blade: [-70, 0, 0], armL: [78, 16, -6], foreL: [12, 0, 0], legL: [40, 0, -5], shinL: [-60, 0, 0], legR: [-24, 0, 6], shinR: [-40, 0, 0], cloakA: [-10, 0, 0], cloakB: [10, 0, 0] }, ease: "io" },
     { at: SH - 1, pose: { ...THRUST, tumble: [-4, 0, 0], body: [-12, -6, 0], head: [6, 4, 0], armR: [70, -10, 0], foreR: [30, 0, 0], armL: [10, 0, -30] }, ease: "in" },
     { at: SH, pose: THRUST, ease: "lin" },
     // 내쏜 반동으로 팔이 조금 밀린다
     { at: SH + 3, pose: { ...THRUST, tumble: [-6, 10, 0], body: [-12, 18, 0], armR: [80, 8, 0], foreR: [14, 0, 0], cloakA: [-56, 0, 4], cloakB: [-34, 0, 0] } },
-    // 복제: 손을 가슴 앞으로 가져와 세우고, 왼손이 자루에서 위로 쓸어 올린다
-    { at: C0 + 2, pose: { tumble: [0, 4, 0], body: [-2, 6, 0], head: [10, -8, 0], armR: [54, 14, 6], foreR: [74, 0, 0], blade: [-28, 0, 0], armL: [50, -34, 0], foreL: [88, 0, 0], legL: [30, 0, -5], shinL: [-36, 0, 0], legR: [-22, 0, 6], shinR: [-14, 0, 0], cloakA: [-10, 0, 0], cloakB: [-14, 0, 0] }, ease: "io" },
-    { at: C1 - 3, pose: { tumble: [2, 0, 0], body: [4, 0, 0], head: [-6, -4, 0], armR: [64, 12, 6], foreR: [70, 0, 0], blade: [-22, 0, 0], armL: [112, -30, 0], foreL: [50, 0, 0], legL: [26, 0, -5], shinL: [-32, 0, 0], legR: [-20, 0, 6], shinR: [-12, 0, 0], cloakA: [14, 0, 0], cloakB: [10, 0, 0] }, ease: "io" },
-    { at: C1, pose: { tumble: [2, -4, 0], body: [2, -8, 0], head: [-2, 6, 0], armR: [60, 4, 10], foreR: [60, 0, 0], blade: [-30, 0, 0], armL: [70, -10, -16], foreL: [40, 0, 0], legL: [24, 0, -5], shinL: [-30, 0, 0], legR: [-18, 0, 6], shinR: [-12, 0, 0], cloakA: [6, 0, 0], cloakB: [12, 0, 0] } },
+    // 복제: 빈 손잡이를 왼쪽 허리의 왼손에 댄다
+    { at: C0, pose: HIP, ease: "io" },
+    { at: C0 + 1, pose: { ...HIP, tumble: [0, 18, 0], body: [-12, 40, 3], head: [9, -52, 0], armR: [28, 84, 0], foreR: [70, 0, 0] } },
+    // 뽑는다: 손이 허리에서 앞으로, 오른쪽 위로 호를 그리며 나간다
+    { at: C0 + 3, pose: { tumble: [-2, 4, 0], body: [-10, 10, 0], head: [6, -14, 0], armR: [72, 30, 0], foreR: [28, 0, 0], blade: [-78, 0, 0], armL: [6, 20, -10], foreL: [66, 0, 0], legL: [34, 0, -5], shinL: [-40, 0, 0], legR: [-14, 0, 6], shinR: [-22, 0, 0], cloakA: [-24, 0, 4], cloakB: [-6, 0, 0] }, ease: "in" },
+    { at: C1 - 3, pose: { tumble: [-2, -12, 0], body: [-8, -24, -2], head: [4, 24, 0], armR: [100, -36, 0], foreR: [8, 0, 0], blade: [-54, 0, 0], armL: [-10, 8, -18], foreL: [50, 0, 0], legL: [40, 0, -5], shinL: [-44, 0, 0], legR: [-28, 0, 6], shinR: [-14, 0, 0], cloakA: [-40, 0, 8], cloakB: [-22, 0, 0] }, ease: "out" },
+    { at: C1 - 2, pose: { tumble: [-2, -14, 0], body: [-8, -28, -2], head: [4, 28, 0], armR: [104, -42, 0], foreR: [6, 0, 0], blade: [-50, 0, 0], armL: [-12, 8, -20], foreL: [46, 0, 0], legL: [40, 0, -5], shinL: [-44, 0, 0], legR: [-28, 0, 6], shinR: [-14, 0, 0], cloakA: [-30, 0, 8], cloakB: [-30, 0, 0] } },
+    // 털어 내린다
+    { at: C1, pose: { tumble: [0, -6, 0], body: [-5, -14, 0], head: [2, 12, 0], armR: [36, -34, 12], foreR: [12, 0, 0], blade: [-72, 0, 0], armL: [4, 0, -16], foreL: [40, 0, 0], legL: [30, 0, -5], shinL: [-36, 0, 0], legR: [-20, 0, 6], shinR: [-12, 0, 0], cloakA: [-8, 0, 0], cloakB: [-16, 0, 0] }, ease: "in" },
     { at: SOLVE.len, pose: GUARD, ease: "io" },
   ]);
   // 무기 스킬 2단 코아굴라: 복제본을 든 손을 조각 쪽으로 뻗어 부르고, 어깨 위로 당겨 올려 돌아오는 칼날을 받으며 그대로 내리긋는다

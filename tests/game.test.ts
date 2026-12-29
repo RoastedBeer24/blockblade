@@ -657,12 +657,20 @@ describe("무기 스킬과 무기의 성장", () => {
     expect(lone.w.shard).toMatchObject({ on: -1 });
     expect(Math.hypot(lone.w.shard!.x - lone.w.hero.x, lone.w.shard!.z - lone.w.hero.z)).toBeCloseTo(SOLVE.reach, 1);
   });
-  it("코아굴라: 조각이 돌아오며 박혀 있던 상대를 베고 끌어온다. 길 위의 속성흔도 함께 온다", () => {
+  it("코아굴라: 조각이 돌아오며 박혀 있던 상대를 베고 끌어온다. 속성흔은 건드리지 않는다", () => {
     const { w, f } = field();
     until(w, { weapon: true }, "solve");
     run(w, SOLVE.len);
     const hp = f.hp, far = f.x - w.hero.x;
-    w.traces = [{ x: w.hero.x + 2, z: w.hero.z + 0.3, el: "fire", life: 999 }, { x: w.hero.x + 2, z: w.hero.z + 4, el: "water", life: 999 }];
+    // 조각이 돌아오는 길 위에 속성흔을 하나 둔다 (패시브가 끌어오는 거리의 바깥이다)
+    const { w: far6, f: f6 } = field(6);
+    until(far6, { weapon: true }, "solve");
+    run(far6, SOLVE.len);
+    far6.traces = [{ x: far6.hero.x + 5, z: far6.hero.z + 0.2, el: "fire", life: 999 }];
+    until(far6, { weapon: true }, "coagula");
+    expect(far6.traces.find((t) => t.el === "fire")).toMatchObject({ x: far6.hero.x + 5 });
+    expect(far6.hero.buffs.fire).toBe(0);
+    expect(f6.hp).toBeLessThan(1e9);
     const ev = until(w, { weapon: true }, "coagula");
     expect(ev.find((e) => e.kind === "coagula")).toMatchObject({ cut: true, el: "ether" });
     expect(ev.find((e) => e.kind === "hit")).toMatchObject({ move: "coagula", heavy: true });
@@ -673,12 +681,22 @@ describe("무기 스킬과 무기의 성장", () => {
     run(w, 20);
     expect(far - (f.x - w.hero.x)).toBeGreaterThan(1);
     expect(f.x - w.hero.x).toBeGreaterThan(1.2);
-    // 길 위의 속성흔은 끌려와 흡수되고, 길 밖의 것은 그대로다
-    expect(w.hero.buffs.fire).toBeGreaterThan(0);
-    expect(w.traces.map((t) => t.el)).toEqual(["water"]);
     // 2단이 1단보다 아프다
     const dmg = (kind: string) => (ev.concat(evSolve).find((e) => e.kind === "hit" && e.move === kind) as { dmg: number }).dmg, evSolve = until(field().w, { weapon: true }, "solve");
     expect(dmg("coagula")).toBeGreaterThan(dmg("solve"));
+  });
+  it("솔베는 닿는 거리 안의 거의 정면에 있는 상대를 스스로 향한다", () => {
+    // 칼이 닿는 거리 밖, 조금 비껴 선 상대
+    const { w, f } = field(5);
+    w.hero.yaw += 0.3;
+    until(w, { weapon: true }, "solve");
+    expect(w.shard).toMatchObject({ on: w.dummies.length });
+    expect(f.hp).toBeLessThan(1e9);
+    // 크게 비껴 있으면 향하지 않는다 (보는 쪽의 바닥에 박힌다)
+    const wide = field(5);
+    wide.w.hero.yaw += 1.2;
+    until(wide.w, { weapon: true }, "solve");
+    expect(wide.w.shard).toMatchObject({ on: -1 });
   });
   it("되모으지 않으면 때가 다해 베지 않고 돌아온다. 다시 쓰려면 기다려야 한다", () => {
     const { w, f } = field();
@@ -700,6 +718,13 @@ describe("무기 스킬과 무기의 성장", () => {
     const ev = until(w, { weapon: true }, "solve");
     expect(ev.find((e) => e.kind === "hit")).toMatchObject({ el: "fire" });
     expect(w.shard!.el).toBe("fire");
+    // 깃든 속성을 빌려 낸 피해는 속성흔을 남기지 않는다 (제 속성인 에테르로 낸 피해는 남긴다)
+    for (const el of Object.keys(w.traceGap) as Element[]) w.traceGap[el] = 0;
+    run(w, SOLVE.len);
+    expect(until(w, { weapon: true }, "coagula").some((e) => e.kind === "trace")).toBe(false);
+    const own = field();
+    for (const el of Object.keys(own.w.traceGap) as Element[]) own.w.traceGap[el] = 0;
+    expect(until(own.w, { weapon: true }, "solve").find((e) => e.kind === "trace")).toMatchObject({ el: "ether" });
     // 다른 곳으로 넘어가면 조각은 거둬진다
     travel(w, "district");
     expect(w.shard).toBeNull();

@@ -49,7 +49,8 @@
 - `npm run dev`로 열어 직접 해 본다. 규칙은 `src/sim/`(화면을 모르는 순수 로직, 1초에 30틱), 화면은 `src/render/`와 `src/main.ts`다.
 - `npm test`가 규칙을 시험한다 (`tests/game.test.ts`).
 - `npm run play`가 `?shot`으로 열어 규칙을 한 틱씩 돌리며 `records/play/*.png`로 찍는다. 장면은 `tools/play.mjs`의 `SCENES`에 적는다: 누구로, 어디서 어디를 보며, 무엇을 누르고, 몇 틱마다 찍는가. 동작은 이어지는 여러 장으로 본다.
-- 무기 스킬의 장면은 `node tools/play.mjs solve`(멀리서 전체), `replica`(가까이서 복제본), `solve-fire`(속성이 깃든 때)다. 스킬 칸과 "무기" 갈피는 `node tools/hud.mjs arm-live`, `arm-cool`, `sheet-arm`.
+- 무기 스킬의 장면은 `node tools/play.mjs solve`(멀리서 전체), `replica`(앞에서 가까이), `replica-back`(게임의 카메라처럼 뒤에서), `solve-fire`(속성이 깃든 때)다. 스킬 칸과 "무기" 갈피는 `node tools/hud.mjs arm-live`, `arm-cool`, `sheet-arm`, `sheet-arm-detail`.
+- 스킬의 설명은 `src/skills.ts`에 있다 (요약 `sum`, 세부 `rows`, 피해의 갈래 `tags`). 세부의 숫자는 규칙의 값을 읽어 적으므로 규칙을 고치면 따라 바뀐다. 새 스킬을 넣으면 여기에 줄을 더한다. 화면은 `node tools/hud.mjs sheet-skills`, `sheet-skills-detail`로 본다 (`__game.detail(true)`가 세부를 켠다).
 - 공격의 길이와 닿는 순간(`src/sim/rules.ts`)을 바꾸면 동작 길이도 따라 바뀌므로 `npm run model`로 리피르와 리프를 다시 뽑는다.
 - 이펙트는 pixelfx다. `src/render/fx.ts`의 `REGISTRY`에 넣고 `fx.spawn("impacts/hit-spark", 자리)`로 띄운다. 카메라를 마주 보는 판에 그려진다. `follow`를 주면 움직이는 자리를 따라간다.
 - 직접 그린 이펙트는 `src/art/fx/`에 있다: 검이 나타날 때(`summon`), 흩어질 때(`shards`), 칼의 궤적 무늬(`slash-trail`), 발밑 먼지(`dust-puff`, alles의 것).
