@@ -164,7 +164,7 @@ try {
     await wait(1500);
     await touch("touchEnd", []);
     await page.screenshot({ path: `${OUT}/${name}-district.png` });
-    check(`${name}: 지구에서 달린다`, Math.hypot((await state()).x + 39.4, 0) > 2, `x ${(await state()).x.toFixed(1)}`);
+    check(`${name}: 지구에서 달린다`, Math.hypot((await state()).x + 38, (await state()).z + 18) > 2, `x ${(await state()).x.toFixed(1)}`);
     // 성장의 창
     await page.tap('#tops [data-t="grow"]');
     await wait(200);

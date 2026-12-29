@@ -16,7 +16,7 @@ import { mountTouch, type Pad } from "./touch";
 import { Waves } from "./render/wave";
 import { buildDistrict, type District } from "./render/district";
 import { Sky } from "./render/sky";
-import { BUILDINGS, DD, DW, GATE, GREEN, PATHS, placeAt, PLAZA, ROADS } from "./sim/district";
+import { BUILDINGS, DD, DW, GATE, HX, HZ, LOTS, PAVED, placeAt, PLAZA } from "./sim/district";
 import { BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
 import { BURST, DASH, FOE, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
@@ -86,9 +86,19 @@ const ready = (async () => {
     foes.push(a);
   }
   // 본부 지구: 소품의 모델을 읽어 자리마다 놓는다
-  const [tree, lamp, bench, sign, post] = await Promise.all(["tree", "lamp", "bench", "sign", "post"].map((n) => openModel(n)));
-  district = buildDistrict({ tree, lamp, bench, sign, post });
+  const [tree, lamp, bench, sign, post, hedge, planter, dummy] = await Promise.all(["tree", "lamp", "bench", "sign", "post", "hedge", "planter", "dummy"].map((n) => openModel(n)));
+  district = buildDistrict({ tree, lamp, bench, sign, post, hedge, planter, dummy });
   scene.add(district.group);
+  // 지구의 재질과 그림을 미리 올려 둔다. 처음 문을 나설 때 화면이 멎지 않게 한다
+  world.zone = "district";
+  applyZone();
+  sky.update(world.clock, new THREE.Vector3(), chase.camera.position);
+  renderer.compile(scene, chase.camera);
+  district.group.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | THREE.MeshLambertMaterial[] | undefined;
+    for (const q of Array.isArray(m) ? m : m ? [m] : []) for (const t of [q.map, q.emissiveMap]) if (t) renderer.initTexture(t);
+  });
+  world.zone = "hall";
   applyZone();
   pick(kind);
   chase.update(world.hero.x, 0, world.hero.z, 0, world.bounds, true);
@@ -330,8 +340,7 @@ function onEvents(events: Event[]): void {
       applyZone();
       hero?.tick(world.hero, true);
       hero?.tick(world.hero, true);
-      // 문을 등지고 서므로 카메라가 곧장 뒤에 서면 벽에 눌린다. 비스듬히 옆에서 본다
-      chase.yaw = world.hero.yaw + 0.95;
+      chase.yaw = world.hero.yaw;
       chase.pitch = 0.26;
       chase.update(world.hero.x, world.hero.y, world.hero.z, 0, camBounds(), true, camBlocks());
       for (const [, stop] of marks) stop();
@@ -528,20 +537,20 @@ function draw(dt: number, alpha: number): void {
 }
 
 // ---- 지구의 지도: 오른쪽 위의 작은 그림. 바탕은 한 번만 그리고, 주인공의 자리만 그때그때 얹는다
-const MAP = 1.1, mapBase = document.createElement("canvas");
+const MAP = 1.05, mapBase = document.createElement("canvas");
 function paintMap(): void {
   const W = Math.round(DW * MAP), H = Math.round(DD * MAP), at = (x: number, z: number): [number, number] => [(x + DW / 2) * MAP, (z + DD / 2) * MAP];
   if (mapBase.width !== W) {
     mapBase.width = mapEl.width = W;
     mapBase.height = mapEl.height = H;
-    const g = mapBase.getContext("2d")!, rect = (p: { x: number; z: number; hw: number; hd: number }, color: string) => ((g.fillStyle = color), g.fillRect(...at(p.x - p.hw, p.z - p.hd), p.hw * 2 * MAP, p.hd * 2 * MAP));
-    rect({ x: 0, z: 0, hw: DW / 2, hd: DD / 2 }, "#2f4a36d0");
-    rect(GREEN, "#3f6a48");
-    for (const p of PATHS) rect(p, "#8a8678");
-    for (const r of ROADS) rect(r, "#5a626e");
-    rect({ x: PLAZA.x, z: PLAZA.z, hw: PLAZA.half, hd: PLAZA.half }, "#a8b0bc");
-    for (const b of BUILDINGS) rect(b, b.id === "training" ? "#6fe3f5" : b.style === "shop" ? "#c89a6a" : b.style === "dorm" ? "#8a7a96" : "#c9d3de");
-    rect({ x: GATE.x, z: GATE.z, hw: GATE.span + 2, hd: 1.2 }, "#edc866");
+    const g = mapBase.getContext("2d")!, rect = (p: { x0: number; x1: number; z0: number; z1: number }, color: string) => ((g.fillStyle = color), g.fillRect(...at(p.x0, p.z0), (p.x1 - p.x0) * MAP, (p.z1 - p.z0) * MAP));
+    // 찻길(바탕), 터의 풀밭, 포장한 바닥, 건물
+    rect({ x0: -HX, x1: HX, z0: -HZ, z1: HZ }, "#4a515dd8");
+    for (const l of LOTS) rect(l, "#3f6a48");
+    for (const p of PAVED) rect(p, p.kind === "walk" ? "#9aa0a8" : p.kind === "path" ? "#b8a078" : p.kind === "court" ? "#8a5a4a" : "#a8b0bc");
+    for (const b of BUILDINGS) for (const p of b.parts) rect({ x0: p.x - p.hw, x1: p.x + p.hw, z0: p.z - p.hd, z1: p.z + p.hd }, b.id === "training" ? "#6fe3f5" : b.style === "shop" ? "#d8a878" : b.style === "dorm" ? "#c8b89c" : "#e0e6ee");
+    rect({ x0: PLAZA.x - 3, x1: PLAZA.x + 3, z0: PLAZA.z - 3, z1: PLAZA.z + 3 }, "#8a2030");
+    rect({ x0: GATE.x - GATE.span - 2, x1: GATE.x + GATE.span + 2, z0: GATE.z - 1, z1: GATE.z + 1 }, "#edc866");
     g.strokeStyle = "#6fe3f5";
     g.setLineDash([3, 3]);
     g.strokeRect(0.5, 0.5, W - 1, H - 1);

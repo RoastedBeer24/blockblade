@@ -18,12 +18,12 @@ import { sparbot } from "../src/art/model/sparbot";
 import { lif } from "../src/art/model/lif";
 import { lifir } from "../src/art/model/lifir";
 import { materia } from "../src/art/model/materia";
-import { bench, lamp, post, sign, tree } from "../src/art/model/props";
+import { bench, hedge, lamp, planter, post, sign, tree } from "../src/art/model/props";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BB_DIR = process.env.BLOCKBENCH_DIR ?? join(ROOT, ".cache/blockbench");
 const BB_TAG = "v5.2.4";
-const MODELS: Record<string, ModelDef> = { lifir, lif, materia, dummy, sparbot, tree, lamp, bench, sign, post };
+const MODELS: Record<string, ModelDef> = { lifir, lif, materia, dummy, sparbot, tree, lamp, bench, sign, post, hedge, planter };
 /** 내보낼 때의 축척: Blockbench 32단위가 게임의 1. */
 const EXPORT_SCALE = 32;
 

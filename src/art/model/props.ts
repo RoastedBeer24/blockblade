@@ -110,5 +110,24 @@ export const post: ModelDef = (() => {
   add("root", [-1, 31, -1], [1, 33, 1], () => C.glow[3]);
   return { name: "post", bones, boxes, anims: [], density: 2 };
 })();
+// ---- 생울타리: 네모나게 깎은 떨기나무 한 토막 (두 칸). 이어 심으면 건물의 밑동을 두르는 울타리가 된다
+export const hedge: ModelDef = (() => {
+  const { boxes, add } = sculpt();
+  add("root", [-32, 0, -9], [32, 26, 9], leaves(-0.1));
+  add("root", [-30, 24, -7.5], [30, 29, 7.5], leaves(0.02));
+  return { name: "hedge", bones, boxes, anims: [], density: 1 };
+})();
+
+// ---- 화분: 돌 상자에 둥글게 다듬은 떨기나무
+export const planter: ModelDef = (() => {
+  const { boxes, add } = sculpt();
+  const stone: Paint = (t) => pick(C.plate, 0.52 + 0.14 * t.ny + 0.08 * (t.fy - 0.5) + (hash(Math.floor(t.x / 3) + Math.floor(t.z / 3), Math.floor(t.y / 3), 4) - 0.5) * 0.12);
+  add("root", [-16, 0, -16], [16, 14, 16], stone);
+  add("root", [-17, 12, -17], [17, 15, 17], stone);
+  add("root", [-14, 14.5, -14], [14, 16, 14], () => [58, 44, 34, 255]);
+  add("root", [-12, 16, -12], [12, 34, 12], leaves(-0.04));
+  add("root", [-9, 32, -9], [9, 42, 9], leaves(0.06));
+  return { name: "planter", bones, boxes, anims: [], density: 1 };
+})();
 void mat;
 void R;

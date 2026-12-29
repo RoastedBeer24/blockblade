@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ascend, createWorld, doorNear, gainXp, setFoeLevel, setLevel, step, travel } from "../src/sim/game";
 import { ENTER, EXIT } from "../src/sim/arena";
-import { ARRIVE, BUILDINGS, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, LAMPS, PLAZA, TERRACE, TREES } from "../src/sim/district";
+import { ARRIVE, BENCHES, BUILDINGS, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, TERRACE, TREES } from "../src/sim/district";
 import { damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
 import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE, TRANS } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
@@ -558,8 +558,8 @@ describe("본부 지구", () => {
     expect(w.bounds).toEqual(DISTRICT_BOUNDS);
     expect(w.blocks).toBe(DISTRICT_BLOCKS);
     // 나온 자리에서 조금 돌아가면 훈련동의 문이다
-    const d = doorSpot(BUILDINGS[1], 0.9);
-    Object.assign(w.hero, { x: d.x, z: d.z });
+    const d = doorSpot(BUILDINGS[1], 1.1);
+    Object.assign(w.hero, { x: d.x, z: d.z, y: CURB });
     expect(doorNear(w)).toMatchObject({ id: "training", to: "hall" });
     run(w, 1, { use: true });
     expect(w.zone).toBe("hall");
@@ -592,38 +592,43 @@ describe("본부 지구", () => {
   it("아직 들어갈 수 없는 문은 까닭을 알리고, 경계의 선은 넘지 못한다", () => {
     const w = createWorld();
     travel(w, "district");
-    const d = doorSpot(BUILDINGS[0], 0.9);
-    Object.assign(w.hero, { x: d.x, z: d.z, y: TERRACE.rise });
+    const d = doorSpot(BUILDINGS[0], 1.1);
+    Object.assign(w.hero, { x: d.x, z: d.z, y: CURB + TERRACE.rise });
     expect(run(w, 1, { use: true }).find((e) => e.kind === "closed")).toMatchObject({ name: "지휘동" });
     expect(w.zone).toBe("district");
     // 동쪽 큰길로 달려 나가 본다
-    Object.assign(w.hero, { x: 80, z: 11.5, y: 0 });
+    Object.assign(w.hero, { x: 80, z: 10, y: 0 });
     const ev = run(w, TICK_HZ * 6, { mx: 1, run: true });
     expect(w.hero.x).toBeLessThanOrEqual(DISTRICT_BOUNDS.x1);
     expect(ev.filter((e) => e.kind === "turnback").length).toBeGreaterThanOrEqual(1);
     expect(ev.filter((e) => e.kind === "turnback").length).toBeLessThanOrEqual(3);
   });
-  it("낮은 단은 걸어서 오르내리고, 건물과 나무는 지나가지 못한다", () => {
+  it("찻길에서 인도로, 낮은 단으로 걸어서 오르내리고, 건물과 나무는 지나가지 못한다", () => {
     const w = createWorld();
     travel(w, "district");
-    // 광장의 남쪽에서 북쪽으로 걸어 오른다
-    Object.assign(w.hero, { x: PLAZA.x + 3, z: PLAZA.z + PLAZA.half + 1.5, yaw: 0 });
-    const ev = run(w, TICK_HZ * 2, { mz: -1 });
-    expect(w.hero.y).toBeCloseTo(PLAZA.rise);
+    // 찻길에서 인도로 올라선다 (턱의 높이만큼)
+    Object.assign(w.hero, { x: 20, z: 10, y: 0, yaw: 0 });
+    let ev = run(w, TICK_HZ * 3, { mz: -1 });
+    expect(w.hero.y).toBeCloseTo(CURB);
     expect(ev.some((e) => e.kind === "land" || e.kind === "jump")).toBe(false);
-    run(w, TICK_HZ * 9, { mz: -1 });
-    expect(w.hero.y).toBeCloseTo(0);
+    // 광장의 남쪽에서 북쪽으로 걸어 오르고, 건너편으로 내려선다
+    Object.assign(w.hero, { x: PLAZA.x + 3, z: PLAZA.z + PLAZA.half + 1.5, y: CURB, yaw: 0 });
+    ev = run(w, TICK_HZ * 2, { mz: -1 });
+    expect(w.hero.y).toBeCloseTo(CURB + PLAZA.rise);
+    expect(ev.some((e) => e.kind === "land" || e.kind === "jump")).toBe(false);
+    run(w, TICK_HZ * 8, { mz: -1 });
+    expect(w.hero.y).toBeCloseTo(CURB);
     expect(w.hero.air).toBe(false);
     // 지휘동의 계단: 세 단을 디뎌 단 위에 선다
-    Object.assign(w.hero, { x: TERRACE.x + 4, z: TERRACE.z + TERRACE.hd + 3, y: 0 });
+    Object.assign(w.hero, { x: TERRACE.x + 4, z: TERRACE.z + TERRACE.hd + 3, y: CURB });
     run(w, TICK_HZ * 2, { mz: -1 });
-    expect(w.hero.y).toBeCloseTo(TERRACE.rise);
+    expect(w.hero.y).toBeCloseTo(CURB + TERRACE.rise);
     // 지휘동의 벽에 막힌다
     run(w, TICK_HZ * 3, { mz: -1, run: true });
-    expect(w.hero.z).toBeGreaterThan(BUILDINGS[0].z + BUILDINGS[0].hd);
+    expect(w.hero.z).toBeGreaterThan(BUILDINGS[0].parts[0].z + BUILDINGS[0].parts[0].hd);
     // 나무의 줄기에 막힌다
     const t = TREES[0];
-    Object.assign(w.hero, { x: t.x, z: t.z + 3, y: 0, yaw: 0 });
+    Object.assign(w.hero, { x: t.x, z: t.z + 3, y: CURB, yaw: 0 });
     run(w, TICK_HZ * 3, { mz: -1 });
     expect(Math.hypot(w.hero.x - t.x, w.hero.z - t.z)).toBeGreaterThan(0.2);
   });
@@ -637,13 +642,28 @@ describe("본부 지구", () => {
     expect(w.clock).toBeGreaterThanOrEqual(0);
     expect(w.clock).toBeLessThan(1);
   });
-  it("배치가 어긋나지 않는다: 문 앞이 트여 있고, 소품이 건물이나 찻길에 박히지 않는다", () => {
-    const inBlock = (x: number, z: number, skip: (b: (typeof DISTRICT_BLOCKS)[number]) => boolean) => DISTRICT_BLOCKS.some((b) => !skip(b) && b.top > 0.7 && Math.abs(x - b.x) < b.hw + 0.2 && Math.abs(z - b.z) < b.hd + 0.2);
-    for (const d of DISTRICT_DOORS) expect(inBlock(d.x, d.z, () => false), d.name).toBe(false);
-    expect(inBlock(ARRIVE.x, ARRIVE.z, () => false)).toBe(false);
-    expect(TREES.length).toBeGreaterThan(80);
-    for (const t of TREES) expect(BUILDINGS.some((b) => Math.abs(t.x - b.x) < b.hw + 0.5 && Math.abs(t.z - b.z) < b.hd + 0.5)).toBe(false);
-    for (const l of LAMPS) expect(BUILDINGS.some((b) => Math.abs(l.x - b.x) < b.hw && Math.abs(l.z - b.z) < b.hd)).toBe(false);
+  it("배치가 어긋나지 않는다: 문 앞이 트여 있고, 소품이 건물이나 길이나 서로에게 겹치지 않는다", () => {
+    const parts = BUILDINGS.flatMap((b) => b.parts), inPart = (x: number, z: number, m: number) => parts.some((p) => Math.abs(x - p.x) < p.hw + m && Math.abs(z - p.z) < p.hd + m);
+    const onLot = (x: number, z: number) => LOTS.some((l) => x > l.x0 && x < l.x1 && z > l.z0 && z < l.z1), onPaved = (x: number, z: number, m: number) => PAVED.some((p) => x > p.x0 - m && x < p.x1 + m && z > p.z0 - m && z < p.z1 + m);
+    // 문 앞에는 높은 덩어리가 없다
+    for (const d of [...DISTRICT_DOORS, { ...ARRIVE, name: "도착" }]) expect(DISTRICT_BLOCKS.some((b) => b.top > 0.9 && Math.abs(d.x - b.x) < b.hw + 0.2 && Math.abs(d.z - b.z) < b.hd + 0.2), d.name).toBe(false);
+    // 터는 서로 겹치지 않는다 (찻길은 그 사이에 남은 자리다)
+    for (const a of LOTS) for (const b of LOTS) if (a !== b) expect(a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0, `${a.id}/${b.id}`).toBe(false);
+    // 건물은 터 안에, 서로 겹치지 않게 선다 (한 건물의 덩어리끼리는 맞닿는다)
+    for (const b of BUILDINGS) for (const p of b.parts) expect(onLot(p.x - p.hw + 0.1, p.z - p.hd + 0.1) && onLot(p.x + p.hw - 0.1, p.z + p.hd - 0.1), b.name).toBe(true);
+    for (const a of BUILDINGS) for (const b of BUILDINGS) if (a !== b) for (const p of a.parts) for (const q of b.parts) expect(Math.abs(p.x - q.x) < p.hw + q.hw && Math.abs(p.z - q.z) < p.hd + q.hd, `${a.name}/${b.name}`).toBe(false);
+    // 소품은 모두 터 위에 있고, 건물에 박히지 않고, 서로 떨어져 있다
+    const all = [...TREES.map((t) => ({ ...t, r: 0.6, n: "나무" })), ...LAMPS.map((t) => ({ ...t, r: 0.3, n: "가로등" })), ...BENCHES.map((t) => ({ ...t, r: 0.6, n: "벤치" })), ...PLANTERS.map((t) => ({ ...t, r: 0.6, n: "화분" })), ...HEDGES.map((t) => ({ ...t, r: 0.4, n: "울타리" })), ...SIGNS.map((t) => ({ ...t, r: 0.3, n: "단말기" }))];
+    for (const a of all) {
+      expect(onLot(a.x, a.z), `${a.n} ${a.x},${a.z}`).toBe(true);
+      expect(inPart(a.x, a.z, 0.1), `${a.n} ${a.x},${a.z}`).toBe(false);
+    }
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) expect(Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z) >= all[i].r + all[j].r - 1e-6, `${all[i].n}/${all[j].n} ${all[i].x},${all[i].z}`).toBe(true);
+    // 나무와 울타리는 포장한 바닥에 서지 않는다
+    for (const t of TREES) expect(onPaved(t.x, t.z, 0.8), `나무 ${t.x},${t.z}`).toBe(false);
+    for (const h of HEDGES) expect(onPaved(h.x, h.z, 0.3), `울타리 ${h.x},${h.z}`).toBe(false);
+    expect(TREES.length).toBeGreaterThan(60);
+    expect(LAMPS.length).toBeGreaterThan(50);
   });
 });
 
@@ -663,7 +683,7 @@ describe("아무렇게나 눌러 보기", () => {
         if (w.zone === "district" && k % 500 === 0) {
           // 건물의 문 앞 가운데 하나로 옮긴다 (트인 자리다)
           const d = DISTRICT_DOORS[Math.floor(rnd() * DISTRICT_DOORS.length)];
-          Object.assign(w.hero, { x: d.x, z: d.z, y: d.id === "command" ? TERRACE.rise : 0, air: false, vy: 0 });
+          Object.assign(w.hero, { x: d.x, z: d.z, y: d.id === "command" ? CURB + TERRACE.rise : d.id === "gate" ? 0 : CURB, air: false, vy: 0 });
         }
         // 레벨과 승급도 아무 때나 바뀐다
         if (k % 401 === 0) (setLevel(w, 1 + Math.floor(rnd() * 60)), ascend(w), setFoeLevel(w, 1 + Math.floor(rnd() * 60)));
