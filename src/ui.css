@@ -171,6 +171,10 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 .slot.locked > .ico:not(.lockico) { opacity: 0.35; filter: grayscale(1); }
 .slot.locked .lockico { display: block; }
 .slot.locked label { color: var(--mute); }
+/* 무기 스킬의 조각이 나가 있는 동안: 금빛 테두리가 남은 시간만큼 돌고, 칸이 빛난다 */
+.slot.live { border-color: transparent; animation: glow 0.6s ease-in-out infinite alternate; --c: #f2cf7a; }
+.slot.live::before { content: ""; position: absolute; inset: -2px; border-radius: 0.5em; padding: 2px; background: conic-gradient(var(--gold) calc(var(--o, 0) * 1%), #3a4666 0); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.slot.live label { color: var(--gold); }
 .pips { position: absolute; left: 0.4em; top: 0.4em; display: flex; gap: 0.3em; }
 .pips i { width: 0.55em; height: 0.55em; transform: rotate(45deg); background: #1a2338; box-shadow: 0 0 0 1px #05080e, inset 0 0 0 1px #4a5a7c; }
 .pips i.on { background: var(--ether); box-shadow: 0 0 0 1px #05080e, 0 0 0.4em var(--ether); }
@@ -227,6 +231,19 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 .sheet .row button:hover { background: #28365a; border-color: var(--ether); }
 .sheet .row button:disabled { color: var(--mute); background: #121a2a; border-color: var(--line); cursor: default; }
 #g-ascend:not(:disabled) { color: #0b101b; background: var(--gold); border-color: #fff0b8; }
+.armhead { display: flex; align-items: center; gap: 1em; margin-bottom: 0.8em; }
+.armhead .pic { width: 4.4em; height: 4.4em; display: grid; place-items: center; flex: none; background: radial-gradient(circle at 50% 40%, #1c2740, #0a0f1a); border: 1px solid var(--gold); border-radius: 0.4em; }
+.armname { display: flex; flex-direction: column; gap: 0.15em; }
+.armname b { font-size: 1.375em; letter-spacing: 0.04em; }
+.armname span { font-size: 0.8125em; color: var(--dim); }
+.armhead .lvl { margin: 0 0 0 auto; }
+.sheet section .stats { margin: 0 0 0.6em; }
+.sheet h3 kbd { margin: 0 0.15em 0 0.5em; vertical-align: middle; }
+.steps { margin: 0.4em 0 0.6em; padding: 0; list-style: none; counter-reset: step; }
+.steps li { position: relative; padding: 0.35em 0 0.35em 2.2em; font-size: 0.9375em; line-height: 1.5; color: var(--dim); counter-increment: step; }
+.steps li::before { content: counter(step); position: absolute; left: 0.2em; top: 0.4em; width: 1.4em; height: 1.4em; display: grid; place-items: center; font-size: 0.8125em; font-weight: 700; color: #0b101b; background: var(--ether); border-radius: 50%; }
+.steps li b { margin-right: 0.5em; color: var(--ink); }
+.sheet .stats span i { margin-left: 0.4em; font-style: normal; font-size: 0.85em; color: var(--mute); }
 #g-slots { margin: 0; padding: 0; list-style: none; }
 #g-slots li { display: grid; grid-template-columns: 3.4em 1fr; gap: 0.2em 0.9em; align-items: center; padding: 0.6em 0.3em; border-bottom: 1px solid #1c2740; }
 #g-slots .pic { grid-row: span 2; width: 3.4em; height: 3.4em; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #1c2740, #0a0f1a); border: 1px solid var(--edge); border-radius: 0.4em; }
@@ -239,22 +256,28 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 #g-slots li.off .head b { color: var(--mute); }
 #g-slots li.off .state { color: var(--gold); }
 #g-slots .state { font-size: 0.75em; font-weight: 700; color: var(--mute); }
-#g-stages { margin: 0.4em 0 1em; padding: 0; list-style: none; }
-#g-stages li { position: relative; padding: 0.2em 0 1.1em 2.2em; color: var(--mute); }
-#g-stages li::before { content: ""; position: absolute; left: 0.3em; top: 0.3em; width: 0.9em; height: 0.9em; transform: rotate(45deg); background: #121a2a; box-shadow: 0 0 0 1px #05080e, inset 0 0 0 0.12em var(--line); }
-#g-stages li::after { content: ""; position: absolute; left: 0.7em; top: 1.6em; bottom: 0; width: 0.12em; background: var(--line); }
-#g-stages li:last-child::after { display: none; }
-#g-stages li b { display: inline-block; margin-right: 0.6em; font-size: 1.0625em; }
-#g-stages li span { font-size: 0.8125em; font-weight: 700; }
-#g-stages li p { margin: 0.25em 0 0; font-size: 0.875em; line-height: 1.5; }
-#g-stages li p i { display: inline-block; margin-left: 0.5em; padding: 0 0.5em; font-style: normal; font-size: 0.9em; font-weight: 700; color: var(--ether); border: 1px solid #2b7ea8; border-radius: 0.25em; }
-#g-stages li:not(.now):not(.done) p i { color: var(--mute); border-color: var(--line); }
-#g-stages li.done { color: var(--dim); }
-#g-stages li.done::before { background: #6e1523; box-shadow: 0 0 0 1px #05080e, inset 0 0 0 0.12em #b3263a; }
-#g-stages li.done::after { background: #b3263a; }
-#g-stages li.now { color: var(--ink); }
-#g-stages li.now b { color: var(--gold); }
-#g-stages li.now::before { background: var(--gold); box-shadow: 0 0 0 1px #05080e, 0 0 0.7em var(--gold); }
+.track { margin: 0.4em 0 1em; padding: 0; list-style: none; }
+.track li { position: relative; padding: 0.2em 0 1.1em 2.2em; color: var(--mute); }
+.track li::before { content: ""; position: absolute; left: 0.3em; top: 0.3em; width: 0.9em; height: 0.9em; transform: rotate(45deg); background: #121a2a; box-shadow: 0 0 0 1px #05080e, inset 0 0 0 0.12em var(--line); }
+.track li::after { content: ""; position: absolute; left: 0.7em; top: 1.6em; bottom: 0; width: 0.12em; background: var(--line); }
+.track li:last-child::after { display: none; }
+.track li b { display: inline-block; margin-right: 0.6em; font-size: 1.0625em; }
+.track li span { font-size: 0.8125em; font-weight: 700; }
+.track li p { margin: 0.25em 0 0; font-size: 0.875em; line-height: 1.5; }
+.track li p i { display: inline-block; margin-left: 0.5em; padding: 0 0.5em; font-style: normal; font-size: 0.9em; font-weight: 700; color: var(--ether); border: 1px solid #2b7ea8; border-radius: 0.25em; }
+.track li:not(.now):not(.done) p i { color: var(--mute); border-color: var(--line); }
+.track li.done { color: var(--dim); }
+.track li.done::before { background: #6e1523; box-shadow: 0 0 0 1px #05080e, inset 0 0 0 0.12em #b3263a; }
+.track li.done::after { background: #b3263a; }
+.track li.now { color: var(--ink); }
+.track li.now b { color: var(--gold); }
+.track li.now::before { background: var(--gold); box-shadow: 0 0 0 1px #05080e, 0 0 0.7em var(--gold); }
+/* 무기의 승급은 달라지는 것이 최대 레벨뿐이라 가로 한 줄로 놓는다 */
+.track.flat { display: flex; margin: 0.9em 0 1em; }
+.track.flat li { flex: 1; padding: 1.5em 0.6em 0 0; }
+.track.flat li::before { left: 0.2em; top: 0; }
+.track.flat li::after { left: 1.6em; right: 0.3em; top: 0.4em; bottom: auto; width: auto; height: 0.12em; }
+.track.flat li b { display: block; margin: 0 0 0.1em; }
 
 /* ---- 시작 화면 */
 #start { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8em; background: radial-gradient(ellipse at 50% 38%, #1c2740f2, #0a0e18fa 70%); }

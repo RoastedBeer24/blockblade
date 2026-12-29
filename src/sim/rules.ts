@@ -61,6 +61,13 @@ export const TRANS: Blow & { cool: number; per: number; far: number; wear: numbe
 /** 버스트 프로이엑티오: 검에 모은 것을 앞으로 내쏜다. 에테르가 세 번 줄지어 솟구치고 마지막에 크게 터진다. 쓰는 동안은 맞지 않는다.
  *  마지막 타격은 상대에게 걸린 상태(용해, 굳음)를 터뜨려 하나에 pop만큼 더 아프다 (루베도에서는 더 는다. growth.ts).
  *  max는 게이지의 끝, gain은 게이지가 차는 양: 기본기가 닿을 때, 묵직한 타격, 스킬, 받아치기, 흘리기, 속성흔의 흡수, 에테르 속성흔의 흡수. */
+/** 무기 스킬 솔베 에트 코아굴라 (마테리아의 스킬. 직검을 쓰는 누구든 이 무기를 들면 똑같이 쓴다).
+ *  1단 솔베: 검을 내밀면 칼날이 조각으로 풀려 곧게 날아가, 닿는 거리 안의 첫 상대에게 박힌다. 맞은 것이 없으면 그 끝의 바닥에 박힌다.
+ *    조각이 나가 있는 동안(stay) 주인공은 검의 복제본으로 싸운다. copy는 복제본이 손에 맺히는 틱의 처음과 끝이다.
+ *  2단 코아굴라: 조각이 돌아오며 지나는 길(너비 width)의 상대를 벤다. 박혀 있던 상대는 pull만큼 끌려오고, 길 위의 속성흔도 함께 끌려온다.
+ *  피해의 속성은 든 사람의 속성이다 (검에 속성이 깃들어 있으면 그 속성). */
+export const SOLVE: Blow & { cool: number; stay: number; copy: [number, number]; aim: number } = { len: 34, hits: [10], chain: 26, lunge: 0, step: [8, 10], stop: 3, reach: 6, arc: 0.5, trail: [7, 11], dmg: [20], poise: [8], cool: 300, stay: 180, copy: [14, 25], aim: 0.6 };
+export const COAGULA: Blow & { width: number; pull: number; keep: number } = { len: 32, hits: [9], chain: 21, lunge: 0, step: [7, 9], stop: 7, reach: 2.2, arc: 1.4, trail: [7, 14], dmg: [35], poise: [30], width: 0.75, pull: 1.5, keep: 1.3 };
 export const BURST: Blow & { max: number; gain: { hit: number; heavy: number; art: number; parry: number; dodge: number; absorb: number; ether: number } } = {
   len: 82, hits: [28, 32, 36, 48], chain: 68, lunge: 0.9, step: [25, 28], stop: 12, reach: 6.2, arc: 0.75, trail: [24, 31], el: "ether", dmg: [14, 14, 14, 90], poise: [8, 8, 8, 40],
   max: 100, gain: { hit: 2.5, heavy: 5, art: 6, parry: 12, dodge: 8, absorb: 5, ether: 12 },

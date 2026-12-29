@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ascend, createWorld, doorNear, gainXp, setFoeLevel, setLevel, step, travel } from "../src/sim/game";
+import { ascend, ascendArm, createWorld, doorNear, gainXp, setArmLevel, setFoeLevel, setLevel, step, travel } from "../src/sim/game";
 import { ENTER, EXIT } from "../src/sim/arena";
 import { ARRIVE, BENCHES, BUILDINGS, CROWN, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, HX, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, STREET, TERRACE, TREES } from "../src/sim/district";
-import { damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
-import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, TRACE, TRANS } from "../src/sim/rules";
+import { armAtk, armCap, damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
+import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, SOLVE, TRACE, TRANS } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Element, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -580,6 +580,134 @@ describe("스킬2와 버스트", () => {
   });
 });
 
+describe("무기 스킬과 무기의 성장", () => {
+  /** 최대 단계의 주인공이 최대로 기른 무기를 들고, 앞으로 dist칸 떨어진 60레벨의 기계를 본다. 기계는 서 있기만 한다. */
+  const field = (dist = 4) => {
+    const w = createWorld();
+    w.grow.stage = 3;
+    setLevel(w, 60);
+    w.arm = { level: 60, stage: 3 };
+    setFoeLevel(w, 60);
+    w.dummies = [];
+    w.emitters = [];
+    for (const el of Object.keys(w.traceGap) as Element[]) w.traceGap[el] = 99999;
+    const f = w.foes[0];
+    Object.assign(f, { mode: "stun", t: 0, hold: 99999, hp: 1e9 });
+    Object.assign(w.hero, { x: f.x - dist, z: f.z, yaw: -Math.PI / 2, safe: 99999 });
+    return { w, f };
+  };
+  /** 조작을 한 번 넣고, 그 일이 일어날 때까지 돌린다 (타격마다 잠깐 멈추므로 틱을 세지 않는다). */
+  const until = (w: ReturnType<typeof createWorld>, i: Partial<Input>, kind: Event["kind"]): Event[] => {
+    const ev = run(w, 2, i);
+    for (let k = 0; k < 200 && !ev.some((e) => e.kind === kind); k++) ev.push(...run(w, 1));
+    return ev;
+  };
+  it("공격력은 캐릭터의 몫과 무기의 몫을 더한 것이고, 둘 다 다 기르면 490이다", () => {
+    const { w } = field();
+    expect(heroStats(w).atk).toBe(490);
+    expect(armAtk(60, 3)).toBe(196);
+    // 무기만 처음으로 돌리면 그 몫만큼 빠진다. 체력과 방어력은 무기와 상관없다
+    const full = heroStats(w);
+    w.arm = { level: 1, stage: 0 };
+    expect(heroStats(w)).toMatchObject({ atk: full.atk - 196 + armAtk(1, 0), hp: full.hp, def: full.def });
+    expect(armAtk(1, 0)).toBe(40);
+  });
+  it("무기는 단계마다의 최대 레벨까지만 자라고, 승급은 최대 레벨만 올린다", () => {
+    const w = createWorld();
+    setArmLevel(w, 99);
+    expect(w.arm).toEqual({ level: 30, stage: 0 });
+    setArmLevel(w, 29);
+    expect(ascendArm(w)).toEqual([]);
+    setArmLevel(w, 30);
+    expect(ascendArm(w)).toEqual([{ kind: "armAscend", stage: 1 }]);
+    expect(armCap(w.arm.stage)).toBe(40);
+    for (let k = 0; k < 5; k++) (setArmLevel(w, 99), ascendArm(w));
+    expect(w.arm).toEqual({ level: 60, stage: 3 });
+    // 무기의 승급은 스킬을 열지 않는다 (캐릭터의 단계가 그대로다)
+    expect(w.grow.stage).toBe(0);
+    expect(unlocked(w.grow.stage, "burst")).toBe(false);
+  });
+  it("솔베: 칼날의 조각이 앞의 첫 상대에게 날아가 박히고, 그 상대를 따라다닌다", () => {
+    const { w, f } = field(), from = w.hero.x;
+    const ev = until(w, { weapon: true }, "solve"), hit = ev.find((e) => e.kind === "hit");
+    expect(ev.find((e) => e.kind === "solve")).toMatchObject({ on: 0, el: "ether", x: f.x, z: f.z });
+    expect(hit).toMatchObject({ move: "solve", el: "ether" });
+    expect(w.shard).toMatchObject({ on: 0, el: "ether" });
+    expect(w.hero.cool3).toBeGreaterThan(SOLVE.cool - 40);
+    // 주인공은 다가가지 않는다 (멀리서 거는 스킬이다)
+    expect(w.hero.x).toBeCloseTo(from, 5);
+    // 상대가 움직이면 조각도 따라간다
+    f.x += 1.5;
+    run(w, 1);
+    expect(w.shard).toMatchObject({ x: f.x, z: f.z });
+  });
+  it("솔베는 길 위의 첫 상대에게만 박히고, 맞은 것이 없으면 닿는 거리의 끝 바닥에 박힌다", () => {
+    const { w, f } = field(5);
+    w.dummies = [{ x: w.hero.x + 2, z: w.hero.z, r: 0.24, flinch: 0, pushX: 0, pushZ: 0, power: 1, hits: 0 }];
+    const hp = f.hp;
+    until(w, { weapon: true }, "solve");
+    expect(w.shard!.on).toBe(0);
+    expect(w.dummies[0].hits).toBe(1);
+    expect(f.hp).toBe(hp);
+    // 아무도 없는 쪽으로 쏘면 바닥에 박힌다
+    const lone = field();
+    lone.w.hero.yaw = Math.PI / 2;
+    const ev = until(lone.w, { weapon: true }, "solve");
+    expect(ev.some((e) => e.kind === "hit")).toBe(false);
+    expect(lone.w.shard).toMatchObject({ on: -1 });
+    expect(Math.hypot(lone.w.shard!.x - lone.w.hero.x, lone.w.shard!.z - lone.w.hero.z)).toBeCloseTo(SOLVE.reach, 1);
+  });
+  it("코아굴라: 조각이 돌아오며 박혀 있던 상대를 베고 끌어온다. 길 위의 속성흔도 함께 온다", () => {
+    const { w, f } = field();
+    until(w, { weapon: true }, "solve");
+    run(w, SOLVE.len);
+    const hp = f.hp, far = f.x - w.hero.x;
+    w.traces = [{ x: w.hero.x + 2, z: w.hero.z + 0.3, el: "fire", life: 999 }, { x: w.hero.x + 2, z: w.hero.z + 4, el: "water", life: 999 }];
+    const ev = until(w, { weapon: true }, "coagula");
+    expect(ev.find((e) => e.kind === "coagula")).toMatchObject({ cut: true, el: "ether" });
+    expect(ev.find((e) => e.kind === "hit")).toMatchObject({ move: "coagula", heavy: true });
+    expect(f.hp).toBeLessThan(hp);
+    expect(w.shard).toBeNull();
+    // 끌려왔다 (미끄러져 온다. 정해진 만큼, 주인공의 코앞은 넘지 않는다)
+    f.hold = 99999;
+    run(w, 20);
+    expect(far - (f.x - w.hero.x)).toBeGreaterThan(1);
+    expect(f.x - w.hero.x).toBeGreaterThan(1.2);
+    // 길 위의 속성흔은 끌려와 흡수되고, 길 밖의 것은 그대로다
+    expect(w.hero.buffs.fire).toBeGreaterThan(0);
+    expect(w.traces.map((t) => t.el)).toEqual(["water"]);
+    // 2단이 1단보다 아프다
+    const dmg = (kind: string) => (ev.concat(evSolve).find((e) => e.kind === "hit" && e.move === kind) as { dmg: number }).dmg, evSolve = until(field().w, { weapon: true }, "solve");
+    expect(dmg("coagula")).toBeGreaterThan(dmg("solve"));
+  });
+  it("되모으지 않으면 때가 다해 베지 않고 돌아온다. 다시 쓰려면 기다려야 한다", () => {
+    const { w, f } = field();
+    until(w, { weapon: true }, "solve");
+    const hp = f.hp, ev = run(w, SOLVE.stay + 2);
+    expect(ev.find((e) => e.kind === "coagula")).toMatchObject({ cut: false });
+    expect(f.hp).toBe(hp);
+    expect(w.shard).toBeNull();
+    // 아직 다시 쓸 수 없다
+    expect(w.hero.cool3).toBeGreaterThan(0);
+    expect(run(w, 10, { weapon: true }).some((e) => e.kind === "swing")).toBe(false);
+    w.hero.cool3 = 0;
+    expect(run(w, 3, { weapon: true }).some((e) => e.kind === "swing" && e.move === "solve")).toBe(true);
+  });
+  it("조각의 속성은 든 사람의 속성이고, 검에 속성이 깃들어 있으면 그 속성이다. 지구에서는 쓰지 못한다", () => {
+    const { w } = field();
+    Object.assign(w.hero, { infuse: "fire" });
+    w.hero.buffs.fire = 9999;
+    const ev = until(w, { weapon: true }, "solve");
+    expect(ev.find((e) => e.kind === "hit")).toMatchObject({ el: "fire" });
+    expect(w.shard!.el).toBe("fire");
+    // 다른 곳으로 넘어가면 조각은 거둬진다
+    travel(w, "district");
+    expect(w.shard).toBeNull();
+    w.hero.cool3 = 0;
+    expect(run(w, 10, { weapon: true }).some((e) => e.kind === "swing")).toBe(false);
+  });
+});
+
 describe("본부 지구", () => {
   it("훈련장의 문 앞에서 쓰면 지구의 훈련동 앞으로 나가고, 그 문으로 다시 들어온다", () => {
     const w = createWorld();
@@ -742,7 +870,7 @@ describe("아무렇게나 눌러 보기", () => {
         }
         // 레벨과 승급도 아무 때나 바뀐다
         if (k % 401 === 0) (setLevel(w, 1 + Math.floor(rnd() * 60)), ascend(w), setFoeLevel(w, 1 + Math.floor(rnd() * 60)));
-        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05, skill2: rnd() < 0.03, burst: rnd() < 0.05, use: rnd() < 0.002 });
+        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05, skill2: rnd() < 0.03, burst: rnd() < 0.05, use: rnd() < 0.002, weapon: rnd() < 0.04 });
         const h = w.hero;
         for (const v of [h.x, h.z, h.y, h.vy, h.yaw, h.speed]) expect(Number.isFinite(v)).toBe(true);
         expect(h.x).toBeGreaterThanOrEqual(w.bounds.x0);

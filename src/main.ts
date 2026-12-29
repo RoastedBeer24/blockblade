@@ -11,15 +11,15 @@ import type { Model } from "./render/models";
 import { addLights, buildStage, emblem } from "./render/stage";
 import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
-import { ascend, createWorld, facing, fatalTarget, setFoeLevel, setLevel, standing, step, targets, turn, yawOf, doorNear, travel } from "./sim/game";
+import { ascend, ascendArm, createWorld, facing, fatalTarget, setArmLevel, setFoeLevel, setLevel, standing, step, targets, turn, yawOf, doorNear, travel } from "./sim/game";
 import { mountTouch, type Pad } from "./touch";
 import { Hud, icon, type Tone } from "./hud";
 import { Waves } from "./render/wave";
 import { buildDistrict, type District } from "./render/district";
 import { Sky } from "./render/sky";
 import { BUILDINGS, COVERS, DD, DW, GATE, HX, HZ, LOTS, PAVED, placeAt, PLAZA } from "./sim/district";
-import { BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
-import { BURST, DASH, FOE, LOCK, SKILL, TRACE, TRANS } from "./sim/rules";
+import { ARM_STAGES, armAtk, armCap, BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
+import { BURST, COAGULA, DASH, FOE, LOCK, SKILL, SOLVE, TRACE, TRANS } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
 
 type Kind = "lifir" | "lif";
@@ -29,7 +29,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), chase = new Chase(), fx = new FxLayer(), world = createWorld(), hud = new Hud();
 // 훈련장의 시험 기준은 최대 단계다 (사용자): 60레벨 루베도, 훈련 기계도 60레벨로 시작한다. 성장의 창에서 낮출 수 있다
-const toMax = (): void => { world.grow.stage = STAGES.length - 1; setLevel(world, MAX_LEVEL); setFoeLevel(world, MAX_LEVEL); };
+const toMax = (): void => { world.grow.stage = STAGES.length - 1; world.arm = { level: MAX_LEVEL, stage: STAGES.length - 1 }; setLevel(world, MAX_LEVEL); setFoeLevel(world, MAX_LEVEL); };
 toMax();
 // 장소마다 제 묶음과 제 빛이 있다. 있는 곳의 것만 보인다
 const hallLights = addLights(scene), hall = new THREE.Group(), sky = new Sky(), CENTER = new THREE.Vector3(0, 0, 0), SEEN = new THREE.Vector3(), INDOOR = new THREE.Color("#151a26"), fog = new THREE.Fog("#c8e6fa", 110, 400);
@@ -163,7 +163,7 @@ const ready = (async () => {
 // ---- 조작
 /** 마우스를 잡는다. 막힌 페이지에서는 거절되므로 조용히 넘어간다 (그때는 단추를 누른 채 끌어서 돈다). */
 const grab = () => void (pad || Promise.resolve(canvas.requestPointerLock?.()).catch(() => {}));
-const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false };
+const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false, weapon: false };
 /** 이보다 짧게 눌렀다 떼면 짧게 누른 것이다 (초): 제자리의 Shift는 뒤로 물러나기, Q는 표적 고르기. Q를 이보다 길게 누르면 표적을 푼다. */
 const TAP = 0.22, HOLD = 0.4;
 /** 스틱을 옆으로 끝까지 밀었을 때 카메라가 따라 도는 빠르기 (라디안/초). */
@@ -195,7 +195,7 @@ function readInput(): Input {
   const len = Math.hypot(mx, mz);
   if (len > 1) (mx /= len), (mz /= len);
   const i: Input = { mx, mz, run: shiftAt >= 0 || !!pad?.run, attack: attacking || !!pad?.attack, jumpHeld: held.has("Space") || !!pad?.jumpHeld, ...tapped };
-  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = tapped.skill2 = tapped.burst = tapped.use = false;
+  tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = tapped.skill2 = tapped.burst = tapped.use = tapped.weapon = false;
   // F는 치명 스킬이면서 문을 여는 단추다. 치명 스킬을 쓸 수 있을 때는 문을 열지 않는다
   if (i.use && fatalTarget(world)) i.use = false;
   if (pad) for (const k of Object.keys(pad.taps) as (keyof Pad["taps"])[]) (pad.taps[k] && (i[k] = true), (pad.taps[k] = false));
@@ -243,7 +243,7 @@ if (!shot) {
     if (e.code === "Space") (tapped.jump = true), e.preventDefault();
     if (e.code === "KeyQ") qAt = now();
     if (e.code === "KeyF") tapped.fatal = tapped.use = true;
-    // 스킬1은 E, 스킬2는 G. Alt + 오른쪽 단추는 무기 스킬의 자리로 비워 둔다
+    // 스킬1은 E, 스킬2는 G. Alt + 오른쪽 단추는 무기 스킬이다
     if (e.code === "KeyE") tapped.skill = true;
     if (e.code === "KeyG") tapped.skill2 = true;
     if (e.code === "KeyR") tapped.burst = true;
@@ -268,7 +268,7 @@ if (!shot) {
     if (document.pointerLockElement !== canvas) grab();
     // Alt와 함께 누르면 왼쪽은 강공격, 오른쪽은 무기 스킬이다
     if (e.button === 0) e.altKey ? (tapped.heavy = true) : (attacking = true);
-    if (e.button === 2) e.altKey ? world.zone === "hall" && toast("무기 스킬은 아직 없다", "info") : (tapped.parry = true);
+    if (e.button === 2) e.altKey ? (tapped.weapon = true) : (tapped.parry = true);
     e.preventDefault();
   });
   addEventListener("mouseup", (e) => e.button === 0 && (attacking = false));
@@ -294,6 +294,17 @@ function bladeOnScreen(a: Actor): { at: THREE.Vector3; tilt: number; len: number
   if (!b) return null;
   const m = b.mid.clone().applyMatrix4(chase.camera.matrixWorldInverse), t = b.tip.clone().applyMatrix4(chase.camera.matrixWorldInverse);
   return { at: b.mid, tilt: Math.atan2(-(t.y - m.y), t.x - m.x), len: Math.max(14, (Math.hypot(t.x - m.x, t.y - m.y) * 2) / FX_PX / 0.75) };
+}
+/** 박혀 있는 조각의 표시를 거두는 손잡이, 날아가는 조각들. */
+let unstuck: (() => void) | null = null;
+const flights: { t: number; sec: number; stop: () => void; done?: () => void }[] = [];
+/** 칼날의 조각들이 from에서 to로 sec초 동안 날아간다. to는 움직이는 자리일 수 있다 (손, 상대). */
+function fly(from: THREE.Vector3, to: () => THREE.Vector3, sec: number, el: Element, done?: () => void): void {
+  const c = ELEMENTS[el], a = from.clone().project(chase.camera), b = to().clone().project(chase.camera), f = { t: 0, sec, stop: () => {}, done };
+  // 화면에서 날아가는 방향 (오른쪽이 0, 아래가 양수)
+  const tilt = Math.atan2(-(b.y - a.y) * innerHeight, (b.x - a.x) * innerWidth);
+  f.stop = fx.spawn("shardfly", from, { seed: world.tick, scale: 0.8, hold: true, with: { tilt, hot: c.hot, mid: c.mid, deep: c.deep }, follow: () => from.clone().lerp(to(), Math.min(1, f.t / sec)) });
+  flights.push(f);
 }
 function onEvents(events: Event[]): void {
   const h = world.hero, [fx0, fz0] = facing(h.yaw);
@@ -357,6 +368,31 @@ function onEvents(events: Event[]): void {
       toast(e.n > 1 ? `상태 폭발 ×${e.n}` : "상태 폭발");
     }
     else if (e.kind === "swing" && e.move === "rush") toast("수블리마티오", "skill");
+    else if (e.kind === "swing" && e.move === "solve") toast("솔베", "skill");
+    else if (e.kind === "swing" && e.move === "coagula" && world.shard) {
+      // 되모으기: 박혀 있던 조각이 먼저 떠나, 내리긋는 순간에 손으로 돌아온다
+      toast("코아굴라", "skill");
+      const sh = world.shard, a = hero;
+      unstuck?.();
+      unstuck = null;
+      fly(new THREE.Vector3(sh.x, sh.on >= 0 ? 0.75 : 0.1, sh.z), () => a?.bladeAt()?.mid ?? feet().setY(h.y + 1), (COAGULA.hits[0] - 1) * DT, sh.el);
+    } else if (e.kind === "solve") {
+      // 내쏘기: 조각이 손에서 날아가 박힌다. 박힌 자리의 표시는 조각을 따라다닌다 (상대가 움직이면 함께 간다)
+      const c = ELEMENTS[e.el], at = () => (world.shard ? new THREE.Vector3(world.shard.x, world.shard.on >= 0 ? 0.75 : 0.06, world.shard.z) : new THREE.Vector3(e.x, 0.06, e.z));
+      unstuck?.();
+      unstuck = null;
+      fly(new THREE.Vector3(e.x0, h.y + 1, e.z0), at, 0.1, e.el, () => {
+        if (world.shard) unstuck = fx.spawn("stuck", at(), { hold: true, scale: 0.85, with: { hot: c.hot, mid: c.mid, deep: c.deep }, follow: at });
+      });
+      chase.jolt(0.06, true);
+    } else if (e.kind === "coagula") {
+      const a = hero;
+      // 때가 다해 저절로 돌아올 때는 여기서 떠난다 (베며 돌아올 때는 휘두르기 시작할 때 이미 떠났다)
+      if (!e.cut) fly(new THREE.Vector3(e.x0, 0.6, e.z0), () => a?.bladeAt()?.mid ?? feet().setY(h.y + 1), 0.22, e.el);
+      else (fx.spawn("summon", feet(), { seed: world.tick + 11, scale: 0.9, follow: () => a?.bladeAt()?.mid ?? feet() }), chase.jolt(0.14, true));
+      unstuck?.();
+      unstuck = null;
+    } else if (e.kind === "armAscend") (toast(`무기 승급: ${ARM_STAGES[e.stage]}`), paintGrow());
     else if (e.kind === "absorb" && hero) {
       const a = hero, c = ELEMENTS[e.el];
       fx.spawn("absorb", feet(), { seed: world.tick, scale: 0.75, with: { hot: c.hot, mid: c.mid, deep: c.deep }, follow: () => a.root.position.clone() });
@@ -440,7 +476,7 @@ const SLOTS: [keyof typeof UNLOCK | null, string, string, string, string[], stri
   ["skill2", "skill2", "스킬 2", "트란스무타티오", ["G"], "지닌 속성의 강화를 모두 태워 참격의 파동을 내보낸다. 태운 속성마다 더 세지고 효과가 붙는다.", true],
   ["passive2", "passive2", "패시브", "마그눔 오푸스", [], "흡수한 속성이 검에 깃든다. 강화가 이어지는 동안 기본기가 그 속성의 피해를 더 낸다.", true],
   ["chain", "chain", "연계 스킬", "코니웅크티오", [], "교대하며 잇는 스킬. 두 번째 캐릭터와 함께 만든다.", false],
-  [null, "weapon", "무기 스킬", "아직 없다", ["Alt", "우클릭"], "무기 마테리아의 스킬이 들어올 자리.", false],
+  [null, "armskill", "무기 스킬", "솔베 에트 코아굴라", ["Alt", "우클릭"], "무기 마테리아의 스킬. 칼날의 조각을 내쏘아 첫 상대에게 박고, 그동안은 검의 복제본으로 싸운다. 다시 누르면 조각이 돌아오며 길 위의 상대를 베고, 박혀 있던 상대와 길 위의 속성흔을 끌어온다.", true],
 ];
 const BOOSTS = ["", "용해가 1.5배 오래 가고, 속성흔을 더 멀리서 끌어온다", "수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 두 배 오래 굳힌다", "카푸트 모르투움이 속성흔을 남기고, 프로이엑티오가 상태를 더 크게 터뜨리고, 흡수한 속성이 검에 깃든다"];
 const byId = (id: string) => document.getElementById(id)!;
@@ -455,6 +491,15 @@ function paintGrow(): void {
   byId("g-next").textContent = top ? (g.stage < 3 ? "최대 레벨이다. 승급할 수 있다" : "끝까지 자랐다") : `다음 레벨까지 ${n(xpNeed(g.level) - g.xp)}`;
   byId("g-hp").textContent = n(me.hp);
   byId("g-atk").textContent = n(me.atk);
+  // 공격력의 속: 캐릭터의 몫과 무기의 몫
+  const arm = world.arm, mine = armAtk(arm.level, arm.stage), capA = armCap(arm.stage), topA = arm.level >= capA;
+  byId("g-atk2").textContent = `(캐릭터 ${n(me.atk - mine)} + 무기 ${n(mine)})`;
+  byId("g-armlv").textContent = `Lv.${arm.level} / ${capA}`;
+  byId("g-armstage").textContent = ARM_STAGES[arm.stage];
+  byId("g-armatk").textContent = n(mine);
+  byId("g-armstages").innerHTML = ARM_STAGES.map((name, k) => `<li class="${k === arm.stage ? "now" : k < arm.stage ? "done" : ""}"><b>${name}</b><span>최대 Lv.${armCap(k)}${k === arm.stage ? " · 지금" : ""}</span></li>`).join("");
+  (byId("g-armascend") as HTMLButtonElement).disabled = !(topA && arm.stage < ARM_STAGES.length - 1);
+  if (!byId("g-armpic").firstChild) byId("g-armpic").append(icon("weapon", 64));
   byId("g-def").textContent = n(me.def);
   byId("g-stages").innerHTML = STAGES.map((q, k) => `<li class="${k === g.stage ? "now" : k < g.stage ? "done" : ""}"><b>${q.name}</b><span>최대 Lv.${q.cap}${k === g.stage ? " · 지금" : ""}</span><p>${BOOSTS[k] || "첫 단계"}${(Object.keys(UNLOCK) as (keyof typeof UNLOCK)[]).filter((u) => UNLOCK[u] === k && k > 0).map((u) => ` <i>새로 열림 · ${SLOTS.find((q2) => q2[0] === u)?.[3] ?? ""}</i>`).join("")}</p></li>`).join("");
   // 스킬의 목록은 단계가 바뀔 때만 다시 짠다 (그림을 다시 그리지 않게)
@@ -462,7 +507,7 @@ function paintGrow(): void {
     slotsFor = g.stage;
     const list = byId("g-slots");
     list.innerHTML = SLOTS.map(([slot, , kindOf, name, keys, desc, made]) => {
-      const open = slot ? unlocked(g.stage, slot) : false, state = !made ? "아직 만들지 않았다" : open ? "" : `${STAGES[UNLOCK[slot!]].name}에서 열린다`;
+      const open = slot ? unlocked(g.stage, slot) : true, state = !made ? "아직 만들지 않았다" : open ? "" : `${STAGES[UNLOCK[slot!]].name}에서 열린다`;
       return `<li class="${open && made ? "" : "off"}"><div class="pic"></div><div class="head"><b>${name}</b><em>${kindOf}</em><span class="state">${state}</span><span class="how">${keys.map((k) => `<kbd>${k}</kbd>`).join("+")}</span></div><div class="desc">${desc}</div></li>`;
     }).join("");
     [...list.children].forEach((li, k) => li.querySelector(".pic")!.append(icon(SLOTS[k][1], 48)));
@@ -491,6 +536,11 @@ growEl.addEventListener("click", (e) => {
   if (act === "max") toMax();
   if (act === "burst") world.hero.burst = BURST.max;
   if (act.startsWith("clock")) world.clock = Number(act.slice(5));
+  if (act === "arm+1") setArmLevel(world, world.arm.level + 1);
+  if (act === "arm+10") setArmLevel(world, world.arm.level + 10);
+  if (act === "armcap") setArmLevel(world, 99);
+  if (act === "armreset") world.arm = { level: 1, stage: 0 };
+  if (act === "arm-ascend") onEvents(ascendArm(world));
   if (act === "foe-1") setFoeLevel(world, (f?.level ?? 1) - 1);
   if (act === "foe+1") setFoeLevel(world, (f?.level ?? 1) + 1);
   if (act === "foe+10") setFoeLevel(world, (f?.level ?? 1) + 10);
@@ -510,7 +560,7 @@ function camBlocks(): typeof world.blocks {
 }
 function tick(input: Input): void {
   const events = step(world, input);
-  if (hero) hero.tint = BOOST.infuse(world.grow.stage) > 0 ? world.hero.infuse : null;
+  if (hero) ((hero.tint = BOOST.infuse(world.grow.stage) > 0 ? world.hero.infuse : null), (hero.replica = world.shard !== null), world.shard && (hero.replicaTone = world.shard.el));
   hero?.tick(world.hero);
   world.foes.forEach((f, k) => foes[k]?.tick(f));
   onEvents(events);
@@ -560,6 +610,12 @@ function draw(dt: number, alpha: number): void {
   });
   const p = hero?.root.position;
   chase.update(p?.x ?? 0, p?.y ?? 0, p?.z ?? 0, dt, camBounds(), false, camBlocks());
+  // 날아가는 조각: 다 가면 거두고, 닿은 뒤의 일을 한다
+  for (let k = flights.length - 1; k >= 0; k--) {
+    const f = flights[k];
+    if ((f.t += dt) >= f.sec) (f.stop(), f.done?.(), flights.splice(k, 1));
+  }
+  if (!world.shard && unstuck && !flights.length) (unstuck(), (unstuck = null));
   fx.update(dt, chase.camera);
   waves.update(world.stop > 0 ? 0 : dt);
   const outdoor = world.zone === "district";
@@ -596,6 +652,7 @@ function draw(dt: number, alpha: number): void {
     dash: { have: world.hero.dashes, max: DASH.charges, fill: 1 - Math.max(0, world.hero.dashFill) / DASH.fill },
     skill1: { left: world.hero.cool * DT, of: SKILL.cool * DT },
     skill2: { left: world.hero.cool2 * DT, of: TRANS.cool * DT, locked: has2 ? null : STAGES[UNLOCK.skill2].name },
+    weapon: { left: world.hero.cool3 * DT, of: SOLVE.cool * DT, out: world.shard ? world.shard.life / SOLVE.stay : -1 },
     counter: world.hero.counter > 0,
     fatal: fatal !== null,
     door: hint ? { text: hint, open: !!door!.to } : null,

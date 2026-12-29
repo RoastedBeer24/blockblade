@@ -30,6 +30,8 @@ export interface HudState {
   skill1: { left: number; of: number };
   /** locked는 열리는 단계의 이름 (열렸으면 null). */
   skill2: { left: number; of: number; locked: string | null };
+  /** 무기 스킬. out은 조각이 나가 있는 동안 남은 정도 (0..1, 나가 있지 않으면 -1). */
+  weapon: { left: number; of: number; out: number };
   counter: boolean;
   fatal: boolean;
   door: { text: string; open: boolean } | null;
@@ -54,13 +56,13 @@ const SLOTS = [
   { id: "dash", ico: "dash", key: "Shift", name: "대시" },
   { id: "skill1", ico: "skill1", key: "E", name: "디솔루티오" },
   { id: "skill2", ico: "skill2", key: "G", name: "트란스무타티오" },
-  { id: "weapon", ico: "weapon", key: "Alt+우클릭", name: "무기 스킬" },
+  { id: "weapon", ico: "armskill", key: "Alt+우클릭", name: "솔베" },
 ] as const;
 
 const HELP: [string, [string, string][]][] = [
   ["움직임", [["W A S D", "걷기"], ["Shift", "대시 (두 번까지 모인다). 누르고 있으면 달린다"], ["Space", "뛰어오르기 (길게 누르면 높이)"], ["마우스", "둘러보기"], ["휠", "카메라의 거리"], ["← →", "마우스 없이 돌기"]]],
   ["싸움", [["좌클릭", "베기 (누르고 있으면 다섯 번 이어진다)"], ["Alt + 좌클릭", "강공격"], ["우클릭", "받아치기 (신호가 번쩍인 뒤, 닿기 직전에)"], ["Q", "표적 고정 (길게 누르면 해제)"], ["F", "흐트러진 상대에게 카푸트 모르투움"], ["대시 중 좌클릭", "수블리마티오"], ["받아친 뒤 좌클릭", "픽사티오"]]],
-  ["스킬", [["E", "디솔루티오. 용해를 건다 (방어력을 깎고 불태운다)"], ["G", "트란스무타티오. 지닌 속성을 태워 파동을 낸다"], ["R", "프로이엑티오. 게이지가 다 차면. 지닌 속성을 따른다"], ["Alt + 우클릭", "무기 스킬 (아직 없다)"]]],
+  ["스킬", [["E", "디솔루티오. 용해를 건다 (방어력을 깎고 불태운다)"], ["G", "트란스무타티오. 지닌 속성을 태워 파동을 낸다"], ["R", "프로이엑티오. 게이지가 다 차면. 지닌 속성을 따른다"], ["Alt + 우클릭", "무기 스킬 솔베. 칼날의 조각을 내쏘아 박는다. 다시 누르면 코아굴라: 조각을 되모으며 베고 끌어온다"]]],
   ["그 밖", [["F", "문 앞에서 들어가기"], ["Tab", "캐릭터 (능력치, 스킬, 승급)"], ["C", "리피르 ↔ 리프"], ["H", "이 도움말"], ["Esc", "마우스 풀기"]]],
 ];
 
@@ -238,7 +240,13 @@ export class Hud {
     s2.classList.toggle("locked", !!s.skill2.locked);
     text(s2.querySelector("label")!, s.skill2.locked ? `${s.skill2.locked}에서 열림` : "트란스무타티오");
     if (!s.skill2.locked) cool("skill2", s.skill2.left, s.skill2.of);
-    slot("weapon").classList.add("locked", "empty");
+    // 무기 스킬: 조각이 나가 있는 동안은 되모을 수 있다 (남은 시간이 테두리를 돈다). 돌아온 뒤에야 다시 쓰기까지의 시간이 보인다
+    const wp = slot("weapon"), live = s.weapon.out >= 0;
+    wp.classList.toggle("live", live);
+    pct(wp, "--o", live ? s.weapon.out : 0);
+    text(wp.querySelector("label")!, live ? "코아굴라" : "솔베");
+    if (live) (wp.classList.remove("wait"), pct(wp, "--c", 0), text(wp.querySelector(".cd")!, ""), (this.wasCool.weapon = false));
+    else cool("weapon", s.weapon.left, s.weapon.of);
     const d = slot("dash"), pips = d.querySelectorAll<HTMLElement>(".pips i");
     pips.forEach((p, k) => p.classList.toggle("on", k < s.dash.have));
     d.classList.toggle("wait", s.dash.have === 0);

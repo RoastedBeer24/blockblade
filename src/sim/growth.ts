@@ -24,7 +24,17 @@ export const grown = (base: Stats, level: number, stage = 0): Stats => {
   const k = (1 + 0.05 * (level - 1)) * (1 + 0.08 * stage);
   return { hp: Math.round(base.hp * k), atk: Math.round(base.atk * k), def: Math.round(base.def * k) };
 };
-export const heroStats = (w: World): Stats => grown(PRIMA, w.grow.level, w.grow.stage);
+/** 공격력은 캐릭터의 몫과 무기의 몫으로 나뉜다. 둘 다 같은 레벨과 단계면 합이 나누기 전과 같다 (60레벨 루베도에 60레벨 3차 승급의 무기면 490). */
+export const ARM_SHARE = 0.4;
+/** 무기의 승급: 단계마다 최대 레벨만 오른다 (캐릭터와 같은 30, 40, 50, 60). 새로 열리는 것은 없다. */
+export const ARM_STAGES = ["처음", "1차 승급", "2차 승급", "3차 승급"] as const;
+export const armCap = (stage: number): number => STAGES[Math.max(0, Math.min(STAGES.length - 1, stage))].cap;
+/** 무기 마테리아가 더하는 공격력. */
+export const armAtk = (level: number, stage: number): number => grown({ hp: 0, atk: PRIMA.atk * ARM_SHARE, def: 0 }, level, stage).atk;
+export const heroStats = (w: World): Stats => {
+  const s = grown({ ...PRIMA, atk: PRIMA.atk * (1 - ARM_SHARE) }, w.grow.level, w.grow.stage), arm = w.arm ?? { level: 1, stage: 0 };
+  return { ...s, atk: s.atk + armAtk(arm.level, arm.stage) };
+};
 export const foeStats = (level: number): Stats => grown(SPARBOT, level);
 /** 방어력이 막아 내는 비율. 때리는 쪽의 레벨이 높을수록 같은 방어력이 덜 막는다: 레벨이 같으면 막는 비율이 레벨과 상관없이 같다
  *  (그러지 않으면 둘 다 자랄수록 싸움이 끝없이 길어진다). 1레벨끼리는 방어력 300이 절반을 막는다. */

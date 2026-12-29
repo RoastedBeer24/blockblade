@@ -50,6 +50,12 @@ const BIG: Record<string, Draw> = {
   weapon(p) {
     sword(p, 0, 10, 0, -10, (u) => mix(STEEL_D, STEEL, u));
   },
+  // 무기 스킬 솔베 에트 코아굴라: 자루 쪽은 그대로인 검이 칼끝부터 조각으로 풀려 날아간다
+  armskill(p) {
+    sword(p, -10, 10, -1, 1, (u) => mix(STEEL, WHITE, u));
+    for (const [x, y, s2, c] of [[3, -3, 2.6, WHITE], [7, -6, 2.2, ETHER], [5, -9, 1.6, ETHER], [10, -4, 1.6, WHITE], [10, -10, 2, ETHER]] as [number, number, number, number][]) shape(p, [[x - s2, y + s2 * 0.4], [x - s2 * 0.3, y - s2], [x + s2, y - s2 * 0.4], [x + s2 * 0.3, y + s2]], c);
+    p.glow(6, -6, 9, ETHER, 0.55);
+  },
   // 대시: 앞으로 쏠린 두 겹의 꺾쇠와 뒤로 흐르는 줄
   dash(p) {
     for (const [x, c] of [[-6, ETHER_D], [2, ETHER]] as [number, number][]) shape(p, [[x - 3, -8], [x + 2, -8], [x + 8, 0], [x + 2, 8], [x - 3, 8], [x + 3, 0]], c);

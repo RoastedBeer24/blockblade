@@ -35,13 +35,17 @@ export interface Input {
   burst: boolean;
   /** 문 앞에서 누르면 들어간다. */
   use: boolean;
+  /** 무기 스킬 (무기에 달린 스킬). */
+  weapon: boolean;
 }
-export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false };
+export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false, weapon: false };
 
 /** dash는 회피, plunge는 공중에서 내려찍기, hurt는 맞고 밀리는 중, down은 쓰러짐. */
 export type Mode = "free" | "attack" | "dash" | "parry" | "plunge" | "hurt" | "down";
-/** 공격의 종류: 이어 베기, 강공격, 스킬1, 대시 공격, 반격 스킬, 치명 스킬, 스킬2, 버스트. */
-export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal" | "trans" | "burst";
+/** 공격의 종류: 이어 베기, 강공격, 스킬1, 대시 공격, 반격 스킬, 치명 스킬, 스킬2, 버스트, 무기 스킬의 1단(풀어 내쏘기)과 2단(되모아 베기). */
+export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal" | "trans" | "burst" | "solve" | "coagula";
+/** 풀려 나가 박혀 있는 칼날의 조각 (무기 스킬). on은 박힌 상대의 차례 (targets의 번호, 바닥이면 -1), life는 저절로 돌아오기까지 남은 틱, el은 조각의 속성. */
+export interface Shard { x: number; z: number; on: number; life: number; el: Element }
 export interface Fighter {
   x: number;
   z: number;
@@ -87,6 +91,8 @@ export interface Fighter {
   cool2: number;
   spent: Element[];
   tone: Element;
+  /** 무기 스킬을 다시 쓸 수 있을 때까지 남은 틱. */
+  cool3: number;
   /** 버스트의 게이지 (0에서 BURST.max까지). */
   burst: number;
   /** 체력, 맞지 않는 남은 틱(맞은 직후와 일어난 직후), 맞고 밀리는 방향. */
@@ -101,7 +107,7 @@ export interface Fighter {
   /** 검에 깃든 속성 (마그눔 오푸스). 마지막에 흡수한 속성이고, 그 강화가 남아 있는 동안만 깃든다. */
   infuse: Element | null;
   /** 미리 눌러 둔 조작이 남아 있는 틱. 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 한다. */
-  buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number; fatal: number; skill2: number; burst: number };
+  buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number; fatal: number; skill2: number; burst: number; weapon: number };
 }
 export interface Dummy {
   x: number;
@@ -163,6 +169,11 @@ export type Event =
   /** 버스트가 앞으로 솟구친 자리 (n번째, last면 마지막의 큰 폭발). 상대에게 걸린 상태를 n개 터뜨렸다. */
   | { kind: "erupt"; n: number; last: boolean; el: Element; x: number; z: number }
   | { kind: "detonate"; foe: number; n: number; x: number; z: number }
+  /** 무기 스킬: 칼날의 조각이 (x0, z0)에서 (x, z)로 날아가 박혔다 (on은 박힌 상대, 바닥이면 -1). 조각이 (x0, z0)에서 주인공에게 돌아왔다 (cut이면 베며 돌아왔고, 아니면 때가 다해 그냥 돌아왔다). */
+  | { kind: "solve"; x0: number; z0: number; x: number; z: number; on: number; el: Element }
+  | { kind: "coagula"; x0: number; z0: number; x: number; z: number; el: Element; cut: boolean }
+  /** 무기가 승급했다. */
+  | { kind: "armAscend"; stage: number }
   | { kind: "burn"; foe: number; dmg: number; x: number; z: number }
   /** 훈련 기계가 곧 휘두른다는 신호 (받아칠 때를 알린다), 그 공격을 받아쳤다, 대시로 흘렸다. */
   | { kind: "warn"; foe: number; heavy: boolean }
@@ -208,6 +219,10 @@ export interface World {
   foes: Foe[];
   /** 주인공의 성장: 레벨, 다음 레벨까지 쌓은 경험치, 승급의 단계 (0이 니그레도). */
   grow: { level: number; xp: number; stage: number };
+  /** 든 무기의 성장: 레벨과 승급의 단계. 승급은 최대 레벨만 올린다. */
+  arm: { level: number; stage: number };
+  /** 무기 스킬로 풀려 나가 박혀 있는 칼날의 조각. 없으면 null. 그동안 주인공은 검의 복제본으로 싸운다. */
+  shard: Shard | null;
   traces: Trace[];
   emitters: Emitter[];
   /** 속성마다, 피해로 다음 속성흔이 남을 수 있을 때까지 남은 틱. */
