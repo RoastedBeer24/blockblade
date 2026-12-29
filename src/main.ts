@@ -12,7 +12,7 @@ import { addLights, buildStage } from "./render/stage";
 import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
 import { ascend, createWorld, facing, fatalTarget, setFoeLevel, setLevel, standing, step, targets, turn, yawOf } from "./sim/game";
-import { BOOST, foeStats, heroStats, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
+import { BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
 import { DASH, FOE, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
 
@@ -22,6 +22,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: tr
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), chase = new Chase(), fx = new FxLayer(), world = createWorld();
+// 훈련장의 시험 기준은 최대 단계다 (사용자): 60레벨 루베도, 훈련 기계도 60레벨로 시작한다. 성장의 창에서 낮출 수 있다
+const toMax = (): void => { world.grow.stage = STAGES.length - 1; setLevel(world, MAX_LEVEL); setFoeLevel(world, MAX_LEVEL); };
+toMax();
 addLights(scene);
 scene.add(buildStage(), fx.group);
 
@@ -272,6 +275,7 @@ growEl.addEventListener("click", (e) => {
   if (act === "cap") setLevel(world, 99);
   if (act === "ascend") onEvents(ascend(world));
   if (act === "reset") ((g.stage = 0), setLevel(world, 1));
+  if (act === "max") toMax();
   if (act === "foe-1") setFoeLevel(world, (f?.level ?? 1) - 1);
   if (act === "foe+1") setFoeLevel(world, (f?.level ?? 1) + 1);
   if (act === "foe+10") setFoeLevel(world, (f?.level ?? 1) + 10);
