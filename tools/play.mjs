@@ -45,6 +45,10 @@ const SCENES = [
   { name: "skill", kind: "lifir", look: [1.2, 0.18, 4.4], at: [0, 1.6], run: [[1, { skill: true }], [3, {}, true], [5, {}, true], ...every(2, 16)] },
   { name: "lock", kind: "lifir", lock: 2, at: [1, 2], run: [[30, {}, true]] },
   { name: "crate", kind: "lifir", look: [0.6, 0.35, 5], at: [-4, 4], run: [[40, { mx: -1, mz: 0.55, run: true }, true]] },
+  // 훈련 기계: 가만히 서서 맞기, 받아치고 반격하기, 대시로 흘리기. run은 닿는 틱까지 남은 틱을 받아 차례를 만든다
+  { name: "foe-hit", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 12, {}, true], [5, {}, true], [4, {}, true], [2, {}, true], [1, {}, true], [3, {}, true], [3, {}, true], [5, {}, true], [8, {}, true]] },
+  { name: "foe-parry", kind: "lifir", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 5, {}, true], [1, { parry: true }], [2, {}, true], [2, {}, true], [1, {}, true], [4, {}, true], [5, {}, true], [5, HIT, true], [5, HIT, true], [6, HIT, true], [8, HIT, true], [10, HIT, true]] },
+  { name: "foe-dodge", kind: "lif", look: [0, 0.18, 4.4], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 3, {}, true], [1, { dodge: true, mz: 1 }, true], [2, { mz: 1 }, true], [2, { mz: 1 }, true], [3, { mz: 1 }, true], [5, {}, true]] },
   { name: "wide", kind: "lif", look: [0.9, 0.5, 7], at: [3, 3], run: [[6, {}, true]] },
 ];
 
@@ -55,14 +59,15 @@ mkdirSync(OUT, { recursive: true });
 try {
   for (const s of SCENES) {
     if (only && !s.name.includes(only)) continue;
-    const shots = s.run.filter((r) => r[2]).length, cols = shots > 1 ? 3 : 1, W = shots > 1 ? 640 : 1280, H = (W * 9) / 16;
+    const shots = s.foe ? 9 : s.run.filter((r) => r[2]).length, cols = shots > 1 ? 3 : 1, W = shots > 1 ? 640 : 1280, H = (W * 9) / 16;
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: scale });
     page.on("pageerror", (e) => console.log("페이지 오류:", String(e).slice(0, 300)));
     page.on("console", (m) => m.type() === "error" && console.log("콘솔:", m.text().slice(0, 300)));
     await page.goto(server.resolvedUrls.local[0] + "?shot");
     await page.waitForFunction(() => window.__game);
     await page.evaluate(() => window.__game.ready);
-    await page.evaluate(({ kind, at }) => { const g = window.__game; if (at) Object.assign(g.world.hero, { x: at[0], z: at[1] }); g.pick(kind); }, { kind: s.kind, at: s.at });
+    await page.evaluate(({ kind, at }) => { const g = window.__game; if (at) Object.assign(g.world.hero, { x: at[0], z: at[1], yaw: at[2] ?? 0 }); g.pick(kind); }, { kind: s.kind, at: s.at });
+    if (s.foe) s.run = s.run(await page.evaluate(() => window.__game.untilFoe()));
     if (s.lock !== undefined) await page.evaluate((k) => window.__game.lock(k), s.lock);
     if (shots > 1) await page.addStyleTag({ content: "#hud { display: none }" });
     const frames = [];

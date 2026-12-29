@@ -17,3 +17,15 @@ canvas#view { display: block; width: 100%; height: 100%; }
 #pick button:hover { background: #fff0a8; }
 #pick button:disabled { background: #566277; color: #2b3240; cursor: default; }
 #start.gone { display: none; }
+#hp { position: absolute; left: 22px; bottom: 96px; width: 240px; height: 10px; background: #0b0d14cc; border: 1px solid #3a4456; }
+#hp i { display: block; height: 100%; background: #6fe3a0; transition: width 0.12s; }
+#hp.low i { background: #ff6a5a; }
+#foehp { position: absolute; display: none; width: 84px; height: 7px; margin: -4px 0 0 -42px; background: #0b0d14cc; border: 1px solid #5a4a30; }
+#foehp i { display: block; height: 100%; background: #ffae35; transition: width 0.1s; }
+#foehp.stun { border-color: #8cecff; box-shadow: 0 0 8px #8cecff; }
+#toast { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 0.08em; color: #fff3c4; opacity: 0; }
+#toast.on { animation: toast 0.9s ease-out; }
+@keyframes toast { 0% { opacity: 0; transform: scale(1.5); } 12% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+#pain { position: absolute; inset: 0; box-shadow: inset 0 0 140px 30px #c8201866; opacity: 0; }
+#pain.on { animation: pain 0.5s ease-out; }
+@keyframes pain { 0% { opacity: 1; } 100% { opacity: 0; } }

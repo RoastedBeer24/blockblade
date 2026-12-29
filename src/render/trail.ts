@@ -19,8 +19,9 @@ export class Trail {
   private index = new Uint16Array(MAX * 6);
 
   /** life는 띠가 남는 시간(초). */
-  constructor(private life = 0.2) {
-    const [w, h] = pattern.meta.size, frame = createFrame(w, h, 0, 0), fx = createFx(pattern as FxModule);
+  /** tones로 띠의 색을 바꾼다 (밝은 데서 어두운 데로 네 가지). */
+  constructor(private life = 0.2, tones?: { hot: string; mid: string; cool: string; deep: string }) {
+    const [w, h] = pattern.meta.size, frame = createFrame(w, h, 0, 0), fx = createFx(pattern as FxModule, tones);
     clearFrame(frame);
     fx.draw(frame);
     const mat = new THREE.ShaderMaterial({ uniforms: { tColor: { value: asTexture(frame.color, w, h) }, tLight: { value: asTexture(frame.light, w, h) }, uFade: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide });

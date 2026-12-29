@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createWorld, step } from "../src/sim/game";
-import { BODY, COMBO, DASH, HEAVY, JUMP, MOVE, SKILL } from "../src/sim/rules";
+import { BODY, COMBO, DASH, FOE, HEAVY, HERO, JUMP, MOVE, PARRY, SKILL } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -201,6 +201,73 @@ describe("훈련장의 규칙", () => {
   });
 });
 
+describe("훈련 기계", () => {
+  /** 기계 앞에 서서, 기계가 휘두르기 시작할 때까지 돌린다. 닿는 틱까지 남은 틱을 돌려준다. */
+  const face = () => {
+    const w = createWorld(), f = w.foes[0];
+    Object.assign(w.hero, { x: f.x - 1.4, z: f.z, yaw: -Math.PI / 2 });
+    w.dummies = [];
+    for (let k = 0; k < 400 && f.mode !== "attack"; k++) step(w, NO_INPUT);
+    expect(f.mode).toBe("attack");
+    return { w, f, left: () => FOE.attacks[f.kind].wind - f.t };
+  };
+  it("가만히 서 있으면 신호를 보이고 나서 때린다", () => {
+    const { w, f, left } = face(), a = FOE.attacks[f.kind];
+    const ev = run(w, left() + 4);
+    expect(ev.findIndex((e) => e.kind === "warn")).toBeGreaterThanOrEqual(0);
+    expect(ev.findIndex((e) => e.kind === "warn")).toBeLessThan(ev.findIndex((e) => e.kind === "hurt"));
+    expect(w.hero.hp).toBe(HERO.hp - a.dmg);
+    run(w, 30);
+    expect(w.hero.mode).toBe("free");
+  });
+  it("닿기 직전에 받아치기 자세를 잡으면 받아치고, 기계가 멈춰 선다", () => {
+    const { w, f, left } = face();
+    run(w, left() - 4);
+    const ev = [...step(w, { ...NO_INPUT, parry: true }), ...run(w, 12)];
+    expect(ev.some((e) => e.kind === "parried")).toBe(true);
+    expect(ev.some((e) => e.kind === "hurt")).toBe(false);
+    expect(w.hero.hp).toBe(HERO.hp);
+    expect(f.mode).toBe("stun");
+    // 멈춘 기계는 더 아프게 맞는다
+    const hit = run(w, 30, { attack: true }).find((e) => e.kind === "hit") as { dmg: number };
+    expect(hit.dmg).toBe(Math.round(COMBO[0].dmg[0] * FOE.weak * PARRY.bonus));
+  });
+  it("너무 일찍 자세를 잡으면 받아치지 못하고 맞는다", () => {
+    const { w, left } = face();
+    run(w, left() - PARRY.window - 3);
+    const ev = [...step(w, { ...NO_INPUT, parry: true }), ...run(w, 16)];
+    expect(ev.some((e) => e.kind === "parried")).toBe(false);
+    expect(ev.some((e) => e.kind === "hurt")).toBe(true);
+  });
+  it("대시의 처음으로는 흘린다", () => {
+    const { w, left } = face();
+    run(w, left() - 3);
+    const ev = [...step(w, { ...NO_INPUT, dodge: true, mz: 1 }), ...run(w, 10, { mz: 1 })];
+    expect(ev.some((e) => e.kind === "hurt")).toBe(false);
+    expect(w.hero.hp).toBe(HERO.hp);
+  });
+  it("체력이 다하면 쓰러졌다가 제자리에서 다시 켜진다", () => {
+    const { w, f } = face();
+    f.hp = 5;
+    const ev = run(w, 40, { attack: true });
+    expect(ev.some((e) => e.kind === "foeDown")).toBe(true);
+    expect(f.mode).toBe("down");
+    let rose = false;
+    for (let k = 0; k < FOE.down + 10 && !rose; k++) rose = step(w, NO_INPUT).some((e) => e.kind === "foeRise");
+    expect(rose).toBe(true);
+    expect(f.hp).toBe(FOE.hp);
+    expect([f.x, f.z]).toEqual([f.homeX, f.homeZ]);
+  });
+  it("주인공이 쓰러지면 잠시 뒤 체력을 되찾고 일어난다", () => {
+    const { w } = face();
+    w.hero.hp = 3;
+    const ev = run(w, 200);
+    expect(ev.some((e) => e.kind === "down")).toBe(true);
+    expect(ev.some((e) => e.kind === "revive")).toBe(true);
+    expect(w.hero.hp).toBeGreaterThan(0);
+  });
+});
+
 describe("아무렇게나 눌러 보기", () => {
   // 씨앗이 정해진 난수로 조작을 마구 넣어도 규칙이 어긋나지 않는지 본다
   it("벽과 상자를 뚫지 않고, 숫자가 어긋나지 않는다", () => {
@@ -223,11 +290,20 @@ describe("아무렇게나 눌러 보기", () => {
         expect(h.y).toBeLessThan(4);
         expect(h.dashes).toBeGreaterThanOrEqual(0);
         expect(h.dashes).toBeLessThanOrEqual(DASH.charges);
+        expect(h.hp).toBeGreaterThanOrEqual(0);
+        expect(h.hp).toBeLessThanOrEqual(HERO.hp);
+        for (const f of w.foes) {
+          expect(Number.isFinite(f.x + f.z + f.yaw)).toBe(true);
+          expect(f.hp).toBeGreaterThanOrEqual(0);
+          expect(Math.abs(f.x)).toBeLessThanOrEqual(w.bounds.x1);
+          expect(Math.abs(f.z)).toBeLessThanOrEqual(w.bounds.z1);
+        }
         // 덩어리 안에 박혀 있지 않다 (윗면에 선 것은 빼고)
         for (const b of w.blocks) if (h.y < b.top - 0.02 && h.y + 1 > b.base) expect(Math.abs(h.x - b.x) > b.hw - 1e-6 || Math.abs(h.z - b.z) > b.hd - 1e-6).toBe(true);
       }
       // 손을 떼면 결국 바닥이나 상자 위에 가만히 선다
-      for (let k = 0; k < 200; k++) step(w, NO_INPUT);
+      w.foes = [];
+      for (let k = 0; k < 300; k++) step(w, NO_INPUT);
       expect(w.hero.mode).toBe("free");
       expect(w.hero.air).toBe(false);
     }

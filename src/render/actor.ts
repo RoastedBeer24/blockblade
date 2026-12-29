@@ -17,7 +17,7 @@ export const openModel = async (name: string): Promise<Model> => loadModel(await
 /** 한 걸음 한 바퀴가 제 속도로 도는 이동 속도. 이보다 빠르면 동작도 그만큼 빨라진다. */
 const PACE = { walk: 2.2, run: 4.4 };
 /** 규칙의 진행에 맞춰 트는 동작들. 나머지는 되풀이해 튼다. */
-const TIMED = /^(attack|heavy|skill|rush|dash|backstep|parry|plunge|jump|fall|land)/;
+const TIMED = /^(attack|heavy|skill|rush|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
 /** 한 팔에만 덮어씌우는 동작들. 온몸의 동작과 섞지 않고 따로 돌린다. */
 const LAYERS = ["dismiss"];
 const ARM = ["armR", "foreR", "blade"];
@@ -173,6 +173,7 @@ export class Actor {
     if (h.mode === "attack") (clip = h.move === "combo" ? `attack${h.combo + 1}` : h.move), (at = sec), (window = blowOf(h).trail);
     else if (h.mode === "dash") (clip = h.back ? "backstep" : "dash"), (at = sec);
     else if (h.mode === "parry") (clip = "parry"), (at = sec);
+    else if (h.mode === "hurt" || h.mode === "down") (clip = h.mode), (at = sec);
     else if (h.mode === "plunge") {
       // 떨어지는 동안은 내리꽂는 자세로 머물고, 닿은 틱부터 뒤의 동작을 튼다
       const land = PLUNGE.hang + 4;
@@ -239,7 +240,7 @@ export class Actor {
     this.blink -= dt;
     if (this.blink < -0.12) this.blink = 2.4 + Math.random() * 2.5;
     const big = (b !== null && (h.move === "combo" ? h.combo === 4 : h.move !== "rush") && h.t > b.step[0]) || (h.mode === "plunge" && h.t > PLUNGE.hang);
-    const mood = big ? "shout" : h.mode === "attack" || h.mode === "parry" || h.mode === "plunge" ? "fight" : this.blink < 0 ? "blink" : "calm";
+    const mood = h.mode === "hurt" || h.mode === "down" ? "hurt" : big ? "shout" : h.mode === "attack" || h.mode === "parry" || h.mode === "plunge" ? "fight" : this.blink < 0 ? "blink" : "calm";
     for (const [name, bone] of this.model.bones) if (name.startsWith("face_")) bone.visible = name === `face_${mood}`;
     // 검: 싸울 때 손잡이부터 채워지며 나타나고, 거둘 때 칼끝부터 사라진다
     if (s) {

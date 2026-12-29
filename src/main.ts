@@ -9,8 +9,9 @@ import { Chase } from "./render/chase";
 import { FxLayer, PX as FX_PX } from "./render/fx";
 import type { Model } from "./render/models";
 import { addLights, buildStage } from "./render/stage";
-import { createWorld, facing, step, turn, yawOf } from "./sim/game";
-import { DASH, LOCK } from "./sim/rules";
+import { FoeActor } from "./render/foe";
+import { createWorld, facing, standing, step, targets, turn, yawOf } from "./sim/game";
+import { DASH, FOE, HERO, LOCK } from "./sim/rules";
 import { DT, NO_INPUT, type Event, type Input } from "./sim/types";
 
 type Kind = "lifir" | "lif";
@@ -25,7 +26,7 @@ scene.add(buildStage(), fx.group);
 // ---- 모델
 const actors = new Map<Kind, Actor>();
 let kind: Kind = "lifir", hero: Actor | null = null;
-const dummies: Model[] = [];
+const dummies: Model[] = [], foes: FoeActor[] = [];
 function pick(k: Kind): void {
   if (hero) scene.remove(hero.root, hero.trail.mesh, hero.ghosts);
   kind = k;
@@ -48,6 +49,12 @@ const ready = (async () => {
     m.scene.rotation.y = Math.atan2(-(0 - d.x), -(3.5 - d.z));
     scene.add(m.scene);
     dummies.push(m);
+  }
+  for (const f of world.foes) {
+    const a = new FoeActor(await openModel("sparbot"));
+    a.tick(f, true);
+    scene.add(a.root, a.trail.mesh);
+    foes.push(a);
   }
   pick(kind);
   chase.update(world.hero.x, 0, world.hero.z, 0, world.bounds, true);
@@ -80,15 +87,16 @@ function setLock(k: number): void {
   world.lock = k;
   unmark?.();
   unmark = null;
-  const d = world.dummies[k];
-  if (d) unmark = fx.spawn("lock-mark", new THREE.Vector3(d.x, 0.78, d.z), { hold: true, pin: true, scale: 0.55 });
+  const d = targets(world)[k];
+  // 표시는 표적을 따라다닌다 (훈련 기계는 움직인다)
+  if (d) unmark = fx.spawn("lock-mark", new THREE.Vector3(d.x, 0.78, d.z), { hold: true, pin: true, scale: 0.55, follow: () => new THREE.Vector3(d.x, 0.78, d.z) });
   lockEl.textContent = d ? "표적 고정" : "";
 }
 /** 화면 가운데에 가까운 표적부터 차례로 고른다. 이미 고정했으면 다음 표적으로 넘어간다. */
 function nextLock(): void {
-  const h = world.hero, list = world.dummies
-    .map((d, k) => ({ k, dist: Math.hypot(d.x - h.x, d.z - h.z), off: Math.abs(turn(chase.yaw, yawOf(d.x - h.x, d.z - h.z))) }))
-    .filter((q) => q.dist <= LOCK + 3 && q.off < 1.3)
+  const h = world.hero, list = targets(world)
+    .map((d, k) => ({ k, up: standing(d), dist: Math.hypot(d.x - h.x, d.z - h.z), off: Math.abs(turn(chase.yaw, yawOf(d.x - h.x, d.z - h.z))) }))
+    .filter((q) => q.up && q.dist <= LOCK + 3 && q.off < 1.3)
     .sort((a, b) => a.off * 3 + a.dist * 0.15 - (b.off * 3 + b.dist * 0.15));
   if (!list.length) return setLock(-1);
   const at = list.findIndex((q) => q.k === world.lock);
@@ -139,6 +147,7 @@ if (!shot) {
 
 // ---- 한 틱과 한 장
 const countEl = document.getElementById("count")!, skillEl = document.getElementById("skill")!, lockEl = document.getElementById("lock")!, dashEl = document.getElementById("dash")!;
+const hpEl = document.getElementById("hp")!, hpFill = hpEl.firstElementChild as HTMLElement, foeEl = document.getElementById("foehp")!, foeFill = foeEl.firstElementChild as HTMLElement, toastEl = document.getElementById("toast")!, painEl = document.getElementById("pain")!;
 const feet = () => new THREE.Vector3(world.hero.x, world.hero.y + 0.02, world.hero.z);
 /** 칼날이 화면에서 놓인 각도와 길이 (이펙트의 픽셀). 흩어지는 조각이 칼날을 따라 나오게 한다. */
 function bladeOnScreen(a: Actor): { at: THREE.Vector3; tilt: number; len: number } | null {
@@ -152,7 +161,7 @@ function onEvents(events: Event[]): void {
   for (const e of events) {
     if (e.kind === "hit") {
       hits++;
-      countEl.textContent = `명중 ${hits}`;
+      countEl.textContent = e.foe ? `명중 ${hits} · 피해 ${e.dmg}` : `명중 ${hits}`;
       // 불꽃은 허수아비의 몸통, 주인공 쪽 면에서 튄다
       const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1, at = (y: number) => new THREE.Vector3(e.x - (ox / d) * 0.3, y, e.z - (oz / d) * 0.3);
       if (e.move === "skill" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 0.75 }), chase.jolt(0.14, true));
@@ -179,11 +188,37 @@ function onEvents(events: Event[]): void {
       const a = hero;
       fx.spawn("summon", feet(), { seed: world.tick + 3, scale: 1.1, follow: () => a.bladeAt()?.mid ?? feet() });
     } else if (e.kind === "sheathe") hero?.sheathe();
+    else if (e.kind === "warn") {
+      // 곧 휘두른다는 신호: 기계의 눈에서 번쩍인다. 이때부터 받아치기 자세를 잡으면 된다
+      const a = foes[e.foe];
+      if (a) fx.spawn("warn", a.head(), { seed: world.tick, scale: 0.7, with: { heavy: e.heavy ? 1 : 0 }, follow: () => a.head() });
+    } else if (e.kind === "parried") {
+      fx.spawn("impacts/parry", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick, scale: 0.85 });
+      chase.jolt(0.16, true);
+      toast("받아치기!");
+    } else if (e.kind === "dodged") toast("회피");
+    else if (e.kind === "hurt") {
+      fx.spawn("impacts/blunt-hit", new THREE.Vector3(e.x, 0.6 + h.y, e.z), { seed: world.tick, scale: 0.7 });
+      chase.jolt(0.1 + e.dmg * 0.004);
+      // 화면 가장자리가 붉게 번쩍인다
+      painEl.classList.remove("on");
+      void painEl.offsetWidth;
+      painEl.classList.add("on");
+    } else if (e.kind === "down") toast("쓰러짐");
+    else if (e.kind === "foeDown") toast("훈련 기계 정지");
   }
+}
+/** 화면 가운데에 잠깐 뜨는 글. */
+function toast(text: string): void {
+  toastEl.textContent = text;
+  toastEl.classList.remove("on");
+  void toastEl.offsetWidth;
+  toastEl.classList.add("on");
 }
 function tick(input: Input): void {
   const events = step(world, input);
   hero?.tick(world.hero);
+  world.foes.forEach((f, k) => foes[k]?.tick(f));
   onEvents(events);
 }
 function draw(dt: number, alpha: number): void {
@@ -197,10 +232,11 @@ function draw(dt: number, alpha: number): void {
   if (spin && world.lock < 0) chase.look(-spin * dt * 700, 0);
   // Q를 길게 누르면 표적을 푼다. 표적에서 너무 멀어져도 풀린다
   if (qAt >= 0 && now() - qAt >= HOLD) (setLock(-1), (qAt = -1));
-  const aim = world.dummies[world.lock];
+  const aim = targets(world)[world.lock];
   if (aim) {
     const ox = aim.x - world.hero.x, oz = aim.z - world.hero.z, dist = Math.hypot(ox, oz);
-    if (dist > LOCK + 5) setLock(-1);
+    // 너무 멀어지거나 표적이 쓰러지면 풀린다
+    if (dist > LOCK + 5 || !standing(aim)) setLock(-1);
     // 카메라가 표적 쪽으로 돌아, 주인공 너머로 표적이 보이게 한다
     else if (dist > 1) chase.yaw += turn(chase.yaw, yawOf(ox, oz)) * Math.min(1, dt * 4.5);
   }
@@ -209,6 +245,7 @@ function draw(dt: number, alpha: number): void {
   const pips = "◆".repeat(world.hero.dashes) + "◇".repeat(DASH.charges - world.hero.dashes);
   if (dashEl.textContent !== `대시 ${pips}`) dashEl.textContent = `대시 ${pips}`;
   hero?.draw(world.hero, dt, alpha, world.stop > 0);
+  world.foes.forEach((f, k) => foes[k]?.draw(f, dt, alpha, world.stop > 0));
   // 허수아비: 맞은 쪽으로 기울었다가 몇 번 흔들리며 돌아온다
   world.dummies.forEach((d, i) => {
     const sway = dummies[i]?.bones.get("sway");
@@ -222,6 +259,21 @@ function draw(dt: number, alpha: number): void {
   chase.update(p?.x ?? 0, p?.y ?? 0, p?.z ?? 0, dt, world.bounds);
   fx.update(dt, chase.camera);
   renderer.render(scene, chase.camera);
+  // 체력: 주인공의 것은 화면 아래에, 훈련 기계의 것은 그 머리 위에
+  const hp = world.hero.hp / HERO.hp;
+  hpFill.style.width = `${hp * 100}%`;
+  hpEl.classList.toggle("low", hp < 0.3);
+  const f = world.foes[0], fa = foes[0];
+  if (f && fa) {
+    const at = fa.head().setY(1.22).project(chase.camera), shown = at.z < 1 && f.mode !== "idle" && f.mode !== "down" && f.mode !== "rise";
+    foeEl.style.display = shown ? "block" : "none";
+    if (shown) {
+      foeEl.style.left = `${((at.x + 1) / 2) * w}px`;
+      foeEl.style.top = `${((1 - at.y) / 2) * h}px`;
+      foeFill.style.width = `${(f.hp / FOE.hp) * 100}%`;
+      foeEl.classList.toggle("stun", f.mode === "stun");
+    }
+  }
 }
 
 // ---- 시작 화면
@@ -249,6 +301,12 @@ if (shot) {
       world,
       cam: () => ({ p: chase.camera.position.toArray(), fov: chase.camera.fov, dist: chase.dist }),
       pick,
+      // 훈련 기계가 휘두르기 시작할 때까지 돌리고, 닿는 틱까지 남은 틱을 돌려준다
+      untilFoe: () => {
+        const f = world.foes[0];
+        for (let k = 0; k < 600 && f.mode !== "attack"; k++) (tick({ ...NO_INPUT }), draw(DT, 1));
+        return FOE.attacks[f.kind].wind - f.t;
+      },
       lock: (k: number) => (k < 0 ? setLock(-1) : k === 9 ? nextLock() : setLock(k)),
       step: (n: number, i: Partial<Input> = {}) => { for (let k = 0; k < n; k++) (tick({ ...NO_INPUT, ...i }), draw(DT, 1)); },
       look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, world.bounds, true); draw(0, 1); },

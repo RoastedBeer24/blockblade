@@ -24,8 +24,8 @@ export interface Input {
 }
 export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false };
 
-/** dash는 회피, plunge는 공중에서 내려찍기. */
-export type Mode = "free" | "attack" | "dash" | "parry" | "plunge";
+/** dash는 회피, plunge는 공중에서 내려찍기, hurt는 맞고 밀리는 중, down은 쓰러짐. */
+export type Mode = "free" | "attack" | "dash" | "parry" | "plunge" | "hurt" | "down";
 /** 공격의 종류: 이어 베기, 강공격, 무기 스킬, 대시 공격. */
 export type Move = "combo" | "heavy" | "skill" | "rush";
 export interface Fighter {
@@ -66,6 +66,13 @@ export interface Fighter {
   landed: number;
   /** 무기 스킬을 다시 쓸 수 있을 때까지 남은 틱. */
   cool: number;
+  /** 체력, 맞지 않는 남은 틱(맞은 직후와 일어난 직후), 맞고 밀리는 방향. */
+  hp: number;
+  safe: number;
+  kx: number;
+  kz: number;
+  /** 받아친 뒤 반격이 세지는 남은 틱. */
+  riposte: number;
   /** 미리 눌러 둔 조작이 남아 있는 틱. 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 한다. */
   buf: { dodge: number; jump: number; heavy: number; skill: number; attack: number };
 }
@@ -81,10 +88,43 @@ export interface Dummy {
   power: number;
   hits: number;
 }
+/** 훈련 기계: 다가와서 휘두른다. wake는 깨어나기 전, chase는 다가서는 중, attack은 휘두르는 중(준비 포함), hurt는 맞고 휘청, stun은 받아치기에 당해 멈춤, down은 쓰러짐, rise는 다시 켜지는 중. */
+export type FoeMode = "idle" | "chase" | "attack" | "hurt" | "stun" | "down" | "rise";
+export interface Foe {
+  x: number;
+  z: number;
+  yaw: number;
+  r: number;
+  hp: number;
+  mode: FoeMode;
+  t: number;
+  /** 지금 하는 공격의 번호와, 다음 공격까지 남은 틱. */
+  kind: number;
+  rest: number;
+  /** 제자리. 쓰러졌다가 여기서 다시 켜진다. */
+  homeX: number;
+  homeZ: number;
+  /** 맞고 떨리는 남은 틱과 맞은 세기, 밀리는 방향과 남은 빠르기. */
+  flinch: number;
+  power: number;
+  pushX: number;
+  pushZ: number;
+  slide: number;
+}
 export type Event =
   | { kind: "swing"; move: Move; n: number }
   /** move는 어느 공격인가 (내려찍기는 plunge), n은 그 공격의 몇 번째 타격인가, heavy는 묵직한 타격인가, last는 그 공격의 마지막 타격인가. */
-  | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number }
+  | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number }
+  /** 훈련 기계가 곧 휘두른다는 신호 (받아칠 때를 알린다), 그 공격을 받아쳤다, 대시로 흘렸다. */
+  | { kind: "warn"; foe: number; heavy: boolean }
+  | { kind: "parried"; foe: number; x: number; z: number }
+  | { kind: "dodged"; foe: number }
+  | { kind: "hurt"; dmg: number; x: number; z: number }
+  | { kind: "down" }
+  | { kind: "revive" }
+  | { kind: "foeSwing"; foe: number; heavy: boolean }
+  | { kind: "foeDown"; foe: number }
+  | { kind: "foeRise"; foe: number }
   /** 칼이나 몸이 바닥을 내리친 자리. */
   | { kind: "slam"; x: number; z: number; power: number }
   | { kind: "dash"; back: boolean }
@@ -98,10 +138,13 @@ export interface World {
   tick: number;
   hero: Fighter;
   dummies: Dummy[];
+  foes: Foe[];
+  /** 훈련 기계의 변덕을 정하는 난수의 씨앗. */
+  seed: number;
   /** 훈련장의 벽 안쪽과, 지나갈 수 없는 덩어리들. */
   bounds: { x0: number; x1: number; z0: number; z1: number };
   blocks: Block[];
-  /** 고정한 표적 (허수아비의 번호). 없으면 -1. 화면 쪽에서 정해 넣는다. */
+  /** 고정한 표적. 허수아비들 다음에 훈련 기계들을 이어 센 번호다. 없으면 -1. 화면 쪽에서 정해 넣는다. */
   lock: number;
   /** 맞는 순간의 멈춤이 남은 틱. 그동안은 아무것도 흐르지 않는다. */
   stop: number;
