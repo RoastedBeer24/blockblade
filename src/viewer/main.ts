@@ -19,6 +19,8 @@ interface Tile {
   /** 가운데의 좌우 자리 (미터, 화면 기준). */
   shift?: number;
   face?: string;
+  /** 이 칸에만 세울 다른 모델. */
+  model?: string;
   /** 숨길 뼈. */
   hide?: string[];
   anim?: string;
@@ -36,8 +38,11 @@ const open = (name: string) => {
 };
 
 async function sheet(s: Sheet): Promise<void> {
-  const m = await open(s.model), scene = new THREE.Scene(), W = window.innerWidth, H = window.innerHeight;
-  scene.add(m.scene);
+  // 칸마다 다른 모델을 세울 수 있다 (tile.model). 모두 장면에 올려 두고 그 칸의 것만 켠다
+  const names = [...new Set([s.model, ...s.tiles.map((t) => t.model ?? s.model)])], all = new Map<string, Model>();
+  for (const n of names) all.set(n, remember(await open(n)));
+  const scene = new THREE.Scene(), W = window.innerWidth, H = window.innerHeight;
+  for (const q of all.values()) scene.add(q.scene);
   // 푸른 하늘빛과 조금 따뜻한 해. 해는 늘 화면의 왼쪽 위 앞에서 온다. alles의 해질녘 빛보다 희게 해서 쇠와 검은 옷의 제 색이 보인다
   const sun = new THREE.DirectionalLight("#ffe9cf", 3.0);
   scene.add(new THREE.HemisphereLight("#b4c0ee", "#4a4258", 2.0), sun, sun.target);
@@ -54,11 +59,12 @@ async function sheet(s: Sheet): Promise<void> {
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(W, H);
   renderer.setScissorTest(true);
-  const rows = Math.ceil(s.tiles.length / s.cols), w = W / s.cols, h = H / rows, mixer = new THREE.AnimationMixer(m.scene);
+  const rows = Math.ceil(s.tiles.length / s.cols), w = W / s.cols, h = H / rows;
   renderer.setClearColor(s.bg ?? "#e9ebee");
-  for (const hull of m.hulls) hull.visible = s.line !== false;
   s.tiles.forEach((t, i) => {
-    mixer.stopAllAction();
+    const m = all.get(t.model ?? s.model)!, mixer = new THREE.AnimationMixer(m.scene);
+    for (const q of all.values()) q.scene.visible = q === m;
+    for (const hull of m.hulls) hull.visible = s.line !== false;
     for (const [name, bone] of m.bones) bone.visible = !(name.startsWith("face_") && name !== `face_${t.face ?? "calm"}`) && !t.hide?.includes(name);
     const clip = t.anim && m.clips.find((c) => c.name === t.anim);
     if (clip) {

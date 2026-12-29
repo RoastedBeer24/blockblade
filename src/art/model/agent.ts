@@ -15,6 +15,8 @@ export function agent(kind: "lifir" | "lif"): ModelDef {
 const F = kind === "lif";
 /** 골반과 턱의 높이. 리프가 조금 작다. */
 const HIP = F ? 12.2 : 12.8, N = F ? 22.4 : 23.6;
+/** 몸통의 반폭과, 가슴 앞의 띠가 지나는 자리. 리프는 어깨가 좁고 가슴이 나와 띠가 더 앞에 걸린다. */
+const W = F ? 2.95 : 3.3, SZ = F ? -3.7 : -2.85;
 const { boxes, add, pair, bar, bars } = sculpt();
 const C = {
   skin: F ? ramp("#a8685e", "#d99a84", "#f4c3a8", "#ffe0c8", "#fff1e4") : ramp("#8f5a50", "#c98a74", "#ecb598", "#fbd6ba", "#ffeadb"),
@@ -46,7 +48,7 @@ const skin = (lift = 0): Paint => (t) => pick(C.skin, 0.74 + 0.1 * t.ny - 0.04 *
 for (const [w, lo, hi, back] of [[5, 3, 10, 3.8], [4.75, 2, 3, 3], [4, 1, 2, 2.2], [2.75, 0.25, 1, 1.2]]) add("head", [-w, N + lo, -4.3], [w, N + hi, back], (t) => (Math.abs(t.nx) > 0.5 && (t.z > 0.2 || lo < 3) ? C.skin[2] : skin(-0.06)(t)));
 const before = boxes.length;
 const faces = placeFaces(add, N, -4.3, {
-  skin: C.skin[3], shade: C.skin[2], lash: hex("#16131c"), brow: hex("#1c1e2a"), eyes: F ? "round" : "sharp", rings: true, stern: true,
+  skin: C.skin[3], shade: C.skin[2], lash: hex("#16131c"), brow: hex("#1c1e2a"), eyes: F ? "round" : "sharp", rings: true, stern: true, rosy: F,
   // 두 사람의 눈 색은 좌우가 반대다
   iris: F ? RED : GOLD, iris2: F ? GOLD : RED,
 });
@@ -147,14 +149,14 @@ add("body", [-1.4, N - 1.6, -1.3], [1.4, N + 0.6, 1.4], skin(-0.12));
 if (!F) add("body", [-2.6, HIP + 0.4, -1.9], [2.6, HIP + 5.4, 1.9], silk(C.shirt, { fold: 0 }));
 else {
   // 리프의 허리: 잘록한 조끼. 가운데에 단추 두 줄, 앞자락은 금테를 두르고 뾰족하게 내려온다
-  add("body", [-2.35, HIP + 0.4, -1.85], [2.35, HIP + 5.4, 1.85], jacket({ lift: 0.06, fold: 0 }));
-  for (const y of [1.5, 2.7, 3.9]) pair("body", [0.35, HIP + y, -2.05], [0.8, HIP + y + 0.45, -1.8], gold);
+  add("body", [-2.1, HIP + 0.8, -1.75], [2.1, HIP + 5.4, 1.75], jacket({ lift: 0.06, fold: 0 }));
+  for (const y of [1.6, 2.7, 3.8]) pair("body", [0.3, HIP + y, -1.95], [0.75, HIP + y + 0.45, -1.7], gold);
   pair("body", [0, HIP - 1.2, -2.25], [2.5, HIP + 1.0, -1.9], jacket({ lift: 0.08, trim: 0.5, fold: 0 }), [0, 0, 18], [0, HIP - 1.2, -2.1]);
   add("body", [-2.5, HIP - 0.4, 1.8], [2.5, HIP + 1.0, 2.15], jacket({ lift: 0.04, trim: 0.5, fold: 0 }));
 }
-add("body", [-3.3, HEM, -2.2], [3.3, N - 1, 2.2], jacket({ fold: 0 }));
+add("body", [-W, HEM, -2.2], [W, N - 1, 2.2], jacket({ fold: 0 }));
 // 밑단의 금테
-add("body", [-3.45, HEM - 0.1, -2.35], [3.45, HEM + 0.6, 2.35], (t) => pick(C.gold, on(t).n === 1 ? 0.6 : t.fy < 0.45 ? 0.38 : 0.74));
+add("body", [-W - 0.15, HEM - 0.1, -2.35], [W + 0.15, HEM + 0.6, 2.35], (t) => pick(C.gold, on(t).n === 1 ? 0.6 : t.fy < 0.45 ? 0.38 : 0.74));
 // 가슴: 드러난 살과 그 위의 핵, 금테를 두른 깃 두 장
 add("body", [-1.9, N - 4.3, -2.34], [1.9, N - 1, -2.2], (t) => (t.y > N - 1.7 || Math.abs(t.x) > 1.4 ? C.skin[1] : Math.hypot(t.x, t.y - (N - 2.5)) < 1.1 ? C.skin[3] : C.skin[2]));
 const lapel: Paint = (t) => {
@@ -170,7 +172,13 @@ add("body", [-0.52, N - 2.82, -2.85], [0.52, N - 1.78, -2.34], core, [0, 0, 45])
 add("body", [-0.2, N - 1.62, -2.75], [0.2, N - 1.28, -2.34], () => C.core[3]);
 add("body", [-0.2, N - 3.32, -2.75], [0.2, N - 2.98, -2.34], () => C.core[1]);
 // 단추
-pair("body", [0.9, HEM + 0.95, -2.5], [1.5, HEM + 1.55, -2.2], gold);
+if (!F) pair("body", [0.9, HEM + 0.95, -2.5], [1.5, HEM + 1.55, -2.2], gold);
+if (F) {
+  // 리프의 가슴: 재킷의 앞이 두 단으로 나온다. 아래는 그늘이 진다
+  add("body", [-2.6, HEM + 0.55, -3.3], [2.6, N - 3.3, -2.1], (t) => (t.ny < -0.5 || (Math.abs(t.nz) > 0.5 && t.fy < 0.28) ? C.jacket[0] : jacket({ lift: 0.1, fold: 0 })(t)));
+  add("body", [-2.35, N - 3.45, -2.9], [2.35, N - 2.6, -2.1], jacket({ lift: 0.14, fold: 0 }));
+  add("body", [-0.12, HEM + 0.55, -3.35], [0.12, N - 3.3, -3.25], () => C.jacket[0]);
+}
 // 세운 깃: 안쪽은 붉고 윗모서리는 금테
 const collar: Paint = (t) => {
   if (t.nx * t.x + t.nz * (t.z - 0.3) < -0.2) return pick(C.lining, 0.55 + 0.3 * (t.fy - 0.5));
@@ -186,18 +194,20 @@ const band: Paint = (t) => {
   const h = t.box.to[1] - t.box.from[1], e = Math.min(t.fy, 1 - t.fy) * h;
   return e < 0.3 ? R.leather[4] : pick(R.leather, 0.42 + 0.1 * t.ny);
 };
-const A: V3 = [-3.0, N - 1.5, -2.85], B: V3 = [3.45, HEM + 0.3, -2.85], onAB = (k: number, z: number): V3 => [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, z];
+const A: V3 = [-W + 0.3, N - 1.5, SZ], B: V3 = [W + 0.15, HEM + 0.3, SZ], onAB = (k: number, z: number): V3 => [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, z];
 bar("body", A, B, 0.4, 1.1, band);
 bar("body", [B[0], B[1], 2.45], [A[0], A[1], 2.45], 0.4, 1.1, band);
-add("body", [3.3, HEM - 0.2, -3.0], [3.65, HEM + 0.9, 2.6], leather({ lift: 0.06 }));
+// 리프는 띠가 가슴 위로 지나므로 어깨에서 등으로 넘어가는 자리를 잇는다
+if (F) add("body", [A[0] - 0.55, A[1] - 0.2, SZ - 0.1], [A[0] + 0.55, A[1] + 0.5, 2.6], leather({ lift: 0.06 }));
+add("body", [W, HEM - 0.2, SZ - 0.15], [W + 0.35, HEM + 0.9, 2.6], leather({ lift: 0.06 }));
 const ring: Paint = (t) => (Math.min(t.fy, 1 - t.fy, t.fz, 1 - t.fz) < 0.27 || Math.abs(t.fx - 0.5) < 0.45 ? (t.fy > 0.5 ? C.plate[5] : C.plate[3]) : R.leather[0]);
-bar("body", onAB(0.17, -2.95), onAB(0.33, -2.95), 0.5, 1.7, ring);
+bar("body", onAB(0.17, SZ - 0.1), onAB(0.33, SZ - 0.1), 0.5, 1.7, ring);
 if (!F) add("body", [1.9, HEM + 2.3, -3.05], [2.8, N - 1, -2.6], leather({ lift: 0.08 }));
 if (!F) add("body", [1.9, HEM + 1.6, 2.2], [2.8, N - 1, 2.65], leather({ lift: 0.08 }));
 const buckle: Paint = (t) => (Math.min(t.fx, 1 - t.fx, t.fy, 1 - t.fy) < 0.3 || Math.abs(t.nz) < 0.5 ? (t.fy > 0.5 ? C.plate[5] : C.plate[3]) : R.leather[0]);
 if (!F) add("body", [1.75, N - 2.7, -3.2], [2.95, N - 1.7, -2.95], buckle);
 // 허리띠와 죔쇠, 골반
-add("body", [-3.1, HIP - 2, -2.2], [3.1, HIP + 0.6, 2.2], pants(-0.04));
+add("body", [F ? -3.35 : -3.1, HIP - 2, -2.2], [F ? 3.35 : 3.1, HIP + (F ? 0.9 : 0.6), 2.2], pants(-0.04));
 if (!F) {
   add("body", [-2.9, HIP + 0.4, -2.3], [2.9, HIP + 1.6, 2.3], leather({ lift: 0.04 }));
   add("body", [-0.9, HIP + 0.15, -2.75], [0.9, HIP + 1.85, -2.25], buckle);
@@ -309,8 +319,20 @@ const cloak = (x0: number, x1: number, hem: boolean): Paint => (t) => {
 ([[-7.2, -5.1, 0], [-5.1, -2.9, 0.22], [-2.9, -0.8, 0]] as const).forEach(([a, b, dz]) => add("mantleA", [a, HIP + 0.2, 2.5 + dz], [b, N - 1.4, 3.0 + dz], cloak(-7.2, -0.8, false)));
 ([[-7.7, -5.3, 0, 9.4], [-5.3, -2.9, 0.24, 8.0], [-2.9, -0.5, 0, 6.6]] as const).forEach(([a, b, dz, len]) => add("mantleB", [a, HIP - len + (F ? 2.2 : 0), 2.6 + dz + (F ? 0.4 : 0)], [b, HIP + 0.3, 3.1 + dz + (F ? 0.4 : 0)], cloak(-7.7, -0.5, true)));
 
+// 리프의 팔: 어깨가 좁고 팔과 갑옷이 가늘다. 리피르의 것을 다 놓은 뒤에 어깨 쪽으로 당기고 줄인다
+const SH = F ? 4.55 : 5.2, THIN = F ? 0.84 : 1;
+if (F)
+  for (const b of boxes) {
+    if (!/^(arm|fore)[RL]$/.test(b.bone)) continue;
+    const s = b.bone.endsWith("R") ? 1 : -1, at = (p: V3): V3 => [s * SH + (p[0] - s * 5.15) * THIN, p[1], p[2] * (THIN + 0.04)];
+    const lo = at(b.from), hi = at(b.to);
+    b.from = [Math.min(lo[0], hi[0]), lo[1], lo[2]];
+    b.to = [Math.max(lo[0], hi[0]), hi[1], hi[2]];
+    if (b.pivot) b.pivot = at(b.pivot);
+  }
+
 // ---- 검: 프리마 마테리아
-const G = HIP + 0.1, X = 5.2, firstBlade = boxes.length;
+const G = HIP + 0.1, X = SH, firstBlade = boxes.length;
 placeSword(add, bar, "blade", X, G, 0.72, 1 / 6);
 for (const b of boxes.slice(firstBlade)) b.density = 6;
 
@@ -320,10 +342,10 @@ const bones: BoneDef[] = [
   { name: "body", parent: "tumble", pivot: [0, HIP, 0] },
   { name: "head", parent: "body", pivot: [0, N, 0] },
   ...faces.map((name): BoneDef => ({ name, parent: "head", pivot: [0, N, 0] })),
-  { name: "armR", parent: "body", pivot: [5.2, N - 1.4, 0] },
-  { name: "armL", parent: "body", pivot: [-5.2, N - 1.4, 0] },
-  { name: "foreR", parent: "armR", pivot: [5.2, N - 5.7, 0.3] },
-  { name: "foreL", parent: "armL", pivot: [-5.2, N - 5.7, 0.3] },
+  { name: "armR", parent: "body", pivot: [SH, N - 1.4, 0] },
+  { name: "armL", parent: "body", pivot: [-SH, N - 1.4, 0] },
+  { name: "foreR", parent: "armR", pivot: [SH, N - 5.7, 0.3] },
+  { name: "foreL", parent: "armL", pivot: [-SH, N - 5.7, 0.3] },
   { name: "blade", parent: "foreR", pivot: [X, G, 0] },
   { name: "mantleA", parent: "body", pivot: [-3.8, N - 1.6, 2.6] },
   { name: "mantleB", parent: "mantleA", pivot: [-3.8, HIP + 0.3, 2.8] },

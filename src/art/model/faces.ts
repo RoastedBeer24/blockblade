@@ -176,6 +176,8 @@ export interface FaceColors {
   rings?: boolean;
   /** 무뚝뚝한 얼굴: 평소에는 입을 곧게 다물고 볼이 붉지 않다. */
   stern?: boolean;
+  /** 무뚝뚝해도 볼은 붉다. */
+  rosy?: boolean;
   /** 화면 오른쪽 눈의 색을 다르게. */
   iris2?: [RGBA, RGBA, RGBA, RGBA];
   /** 눈썹의 생김새 (게임이 직접 그리는 얼굴만). */
@@ -206,7 +208,7 @@ function draw(m: Mood, c: FaceColors): RGBA[] {
   // 볼: 옅은 홍조. 부끄럽거나 웃으면 짙어진다
   const mix = (q: string, k: number): RGBA => { const t = hex(q); return [0, 1, 2].map((i) => c.skin[i] + (t[i] - c.skin[i]) * k).concat(255) as RGBA; };
   const pale = c.skin[0] > 235 && c.skin[1] > 205, pink = pale ? (m.blush ? hex("#ffa292") : hex("#ffc4b0")) : mix("#ff7a6a", m.blush ? 0.42 : 0.18);
-  if (!c.stern || m.blush) for (const x of [4, 29]) for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) if (!((i === 0 || i === 6) && j !== 1)) set(x + i, 26 + j, pink);
+  if (!c.stern || c.rosy || m.blush) for (const x of [4, 29]) for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) if (!((i === 0 || i === 6) && j !== 1)) set(x + i, 26 + j, pink);
   if (m.blush) for (const x of [6, 8, 31, 33]) set(x, 27, pale ? hex("#f07c78") : mix("#f0605c", 0.62)), set(x + 1, 26, pale ? hex("#f07c78") : mix("#f0605c", 0.62));
   for (const [x, y, q] of c.marks ?? []) set(x as number, y as number, q as RGBA);
   set(19, 28, c.shade);
