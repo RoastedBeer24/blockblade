@@ -130,6 +130,11 @@ export class Actor {
   }
 
   /** 규칙이 한 틱 돈 뒤에 부른다. 틱 사이는 draw가 이어 그린다. */
+  /** 얼굴의 한가운데 (초상을 찍을 때 카메라가 보는 자리). */
+  faceAt(): THREE.Vector3 {
+    const head = this.model.bones.get("head");
+    return head ? new THREE.Box3().setFromObject(head).getCenter(new THREE.Vector3()) : this.root.position.clone().setY(1.5);
+  }
   tick(h: Fighter, jump = false): void {
     this.prev = jump ? spot(h) : this.now;
     this.now = spot(h);

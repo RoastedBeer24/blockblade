@@ -1,0 +1,283 @@
+// 화면 위의 표시 (PC 기준). 규칙의 상태를 받아 그리기만 한다.
+// 짜임: 왼쪽 위에 있는 곳과 시각, 오른쪽 위에 지도(지구)나 훈련 기록(훈련장), 위 가운데에 고정한 표적,
+// 왼쪽 아래에 주인공(초상, 버스트의 고리, 체력, 강화), 오른쪽 아래에 스킬의 칸, 아래 가운데에 그때그때의 안내.
+// 글은 모두 어두운 판 위에 놓거나 굵은 테두리를 둘러, 밝은 낮의 지구에서도 어두운 훈련장에서도 읽힌다.
+// 크기는 화면의 높이에 맞춰 통째로 줄고 는다 (--s). 픽셀 그림은 정수 배로만 키운다.
+
+import { icon, paintIcon } from "./art/ui/icons";
+import { ELEMENTS } from "./render/elements";
+import { emblem } from "./render/stage";
+import type { Element } from "./sim/types";
+
+export type Tone = "gold" | "skill" | "good" | "bad" | "info";
+export interface HudState {
+  peace: boolean;
+  place: string;
+  region: string;
+  clock: number;
+  name: string;
+  level: number;
+  stage: string;
+  /** 다음 레벨까지 찬 정도 (0..1). 끝까지 자랐으면 1. */
+  xp: number;
+  hp: number;
+  hpMax: number;
+  /** 버스트가 찬 정도 (0..1). 아직 열리지 않았으면 -1. tone은 지금 쓰면 나갈 속성. */
+  burst: number;
+  tone: Element;
+  buffs: { el: Element; left: number; of: number; infused: boolean }[];
+  dash: { have: number; max: number; fill: number };
+  skill1: { left: number; of: number };
+  /** locked는 열리는 단계의 이름 (열렸으면 null). */
+  skill2: { left: number; of: number; locked: string | null };
+  counter: boolean;
+  fatal: boolean;
+  door: { text: string; open: boolean } | null;
+  target: null | { name: string; level: number; hp: number; hpMax: number; poise: number; broken: boolean; stun: boolean; melt: number; note: string };
+  hits: number;
+}
+
+const el = <T extends HTMLElement>(html: string): T => {
+  const t = document.createElement("template");
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild as T;
+};
+const key = (k: string) => `<kbd>${k}</kbd>`, num = (n: number) => Math.round(n).toLocaleString("en-US");
+/** 글이 바뀔 때만 고친다 (매 장마다 DOM을 건드리지 않는다). */
+const text = (e: HTMLElement, s: string) => void (e.textContent !== s && (e.textContent = s));
+const pct = (e: HTMLElement, name: string, v: number) => {
+  const s = (Math.max(0, Math.min(1, v)) * 100).toFixed(1);
+  if (e.style.getPropertyValue(name) !== s) e.style.setProperty(name, s);
+};
+
+const SLOTS = [
+  { id: "dash", ico: "dash", key: "Shift", name: "대시" },
+  { id: "skill1", ico: "skill1", key: "E", name: "디솔루티오" },
+  { id: "skill2", ico: "skill2", key: "G", name: "트란스무타티오" },
+  { id: "weapon", ico: "weapon", key: "Alt+우클릭", name: "무기 스킬" },
+] as const;
+
+const HELP: [string, [string, string][]][] = [
+  ["움직임", [["W A S D", "걷기"], ["Shift", "대시 (두 번까지 모인다). 누르고 있으면 달린다"], ["Space", "뛰어오르기 (길게 누르면 높이)"], ["마우스", "둘러보기"], ["휠", "카메라의 거리"], ["← →", "마우스 없이 돌기"]]],
+  ["싸움", [["좌클릭", "베기 (누르고 있으면 다섯 번 이어진다)"], ["Alt + 좌클릭", "강공격"], ["우클릭", "받아치기 (신호가 번쩍인 뒤, 닿기 직전에)"], ["Q", "표적 고정 (길게 누르면 해제)"], ["F", "흐트러진 상대에게 카푸트 모르투움"], ["대시 중 좌클릭", "수블리마티오"], ["받아친 뒤 좌클릭", "픽사티오"]]],
+  ["스킬", [["E", "디솔루티오. 용해를 건다 (방어력을 깎고 불태운다)"], ["G", "트란스무타티오. 지닌 속성을 태워 파동을 낸다"], ["R", "프로이엑티오. 게이지가 다 차면. 지닌 속성을 따른다"], ["Alt + 우클릭", "무기 스킬 (아직 없다)"]]],
+  ["그 밖", [["F", "문 앞에서 들어가기"], ["Tab", "캐릭터 (능력치, 스킬, 승급)"], ["C", "리피르 ↔ 리프"], ["H", "이 도움말"], ["Esc", "마우스 풀기"]]],
+];
+
+export class Hud {
+  readonly root = document.getElementById("hud")!;
+  private q = <T extends HTMLElement = HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
+  private help: HTMLElement;
+  private shown = { buffs: "", prompts: "", chips: "", time: "", toneRing: "", burstFull: false, hp: -1, thp: -1 };
+  private readyAt = 0;
+  private wasCool: Record<string, boolean> = {};
+
+  constructor() {
+    this.root.innerHTML = `
+      <div id="pain"></div>
+      <div id="foehp"><i></i><b><i></i></b><span></span><em></em></div>
+      <div id="pops"></div>
+      <div id="loc" class="plate">
+        <canvas class="crest" width="44" height="44"></canvas>
+        <div class="where"><b></b><span></span></div>
+        <div class="time"><canvas class="ico" data-ico="sun" data-em="1.5"></canvas><span></span></div>
+      </div>
+      <div id="side">
+        <div id="mapbox" class="plate"><header><span>본부 지구</span><em>N ▲</em></header><canvas id="map"></canvas><footer><i class="me"></i>나 <i class="go"></i>들어갈 수 있는 곳</footer></div>
+        <div id="tally" class="plate"><span>명중</span><b>0</b></div>
+      </div>
+      <div id="target" class="plate">
+        <div class="row"><b class="tname"></b><span class="tlv"></span><span class="chips"></span></div>
+        <div class="thp"><i class="lag"></i><i class="fill"></i><span></span></div>
+        <div class="tpoise"><label>강인도</label><div><i></i></div></div>
+      </div>
+      <div id="banner"><b></b><span></span></div>
+      <div id="toast"></div>
+      <div id="prompts"></div>
+      <div id="me">
+        <div class="buffs"></div>
+        <div class="card plate">
+          <div class="portrait"><div class="ring"></div><canvas id="face" width="192" height="192"></canvas><kbd class="rkey">R</kbd></div>
+          <div class="vitals">
+            <div class="who"><b class="name"></b><span class="lv"></span><span class="stage"></span></div>
+            <div class="hp"><i class="lag"></i><i class="fill"></i><span></span></div>
+            <div class="xp"><i></i></div>
+            <div class="burstline"><span class="blabel">프로이엑티오</span><span class="bval"></span></div>
+          </div>
+        </div>
+        <div id="hint">${key("H")} 도움말 ${key("Tab")} 캐릭터 ${key("C")} 교체</div>
+      </div>
+      <div id="bar">
+        <div class="basics">
+          <span><canvas class="ico" data-ico="mouseL" data-em="1.5"></canvas>베기</span>
+          <span><canvas class="ico" data-ico="mouseR" data-em="1.5"></canvas>받아치기</span>
+          <span>${key("Alt")}<canvas class="ico" data-ico="mouseL" data-em="1.5"></canvas>강공격</span>
+          <span>${key("Space")}점프</span>
+          <span>${key("Q")}표적</span>
+        </div>
+        <div class="slots">${SLOTS.map((s) => `<div class="slot" data-slot="${s.id}"><canvas class="ico" data-ico="${s.ico}" data-em="5"></canvas><i class="sweep"></i><b class="cd"></b>${s.id === "dash" ? '<span class="pips"><i></i><i></i></span>' : ""}<canvas class="ico lockico" data-ico="lock" data-em="1.5"></canvas>${key(s.key)}<label>${s.name}</label></div>`).join("")}</div>
+      </div>`;
+    this.help = el(`<div id="help"><div class="plate"><h2>조작 <span>${key("H")} 닫기</span></h2><div class="cols">${HELP.map(([title, rows]) => `<section><h3>${title}</h3>${rows.map(([k, d]) => `<p><span class="keys">${k.split(" + ").map((part) => (/[가-힣] [가-힣]/.test(part) ? `<em>${part}</em>` : part.split(" ").map(key).join(""))).join("<i>+</i>")}</span><span>${d}</span></p>`).join("")}</section>`).join("")}</div><p class="foot">스킬로 낸 피해와 용해의 불은 <b>속성흔</b>을 남긴다. 다가가면 흡수되어 그 속성의 강화가 걸린다. 훈련장 왼쪽의 기둥 셋은 물·공기·흙의 훈련용 발생기다.</p></div></div>`);
+    document.body.append(this.help);
+    // 기구의 문장
+    const crest = this.q<HTMLCanvasElement>(".crest"), g = crest.getContext("2d")!;
+    g.fillStyle = "#6e1523";
+    g.beginPath(), g.arc(22, 22, 21, 0, 7), g.fill();
+    emblem(g, 22, 22, 15, "#f2cf7a");
+    addEventListener("resize", () => this.layout());
+    this.layout();
+  }
+
+  /** 화면의 높이에 맞춰 통째로 줄이고 늘린다. 픽셀 그림은 그 크기에 들어가는 정수 배로 다시 그린다. */
+  layout(): void {
+    const s = Math.max(0.9, Math.min(1.5, Math.round(Math.min(innerWidth / 1600, innerHeight / 900) * 20) / 20));
+    document.documentElement.style.setProperty("--s", String(s));
+    for (const cv of document.querySelectorAll<HTMLCanvasElement>("canvas.ico[data-ico]")) this.ico(cv, cv.dataset.ico!, s);
+  }
+  private ico(cv: HTMLCanvasElement, name: string, s = Number(getComputedStyle(document.documentElement).getPropertyValue("--s")) || 1, o: { mid?: string; deep?: string } = {}): void {
+    const px = Math.floor(Number(cv.dataset.em ?? 1.5) * 16 * s), want = `${name}|${o.mid ?? ""}|${px}`;
+    cv.dataset.ico = name;
+    if (cv.dataset.icon !== want) paintIcon(cv, name, px, o);
+  }
+
+  /** 초상: 주인공의 모델을 찍은 그림을 받아 넣는다. */
+  face(img: CanvasImageSource): void {
+    const cv = this.q<HTMLCanvasElement>("#face"), g = cv.getContext("2d")!;
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 0, 0, cv.width, cv.height);
+  }
+  /** 화면 가운데에 잠깐 뜨는 글. gold는 큰 알림, skill은 스킬의 이름, good은 잘 받아냈을 때, bad는 나쁜 일, info는 설명. */
+  toast(s: string, tone: Tone = "gold"): void {
+    const t = this.q("#toast");
+    t.textContent = s;
+    t.className = "";
+    void t.offsetWidth;
+    t.className = `on ${tone}`;
+  }
+  /** 다른 곳으로 넘어갔을 때 크게 뜨는 곳의 이름. */
+  banner(title: string, sub: string): void {
+    const b = this.q("#banner");
+    b.children[0].textContent = title;
+    b.children[1].textContent = sub;
+    b.className = "";
+    void b.offsetWidth;
+    b.className = "on";
+  }
+  toggleHelp(on = !this.help.classList.contains("on")): void {
+    this.help.classList.toggle("on", on);
+  }
+  get helping(): boolean {
+    return this.help.classList.contains("on");
+  }
+
+  paint(s: HudState, now: number): void {
+    const root = this.root;
+    root.classList.toggle("peace", s.peace);
+    // ---- 있는 곳과 시각
+    text(this.q("#loc .where b"), s.place);
+    text(this.q("#loc .where span"), s.region);
+    const hh = Math.floor(s.clock), mm = Math.floor((s.clock % 1) * 60), time = `${hh < 12 ? "오전" : "오후"} ${((hh + 11) % 12) + 1}:${String(mm).padStart(2, "0")}`;
+    if (this.shown.time !== time) {
+      this.shown.time = time;
+      text(this.q("#loc .time span"), time);
+      this.ico(this.q<HTMLCanvasElement>("#loc .time canvas"), s.clock >= 6 && s.clock < 19 ? "sun" : "moon");
+    }
+    text(this.q("#tally b"), String(s.hits));
+
+    // ---- 주인공
+    text(this.q("#me .name"), s.name);
+    text(this.q("#me .lv"), `Lv.${s.level}`);
+    text(this.q("#me .stage"), s.stage);
+    const hp = s.hp / s.hpMax, hpBox = this.q("#me .hp");
+    pct(hpBox, "--v", hp);
+    // 깎인 만큼은 잠깐 흰 띠로 남았다가 따라 줄어든다
+    if (this.shown.hp < 0 || hp > this.shown.hp) this.shown.hp = hp;
+    else this.shown.hp += (hp - this.shown.hp) * 0.06;
+    pct(hpBox, "--lag", this.shown.hp);
+    hpBox.classList.toggle("low", hp < 0.3);
+    text(hpBox.querySelector("span")!, `${num(s.hp)} / ${num(s.hpMax)}`);
+    pct(this.q("#me .xp"), "--v", s.xp);
+    // 버스트: 초상을 두른 고리. 다 차면 빛나고 R이 뜬다. 지닌 속성이 있으면 그 색이다
+    const card = this.q("#me .card"), full = s.burst >= 1, c = ELEMENTS[s.tone], toneKey = `${s.tone}`;
+    card.classList.toggle("noburst", s.burst < 0);
+    pct(card, "--b", Math.max(0, s.burst));
+    if (this.shown.toneRing !== toneKey) ((this.shown.toneRing = toneKey), card.style.setProperty("--tone", s.tone === "ether" ? "#b79cff" : c.mid), card.style.setProperty("--tone-hot", s.tone === "ether" ? "#efe6ff" : c.hot));
+    card.classList.toggle("full", full);
+    text(this.q("#me .blabel"), s.tone === "ether" ? "프로이엑티오" : `프로이엑티오 · ${c.name}`);
+    text(this.q("#me .bval"), s.burst < 0 ? "" : full ? "준비됨" : `${Math.floor(s.burst * 100)}%`);
+    if (full && !this.shown.burstFull) this.readyAt = now;
+    this.shown.burstFull = full;
+    // 걸려 있는 강화: 속성의 그림, 효과, 남은 시간. 검에 깃든 속성(버스트가 따를 속성)은 테두리가 밝다
+    const bk = s.buffs.map((b) => `${b.el}${b.infused ? "!" : ""}`).join(",");
+    const box = this.q("#me .buffs");
+    if (this.shown.buffs !== bk) {
+      this.shown.buffs = bk;
+      box.innerHTML = s.buffs.map((b) => `<div class="buff${b.infused ? " infused" : ""}" data-el="${b.el}" style="--c:${ELEMENTS[b.el].mid}"><canvas class="ico" data-ico="${b.el}" data-em="1.5"></canvas><span><b>${ELEMENTS[b.el].name}</b>${ELEMENTS[b.el].buff}</span><em></em><i></i></div>`).join("");
+      for (const cv of box.querySelectorAll<HTMLCanvasElement>("canvas")) this.ico(cv, cv.dataset.ico!);
+    }
+    s.buffs.forEach((b, k) => {
+      const e = box.children[k] as HTMLElement;
+      text(e.querySelector("em")!, String(Math.ceil(b.left)));
+      pct(e, "--v", b.left / b.of);
+    });
+
+    // ---- 스킬의 칸
+    const slot = (id: string) => this.q(`#bar [data-slot="${id}"]`);
+    const cool = (id: string, left: number, of: number) => {
+      const e = slot(id), wait = left > 0;
+      e.classList.toggle("wait", wait);
+      pct(e, "--c", wait ? left / of : 0);
+      text(e.querySelector(".cd")!, wait ? (left < 10 ? left.toFixed(1) : String(Math.ceil(left))) : "");
+      // 다시 쓸 수 있게 된 순간 한 번 번쩍인다
+      if (this.wasCool[id] && !wait) (e.classList.remove("flash"), void e.offsetWidth, e.classList.add("flash"));
+      this.wasCool[id] = wait;
+    };
+    cool("skill1", s.skill1.left, s.skill1.of);
+    const s2 = slot("skill2");
+    s2.classList.toggle("locked", !!s.skill2.locked);
+    text(s2.querySelector("label")!, s.skill2.locked ? `${s.skill2.locked}에서 열림` : "트란스무타티오");
+    if (!s.skill2.locked) cool("skill2", s.skill2.left, s.skill2.of);
+    slot("weapon").classList.add("locked", "empty");
+    const d = slot("dash"), pips = d.querySelectorAll<HTMLElement>(".pips i");
+    pips.forEach((p, k) => p.classList.toggle("on", k < s.dash.have));
+    d.classList.toggle("wait", s.dash.have === 0);
+    pct(d, "--c", s.dash.have === 0 ? 1 - s.dash.fill : 0);
+    pct(d, "--n", s.dash.have < s.dash.max ? s.dash.fill : 0);
+
+    // ---- 그때그때의 안내: 문, 반격, 치명, 다 찬 버스트 (찬 뒤 몇 초만)
+    const list: string[] = [];
+    if (!s.peace && s.fatal) list.push(`<div class="prompt fatal">${key("F")}<b>카푸트 모르투움</b><span>흐트러진 상대를 끝낸다</span></div>`);
+    if (!s.peace && s.counter) list.push(`<div class="prompt counter"><canvas class="ico" data-ico="mouseL" data-em="1.5"></canvas><b>픽사티오</b><span>지금 베면 반격이 나간다</span></div>`);
+    if (!s.peace && full && now - this.readyAt < 4) list.push(`<div class="prompt burst" style="--c:${s.tone === "ether" ? "#b79cff" : c.mid}">${key("R")}<b>프로이엑티오${s.tone === "ether" ? "" : ` · ${c.name}`}</b><span>게이지가 다 찼다</span></div>`);
+    if (s.door) list.push(`<div class="prompt door${s.door.open ? "" : " shut"}">${key("F")}<b>${s.door.text}</b></div>`);
+    const html = list.join(""), pr = this.q("#prompts");
+    if (this.shown.prompts !== html) {
+      this.shown.prompts = html;
+      pr.innerHTML = html;
+      for (const cv of pr.querySelectorAll<HTMLCanvasElement>("canvas")) this.ico(cv, cv.dataset.ico!);
+    }
+
+    // ---- 고정한 표적
+    const t = s.target, box2 = this.q("#target");
+    box2.classList.toggle("on", !!t);
+    if (t) {
+      text(this.q("#target .tname"), t.name);
+      text(this.q("#target .tlv"), t.level ? `Lv.${t.level}` : "");
+      box2.classList.toggle("bare", t.hpMax <= 0);
+      const v = t.hpMax > 0 ? t.hp / t.hpMax : 1, bar = this.q("#target .thp");
+      pct(bar, "--v", v);
+      if (this.shown.thp < 0 || v > this.shown.thp) this.shown.thp = v;
+      else this.shown.thp += (v - this.shown.thp) * 0.06;
+      pct(bar, "--lag", this.shown.thp);
+      text(bar.querySelector("span")!, t.hpMax > 0 ? `${num(t.hp)} / ${num(t.hpMax)}` : t.note);
+      const po = this.q("#target .tpoise");
+      pct(po, "--v", t.poise);
+      po.classList.toggle("broken", t.broken);
+      text(po.querySelector("label")!, t.broken ? "흐트러짐" : "강인도");
+      const chips = [t.broken ? '<i class="c-broken">흐트러짐</i>' : "", t.stun ? '<i class="c-stun">굳음</i>' : "", t.melt > 0 ? `<i class="c-melt">용해 ${Math.ceil(t.melt)}</i>` : ""].join("");
+      if (this.shown.chips !== chips) ((this.shown.chips = chips), (this.q("#target .chips").innerHTML = chips));
+    } else this.shown.thp = -1;
+  }
+}
+export { icon };

@@ -32,6 +32,18 @@
 - 모델은 조명을 받는다: 푸른 하늘빛과 따뜻한 해, 화면 쪽으로 고르게 편 명암, 1단위 굵기의 외곽선 (`src/render/models.ts`, `src/viewer/main.ts`). alles의 값이다.
 - `npm run shot -- game`이 alles와 같은 각도(33도)로 땅 위에 세워 찍는다. 품질은 이 그림으로 본다.
 
+## 화면 위의 표시 (UI, PC 기준)
+
+- 표시는 `src/hud.ts`가 만든다 (`index.html`의 `#hud`는 비어 있다). `main.ts`는 장마다 지금의 상태(`HudState`)를 모아 `hud.paint`에 넘기기만 한다. 새 표시를 넣으려면 상태에 값을 더하고 `paint`에서 그린다.
+- 모양은 `src/ui.css`. 크기는 모두 em이고 바탕 글자 크기가 `16px × --s`다. `--s`는 화면의 높이를 따라 0.9에서 1.5까지 `hud.layout()`이 정한다. 색은 맨 위의 변수(`--ink`, `--plate`, `--ether`, `--gold` …)를 쓴다.
+- 글은 `.plate`(어두운 판) 위에 놓는다. 판 없이 놓는 글에는 `text-shadow: var(--ol)`(어두운 테두리)를 준다. 글쇠는 `<kbd>`로 적는다.
+- 그림(스킬, 속성, 해와 달, 마우스, 자물쇠)은 `src/art/ui/icons.ts`에 있다. 큰 것(24×24)은 pixelfx의 도구로 그리는 함수, 작은 것(12×12)은 글자로 찍은 무늬다. 화면에는 `<canvas class="ico" data-ico="이름" data-em="크기">`로 놓으면 `layout`이 그 크기에 들어가는 정수 배로 그린다.
+- 가운데에 뜨는 글은 `toast(글, 갈래)`: gold(큰 알림), skill(스킬의 이름), good, bad, info(설명). 다른 곳으로 넘어갈 때는 `hud.banner(이름, 딸린 글)`.
+- 초상은 `portrait(actor)`가 모델만 남기고 따로 찍는다 (`main.ts`). 시작할 때 두 사람을 찍어 두고, 왼쪽 아래와 캐릭터의 창과 시작 화면이 나눠 쓴다.
+- 캐릭터의 창(Tab)의 스킬 목록은 `main.ts`의 `SLOTS`다 (그림, 갈래, 이름, 글쇠, 설명). 스킬을 더하거나 글쇠를 바꾸면 여기와 `src/hud.ts`의 `SLOTS`, `HELP`를 함께 고친다.
+- 찍어 보기: `node tools/hud.mjs`가 훈련장, 싸움, 도움말, 캐릭터의 창, 지구, 시작 화면을 찍는다 (`SIZE=1280x720`처럼 크기를 바꿀 수 있다). `?shot`에서는 `__game.help()`, `__game.panel()`, `__game.tab("stages")`로 창을 연다.
+- 손가락 조작의 표시는 그대로 두었지만 새로 맞추지 않는다 (사용자가 PC만 보라고 했다).
+
 ## 훈련장 (게임 화면)
 
 - `npm run dev`로 열어 직접 해 본다. 규칙은 `src/sim/`(화면을 모르는 순수 로직, 1초에 30틱), 화면은 `src/render/`와 `src/main.ts`다.
