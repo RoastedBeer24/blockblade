@@ -1,0 +1,22 @@
+Create an original character concept sheet for a far-future urban fantasy action game, in a polished Japanese-style anime game illustration look: clean confident line art, cel shading with soft gradients, crisp material rendering.
+
+CHARACTER
+One adult woman who looks about 25. She is a field agent of a global organization that fights incursions from other worlds, and a member of one of its elite squads. She fights with a two-handed greatsword and the power of earth and stone: slow, heavy, exact blows that break an enemy's guard.
+Body: 172 cm, tall for a woman, slender and long-limbed, slim waist, modest bust, straight posture. About 6.5 heads tall.
+Face: long black hair, red eyes, fair skin. Mouth closed.
+Personality to show in the pose and face: calm, precise, introverted, principled. A steady level gaze, a reserved expression, economical and upright body language. Not cheerful, not aggressive, not seductive.
+
+DESIGN DIRECTION: Urban operative
+Silhouette: a long hooded technical coat to the knee with a high zipped collar and the hood down; two wide load-bearing straps crossing the back and chest, built to carry the weight of a greatsword; tapered cargo trousers; mid-calf boots with thick soles; fingerless gloves.
+Hair: tied low and tucked inside the high collar so that only the fringe and side locks show from the front, the full length visible from the back.
+Colors: graphite gray coat, moss green lining and straps, black trousers, matte gunmetal hardware.
+Materials and details: water-repellent synthetic fabric with sharp panel seams, large plain strap buckles, one small unlit rectangular device on the upper left sleeve.
+
+WEAPON
+A two-handed greatsword named after a wave-bladed sword. Total length reaches about her shoulder height. The blade is broad, about one and a half hand-widths, double-edged, and both edges undulate in slow, regular waves along the whole length. The waves read as layered rock strata or chiseled stone, not as flames. A long two-handed grip, a wide straight crossguard, a heavy plain pommel. Matte gunmetal blade with a moss green coating in the fuller, a utilitarian flat crossguard, grip in black textured polymer, a hexagonal pommel. No scabbard. A few small angular stone-like particles near the grip show that the sword has just materialized.
+
+SHEET LAYOUT
+Wide 16:9 sheet. Three full-body views of the same woman in the same outfit at the same scale, head to toe, feet fully visible: a front three-quarter view, a strict side view, and a back view showing the back of the outfit and the hair. In the front view she stands upright with the greatsword planted point-down beside her, one hand resting on the grip. At the right edge, the greatsword alone, upright, shown flat from the front. Plain light gray background, even studio lighting, no overlap between figures.
+
+DESIGN RULES
+The outfit must read clearly from its silhouette and three or four large color areas. Use big clean shapes and a few precise accents rather than dense small ornament, because the design will later be rebuilt as a low-resolution 3D model. Practical, fully clothed combat wear that a disciplined professional would choose. The design must be original and must not resemble any existing game or anime character. No traditional or national costume. No religious symbols. No text, letters, logos, watermarks or interface elements.
