@@ -263,6 +263,21 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 #help p > span:last-child { color: var(--ink); }
 #help .foot { display: block; margin-top: 1em; padding-top: 0.8em; border-top: 1px solid var(--line); font-size: 0.875em; color: var(--dim); }
 #help .foot b { color: var(--ether); }
+#help h2 nav { display: flex; gap: 1.2em; }
+#help h2 nav b { padding-bottom: 0.15em; color: var(--mute); border-bottom: 0.12em solid transparent; }
+#help h2 nav b.on { color: var(--ink); border-bottom-color: var(--gold); }
+#help .page { display: none; }
+#help .page.on { display: block; }
+#help .guide p { align-items: baseline; }
+#help .guide p > b { flex: none; width: 9.2em; text-align: right; color: var(--gold); font-weight: 700; }
+/* 훈련 과제를 하는 동안 캐릭터 창의 위에 뜨는 줄 */
+#g-trial { display: none; align-items: center; justify-content: space-between; gap: 1em; margin: 0 0 0.9em; padding: 0.55em 0.9em; border: 1px solid var(--gold); border-radius: 0.3em; background: #1a1608; }
+#grow.trial #g-trial { display: flex; }
+#g-trial span { color: var(--gold); font-weight: 700; }
+#g-trial button { font: inherit; font-size: 0.875em; font-weight: 600; padding: 0.45em 0.95em; color: var(--ink); background: #3a1c24; border: 1px solid #a04a5a; border-radius: 0.3em; cursor: pointer; }
+#g-trial button:hover { background: #54242f; }
+#grow .row button.on { color: #05080e; background: var(--gold); border-color: var(--gold); }
+#grow .row button:disabled { opacity: 0.35; cursor: default; }
 
 /* ---- 캐릭터의 창 (Tab) */
 #grow { position: fixed; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; background: #05080eb8; }

@@ -152,6 +152,8 @@ try {
     await wait(100);
     check(`${name}: 길게 누르면 해제`, (await state()).lock < 0);
     // 문: 훈련장의 문 앞에 서면 들어가기 단추가 나타나고, 누르면 본부 지구로 나간다. 지구에서는 싸움의 단추가 숨는다
+    // (싸우는 중에는 문이 듣지 않는다. 기계를 제자리에 돌려놓고 본다)
+    await page.evaluate(() => { for (const f of window.__world.foes) Object.assign(f, { mode: "idle", t: 0, keen: 0, x: f.homeX, z: f.homeZ }); window.__world.bolts.length = 0; });
     await page.evaluate(() => Object.assign(window.__world.hero, { x: 0, z: 9.4, mode: "free", t: 0 }));
     await wait(300);
     check(`${name}: 문 앞에서 들어가기 단추가 나타난다`, await page.evaluate(() => document.querySelector('[data-b="use"]').classList.contains("on")));

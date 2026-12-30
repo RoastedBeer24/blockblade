@@ -136,7 +136,8 @@ export interface Dummy {
   hits: number;
 }
 /** 훈련 기계: 다가와서 휘두른다. wake는 깨어나기 전, chase는 다가서는 중, attack은 휘두르는 중(준비 포함), hurt는 맞고 휘청, stun은 받아치기에 당해 멈춤, broken은 강인도가 다해 흐트러짐, down은 쓰러짐, rise는 다시 켜지는 중. */
-export type FoeMode = "idle" | "chase" | "attack" | "hurt" | "stun" | "broken" | "down" | "rise";
+/** back은 쫓기를 그만두고 제자리로 돌아가는 중이다. */
+export type FoeMode = "idle" | "chase" | "back" | "attack" | "hurt" | "stun" | "broken" | "down" | "rise";
 /** 훈련 과제의 진행과 기록: 몇 번째 차례인가(0부터), 지금의 상태(run 싸우는 중, gap 다음 차례를 기다리는 중, won 다 쓰러뜨렸다, lost 쓰러졌다),
  *  흐른 틱, 다음 차례까지 남은 틱, 받은 피해, 받아친 수, 흘린 수, 연계 스킬의 수, 가장 큰 한 방, 쓰러뜨린 기계의 수. */
 export interface Trial { wave: number; state: "run" | "gap" | "won" | "lost"; t: number; gap: number; taken: number; parries: number; dodges: number; chains: number; best: number; downs: number }
@@ -170,6 +171,8 @@ export interface Foe {
   /** 지금 하는 공격의 번호와, 다음 공격까지 남은 틱. */
   kind: number;
   rest: number;
+  /** 맞은 뒤로 남은 틱. 이것이 남아 있는 동안에는 구역을 벗어난 주인공도 놓지 않는다 (물러나는 기계를 거저 때릴 수 없다). */
+  keen: number;
   /** 제자리. 쓰러졌다가 여기서 다시 켜진다. */
   homeX: number;
   homeZ: number;
@@ -195,6 +198,8 @@ export type Event =
   | { kind: "crash"; foe: number; x: number; z: number }
   /** 방패 기계가 가벼운 베기를 방패로 막았다. */
   | { kind: "blocked"; foe: number; x: number; z: number }
+  /** 르네가 강공격을 모으는 동안 가벼운 공격을 버텼다 (피해는 받았다). */
+  | { kind: "braced"; x: number; z: number }
   /** 사격 기계가 쐈다, 탄이 사라졌다 (벽이나 몸에 닿아서. hit이면 무언가를 맞혔다), 되돌아간 탄이 기계를 맞혔다. */
   | { kind: "shot"; foe: number; x: number; z: number; yaw: number }
   | { kind: "boltEnd"; x: number; z: number; hit: boolean; back: boolean }

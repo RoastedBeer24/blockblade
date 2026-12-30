@@ -31,6 +31,9 @@ await E(() => { const g = window.__game; g.step(1, { weapon: true }); g.step(34)
 await shot("arm-cool");
 await E(() => { const g = window.__game; g.help(); });
 await shot("help");
+// 한 번 더 누르면 둘째 쪽(싸움의 안내), 또 누르면 닫힌다
+await E(() => { const g = window.__game; g.help(); });
+await shot("help-guide");
 await E(() => { const g = window.__game; g.help(); g.panel(); });
 await shot("sheet-skills");
 await E(() => window.__game.detail(true));

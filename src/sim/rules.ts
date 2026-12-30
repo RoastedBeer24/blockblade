@@ -169,6 +169,8 @@ export const SORTS: Record<FoeSort, { name: string; poise: number; speed: number
 export const TRIAL = { waves: [["sword", "sword"], ["sword", "shield", "gun"], ["sword", "sword", "shield", "gun"]] as FoeSort[][], gap: 75 };
 /** 여러 대가 있을 때: 한 번에 한 대만 덤빈다. 기다리는 기계는 wait칸 더 떨어져서 둘레를 돈다 (1초에 strafe칸). 서로 gap칸보다 가까이 붙지 않는다.
  *  spots는 훈련장에서 기계가 서는 자리다. */
+/** 기계의 구역(den): 주인공이 이 원을 벗어나면 기계는 쫓기를 그만두고 제자리로 돌아간다. 맞은 뒤 keen틱 동안은 벗어나도 놓지 않는다. 훈련 과제에서는 구역이 없다. */
+export const DEN = { x: 8.7, z: -2.7, r: 11, keen: 90 };
 export const PACK = { wait: 1.4, strafe: 0.7, gap: 0.2, spots: [[7.5, -2], [9.8, 1.0], [7.0, -5.4], [10.6, -3.4]] as [number, number][] };
 
 /** 검이 손에 남는 틱, 검이 사라지는 연출의 길이(틱), 공격이 가까운 표적을 스스로 향하는 거리, 고정한 표적을 향하는 거리. */

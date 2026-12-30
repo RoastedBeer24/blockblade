@@ -7,7 +7,7 @@ import { DT, type Foe } from "../sim/types";
 import type { Model } from "./models";
 import { Trail } from "./trail";
 
-const CLIP: Record<Foe["mode"], string> = { idle: "idle", chase: "move", attack: "attack", hurt: "hurt", stun: "stun", broken: "broken", down: "down", rise: "rise" };
+const CLIP: Record<Foe["mode"], string> = { idle: "idle", chase: "move", back: "move", attack: "attack", hurt: "hurt", stun: "stun", broken: "broken", down: "down", rise: "rise" };
 const LOOPS = new Set(["idle", "move", "stun", "broken"]);
 
 export class FoeActor {
@@ -50,10 +50,17 @@ export class FoeActor {
   head(): THREE.Vector3 {
     return new THREE.Vector3(this.root.position.x, 0.95, this.root.position.z);
   }
-  /** 화면에서 치운다. */
+  /** 화면에서 치운다 (몸은 버리지 않는다. 같은 종류의 기계가 다시 설 때 쓴다). */
   drop(): void {
     this.root.removeFromParent();
     this.trail.mesh.removeFromParent();
+  }
+  /** 다시 세우기 전에: 틀던 동작과 궤적, 몸의 빛을 비운다. */
+  reset(): void {
+    for (const [name, a] of this.actions) (this.weight.set(name, 0), a.setEffectiveWeight(0));
+    this.trail.cut();
+    this.swinging = false;
+    this.skin?.emissive.setScalar(0);
   }
   tick(f: Foe, jump = false): void {
     this.prev = jump ? { x: f.x, z: f.z, yaw: f.yaw } : this.now;

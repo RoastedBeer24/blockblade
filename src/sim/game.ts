@@ -6,7 +6,7 @@
 import { BLOCKS, BOUNDS, EMITTERS, ENTER, EXIT, TERMINAL_STAND } from "./arena";
 import { ARRIVE, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, type Door } from "./district";
 import { armCap, BOOST, RBOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, unlocked, xpFor, xpNeed } from "./growth";
-import { PACK, SORTS, type FoeSort, CHAIN, AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COAGULA, BURST, COUNTER, CRACK, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FOE, HERO, JUMP, KITS, LOCK, MELT, MOVE, PARRY, PLUNGE, RENE, SOLVE, SWAP, TRACE, TRANS, WALK_OUT, type Blow, TRIAL } from "./rules";
+import { PACK, SORTS, type FoeSort, CHAIN, AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COAGULA, BURST, COUNTER, CRACK, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FOE, HERO, JUMP, KITS, LOCK, MELT, MOVE, PARRY, PLUNGE, RENE, SOLVE, SWAP, TRACE, TRANS, WALK_OUT, type Blow, TRIAL, DEN } from "./rules";
 /** 주인공의 키. 이보다 높이 뜬 덩어리 밑으로는 지나간다. */
 const TALL = 1;
 import { DT, TICK_HZ, type Dummy, type Element, type Event, type Fighter, type Foe, type Input, type Kept, type Move, type Who, type World, type Zone } from "./types";
@@ -28,6 +28,8 @@ export const targets = (w: World): (Dummy | Foe)[] => (w.zone === "hall" ? [...w
 const NONE: (Dummy | Foe)[] = [];
 /** 훈련장의 문 (나가는 문 하나). */
 const HALL_DOORS: Door[] = [{ id: "exit", name: "본부 지구", x: EXIT.x, z: EXIT.z, r: 1.6, to: "district" }, { id: "trial", name: "훈련 과제", x: TERMINAL_STAND.x, z: TERMINAL_STAND.z, r: 1.3, to: null, act: "trial" }];
+/** 전투 중인가: 기계가 하나라도 주인공을 쫓거나 공격하거나, 맞아서 굳거나 흐트러져 있거나, 탄이 날아가는 중이다. 전투 중에는 문과 단말을 쓸 수 없다. */
+export const fighting = (w: World): boolean => w.zone === "hall" && (w.bolts.length > 0 || w.foes.some((f) => f.mode === "chase" || f.mode === "attack" || f.mode === "hurt" || f.mode === "stun" || f.mode === "broken"));
 /** 가까이 선 문. 없으면 null. */
 export function doorNear(w: World): Door | null {
   const h = w.hero;
@@ -56,7 +58,7 @@ export const standing = (t: Dummy | Foe): boolean => !isFoe(t) || (t.mode !== "d
 
 export function createWorld(): World {
   const dummy = (x: number, z: number): Dummy => ({ x, z, r: 0.24, flinch: 0, pushX: 0, pushZ: 0, power: 1, hits: 0 });
-  const foe = (x: number, z: number): Foe => ({ sort: "sword", x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: 0, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
+  const foe = (x: number, z: number): Foe => ({ sort: "sword", x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
   return {
     tick: 0,
     zone: "hall",
@@ -116,7 +118,7 @@ export const foeHp = (f: Foe): number => Math.round(foeStats(f.level).hp * SORTS
 export function setFoes(w: World, sorts: FoeSort[]): void {
   const level = w.foes[0]?.level ?? 1;
   w.foes = sorts.slice(0, PACK.spots.length).map((sort, k) => {
-    const [x, z] = PACK.spots[k], f: Foe = { sort, x, z, yaw: Math.PI / 2, r: SORTS[sort].r, hp: 0, level, poise: SORTS[sort].poise, calm: 0, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 };
+    const [x, z] = PACK.spots[k], f: Foe = { sort, x, z, yaw: Math.PI / 2, r: SORTS[sort].r, hp: 0, level, poise: SORTS[sort].poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 };
     f.hp = foeHp(f);
     return f;
   });
@@ -548,16 +550,27 @@ function foeHit(w: World, f: Foe, k: number, out: Event[]): void {
     charge(w, BURST.gain.dodge);
     out.push({ kind: "dodged", foe: k });
   }
-  else if (h.safe === 0) {
-    // 흙의 강화가 있으면 덜 아프게 맞는다
-    const dmg = damage(a.dmg, foeStats(f.level).atk, heroStats(w).def, h.buffs.earth > 0 ? BUFF.earth.guard : 1, f.level);
-    h.hp = Math.max(0, h.hp - dmg);
-    Object.assign(h, { mode: h.hp === 0 ? "down" : "hurt", t: 0, safe: HERO.safe, kx: ox / dist, kz: oz / dist, speed: 0, queued: false, combo: 0, landed: -1, yaw: yawOf(-ox, -oz) });
-    w.stop = Math.max(w.stop, 3);
-    out.push({ kind: "hurt", dmg, x: h.x, z: h.z });
-    if (h.hp === 0) out.push({ kind: "down" });
-  }
+  else if (h.safe === 0) wound(w, a.dmg, f.level, ox / dist, oz / dist, f.kind === 0, out);
 }
+/** 주인공이 맞았다. (kx, kz)는 밀려나는 쪽이다. light는 가벼운 공격인가 (기계마다 첫 번째 공격과 탄).
+ *  르네가 강공격을 모으는 중이면 가벼운 공격에는 밀리지 않는다: 피해는 그대로 받고 모으기는 이어진다. */
+function wound(w: World, power: number, level: number, kx: number, kz: number, light: boolean, out: Event[]): void {
+  const h = w.hero;
+  // 흙의 강화가 있으면 덜 아프게 맞는다
+  const dmg = damage(power, foeStats(level).atk, heroStats(w).def, h.buffs.earth > 0 ? BUFF.earth.guard : 1, level);
+  h.hp = Math.max(0, h.hp - dmg);
+  out.push({ kind: "hurt", dmg, x: h.x, z: h.z });
+  if (light && h.mode === "charge" && h.hp > 0) {
+    w.stop = Math.max(w.stop, 2);
+    out.push({ kind: "braced", x: h.x, z: h.z });
+    return;
+  }
+  Object.assign(h, { mode: h.hp === 0 ? "down" : "hurt", t: 0, safe: HERO.safe, kx, kz, speed: 0, queued: false, combo: 0, landed: -1, yaw: yawOf(-kx, -kz) });
+  w.stop = Math.max(w.stop, 3);
+  if (h.hp === 0) out.push({ kind: "down" });
+}
+/** 주인공이 기계의 구역 안에 있는가. more만큼 원을 넓혀(음수면 좁혀) 본다. */
+const inDen = (h: Fighter, more = 0): boolean => Math.hypot(h.x - DEN.x, h.z - DEN.z) < DEN.r + more;
 function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
   const h = w.hero, ox = h.x - f.x, oz = h.z - f.z, dist = Math.hypot(ox, oz), up = h.mode !== "down", face = (rate: number) => {
     const d = turn(f.yaw, yawOf(ox, oz)), max = rate * DT;
@@ -575,6 +588,10 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
       leave(w, "fire", f.x, f.z, out);
     }
   } else f.melt = 0;
+  // 맞은 틱(calm이 0으로 돌아간 틱)부터 한동안은 주인공을 놓지 않는다
+  const struck = f.calm === 0 && f.mode !== "idle";
+  if (struck) f.keen = DEN.keen;
+  else if (f.keen > 0) f.keen--;
   // 한동안 맞지 않으면 강인도가 되찬다
   if (f.mode !== "broken" && f.mode !== "down" && ++f.calm > FOE.calm) f.poise = Math.min(SORTS[f.sort].poise, f.poise + FOE.regen * (SORTS[f.sort].poise / FOE.poise));
   // 걷어차여 밀려가는 중: 벽이나 상자나 다른 상대에 부딪히면 거기서 멈추고, 강인도가 더 깎이고 굳는다 (균열도 하나 쌓인다)
@@ -602,9 +619,10 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
   if (f.mode === "idle") {
     // (여럿이 한꺼번에 깨어나도 덤비는 때가 겹치지 않게, 차례마다 쉬는 시간을 달리 준다)
     // 훈련 과제에서는 멀리 있어도 깨어난다 (진 뒤에는 가만히 있는다)
-    if (up && (w.trial ? w.trial.state === "run" : dist < FOE.sight)) Object.assign(f, { mode: "chase", t: 0, rest: 24 + k * 20 });
+    if (up && (w.trial ? w.trial.state === "run" : dist < FOE.sight && inDen(h))) Object.assign(f, { mode: "chase", t: 0, rest: 24 + k * 20 });
   } else if (f.mode === "chase") {
-    if (!up || (w.trial ? w.trial.state === "lost" : dist > FOE.sight * 1.8)) return void Object.assign(f, { mode: "idle", t: 0 });
+    // 진 뒤의 과제에서는 그 자리에 선다. 자유 연습에서는 주인공이 쓰러졌거나 구역을 벗어나면 제자리로 돌아간다 (방금 맞았으면 놓지 않는다)
+    if (w.trial ? !up || w.trial.state === "lost" : !up || (f.keen === 0 && !inDen(h))) return void Object.assign(f, { mode: w.trial ? "idle" : "back", t: 0 });
     face(7);
     const [fx, fz] = facing(f.yaw), speed = SORTS[f.sort].speed;
     // 한 번에 한 대만 덤빈다: 차례가 아닌 기계는 조금 떨어져서 둘레를 돌며 기다린다
@@ -652,6 +670,14 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     if (f.t > a.wind - 4 && f.t <= a.wind) shove(w, f, (fx * a.lunge) / 4, (fz * a.lunge) / 4);
     if (f.t === a.wind) foeHit(w, f, k, out);
     if (f.t >= a.len && f.mode === "attack") Object.assign(f, { mode: "chase", t: 0, rest: Math.round(FOE.rest[0] + rand(w) * (FOE.rest[1] - FOE.rest[0])) });
+  } else if (f.mode === "back") {
+    // 제자리로 걸어 돌아간다. 주인공이 구역 안으로 다시 들어와 눈에 띄면 돌아선다
+    const hx = f.homeX - f.x, hz = f.homeZ - f.z, left = Math.hypot(hx, hz), go = Math.min(left, SORTS[f.sort].speed * DT);
+    if (up && ((inDen(h, -1) && dist < FOE.sight) || struck)) return void Object.assign(f, { mode: "chase", t: 0, rest: 24, keen: DEN.keen });
+    if (left < 0.1) return void Object.assign(f, { mode: "idle", t: 0, yaw: Math.PI / 2 });
+    const d = turn(f.yaw, yawOf(hx, hz)), max = 7 * DT;
+    f.yaw += Math.max(-max, Math.min(max, d));
+    shove(w, f, (hx / left) * go, (hz / left) * go);
   } else if (f.mode === "hurt") {
     if (f.t >= FOE.hurt) Object.assign(f, { mode: "chase", t: 0, rest: Math.max(f.rest, 14) });
   } else if (f.mode === "stun") {
@@ -722,12 +748,7 @@ function stepBolts(w: World, out: Event[]): void {
         continue;
       }
       if (h.safe > 0) continue;
-      const dmg = damage(b.dmg, foeStats(b.level).atk, heroStats(w).def, h.buffs.earth > 0 ? BUFF.earth.guard : 1, b.level);
-      h.hp = Math.max(0, h.hp - dmg);
-      Object.assign(h, { mode: h.hp === 0 ? "down" : "hurt", t: 0, safe: HERO.safe, kx: b.dx, kz: b.dz, speed: 0, queued: false, combo: 0, landed: -1, yaw: yawOf(-b.dx, -b.dz) });
-      w.stop = Math.max(w.stop, 3);
-      out.push({ kind: "hurt", dmg, x: h.x, z: h.z });
-      if (h.hp === 0) out.push({ kind: "down" });
+      wound(w, b.dmg, b.level, b.dx, b.dz, true, out);
       return end(true);
     }
     return --b.left > 0 || end(false);
@@ -807,11 +828,16 @@ function advance(w: World, i: Input): Event[] {
   if (w.peace) i = { ...i, attack: false, parry: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, weapon: false };
   if (w.warned > 0) w.warned--;
   // 문: 서 있을 때 가까이에서 쓰면 넘어간다. 아직 들어갈 수 없는 문은 그 까닭을 알린다
-  if (i.use && h.mode === "free" && !h.air && w.stop === 0) {
+  // 전투 중에는 문도 단말도 듣지 않는다 (같은 글쇠의 치명 스킬만 나간다). 어그로가 풀려야 쓸 수 있다
+  if (i.use && h.mode === "free" && !h.air && w.stop === 0 && !fighting(w)) {
     const q = doorNear(w);
     if (q?.to) return travel(w, q.to, out);
-    // 훈련 과제의 단말: 쓰면 시작하고, 하는 중에 쓰면 그만둔다
-    if (q?.act === "trial") return w.trial ? stopTrial(w, out) : startTrial(w, out);
+    // 훈련 과제의 단말: 쓰면 시작한다. 차례 사이에 쓰면 그만두고, 끝난 뒤에 쓰면 곧바로 다시 시작한다
+    if (q?.act === "trial") {
+      const ended = w.trial?.state === "won" || w.trial?.state === "lost";
+      if (w.trial) stopTrial(w, out);
+      return !w.trial && (ended || !out.some((e) => e.kind === "trial")) ? startTrial(w, out) : out;
+    }
     if (q) out.push({ kind: "closed", name: q.name, note: q.note ?? "아직 들어갈 수 없다" });
   }
   for (const d of w.dummies) if (d.flinch > 0) d.flinch--;

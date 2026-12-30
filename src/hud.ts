@@ -77,9 +77,32 @@ const SLOTS = [
 const HELP: [string, [string, string][]][] = [
   ["움직임", [["W A S D", "걷기"], ["Shift", "대시 (두 번까지 모인다). 누르고 있으면 달린다"], ["Space", "뛰어오르기 (길게 누르면 높이)"], ["마우스", "둘러보기"], ["휠", "카메라의 거리"], ["← →", "마우스 없이 돌기"]]],
   ["싸움", [["좌클릭", "베기 (누르고 있으면 이어진다)"], ["Alt + 좌클릭", "강공격 (르네는 누르고 있는 동안 모으고, 칼날이 번쩍일 때 뗀다)"], ["우클릭", "받아치기 (신호가 번쩍인 뒤, 닿기 직전에)"], ["Q", "표적 고정 (길게 누르면 해제)"], ["F", "흐트러진 상대에게 치명 스킬"], ["대시 중 좌클릭", "대시 스킬"], ["받아친 뒤 좌클릭", "반격 스킬"]]],
-  ["스킬", [["E", "스킬 1"], ["G", "스킬 2"], ["R", "버스트 (게이지가 다 차면)"], ["Alt + 우클릭", "무기 스킬 (프리마: 칼날의 조각을 내쏘아 박고, 다시 누르면 되모으며 벤다)"]]],
+  ["스킬", [["E", "스킬 1"], ["G", "스킬 2"], ["R", "버스트 (게이지가 다 차면)"], ["Alt + 우클릭", "무기 스킬 (나와 있는 사람의 무기에 달린 것)"]]],
   ["교대", [["1 ~ 4", "그 자리의 사람으로 바꾼다"], ["흐트러뜨린 직후", "교대하면 연계 스킬로 들어온다"], ["닿기 직전", "교대하면 받아치는 자세로 들어온다"]]],
-  ["그 밖", [["F", "문 앞에서 들어가기"], ["Tab", "캐릭터 (능력치, 스킬, 승급)"], ["C", "리피르 ↔ 리프"], ["H", "이 도움말"], ["Esc", "마우스 풀기"]]],
+  ["그 밖", [["F", "문과 단말 쓰기 (싸우는 중에는 듣지 않는다)"], ["Tab", "캐릭터 (능력치, 스킬, 승급)"], ["C", "리피르 ↔ 리프"], ["H", "이 도움말"], ["Esc", "마우스 풀기"]]],
+];
+/** 도움말의 둘째 쪽: 싸움의 안내. 갈래마다 굵은 말과 풀이. */
+const GUIDE: [string, [string, string][]][] = [
+  ["기계", [
+    ["검 기계", "가로로 휘두르고, 오래 준비해 내려친다. 눈이 번쩍인 뒤에 받아치거나 대시로 흘린다."],
+    ["방패 기계", "앞에서 오는 가벼운 베기를 막는다. 강공격, 스킬, 옆과 뒤에서의 공격은 그대로 든다."],
+    ["사격 기계", "거리를 두고 겨눈 뒤에 쏜다. 줄이 밝아지면 비키거나 받아친다. 받아친 탄은 쏜 기계에게 되돌아간다."],
+    ["여럿일 때", "한 번에 한 대만 덤빈다. 차례가 아닌 기계는 한 걸음 밖에서 돈다. 쏘는 차례는 따로 온다."],
+  ]],
+  ["싸움의 흐름", [
+    ["강인도", "때릴수록 깎이고, 받아치면 크게 깎인다. 다 깎이면 흐트러져서 치명 스킬(F)과 연계 스킬(교대)이 열린다."],
+    ["받아치기와 흘리기", "받아치거나 대시로 흘린 직후의 베기는 반격 스킬이 된다."],
+    ["전투 상태", "기계가 쫓아오는 동안에는 문과 단말을 쓸 수 없다. 기계의 구역(훈련장의 동쪽)을 벗어나 있으면 기계는 제자리로 돌아간다. 방금 맞은 기계는 조금 더 쫓아온다."],
+  ]],
+  ["훈련 과제", [
+    ["시작", "남쪽 문 옆의 단말 앞에서 F. 팀의 체력이 차고 첫 차례가 나온다."],
+    ["규칙", "세 차례의 기계를 모두 쓰러뜨리면 끝난다. 차례 사이에 체력은 차지 않고, 쓰러지면 진다."],
+    ["그만두기", "캐릭터 창(Tab)의 '과제 포기', 또는 차례 사이에 단말에서 F."],
+  ]],
+  ["캐릭터", [
+    ["프리마", "속성 피해가 남긴 속성흔을 흡수해 강화를 얻고, 그 속성을 스킬 2와 버스트에 태운다."],
+    ["르네", "묵직한 타격과 스킬로 균열을 쌓는다. 흐트러뜨리면 균열이 터진다. 강공격은 누르고 모았다가 칼날이 번쩍일 때 뗀다."],
+  ]],
 ];
 
 export class Hud {
@@ -143,7 +166,12 @@ export class Hud {
         </div>
         <div class="slots">${SLOTS.map((s) => `<div class="slot" data-slot="${s.id}"><canvas class="ico" data-ico="${s.ico}" data-em="5"></canvas><i class="sweep"></i><b class="cd"></b>${s.id === "dash" ? '<span class="pips"><i></i><i></i></span>' : ""}<canvas class="ico lockico" data-ico="lock" data-em="1.5"></canvas>${key(s.key)}<label>${s.name}</label></div>`).join("")}</div>
       </div>`;
-    this.help = el(`<div id="help"><div class="plate"><h2>조작 <span>${key("H")} 닫기</span></h2><div class="cols">${HELP.map(([title, rows]) => `<section><h3>${title}</h3>${rows.map(([k, d]) => `<p><span class="keys">${k.split(" + ").map((part) => (/[가-힣] [가-힣]/.test(part) ? `<em>${part}</em>` : part.split(" ").map(key).join(""))).join("<i>+</i>")}</span><span>${d}</span></p>`).join("")}</section>`).join("")}</div><p class="foot">스킬로 낸 피해와 용해의 불은 <b>속성흔</b>을 남긴다. 다가가면 흡수되어 그 속성의 강화가 걸린다. 훈련장 왼쪽의 기둥 셋은 물·공기·흙의 훈련용 발생기다.</p></div></div>`);
+    const keysOf = (k: string) => k.split(" + ").map((part) => (/[가-힣] [가-힣]/.test(part) ? `<em>${part}</em>` : part.split(" ").map(key).join(""))).join("<i>+</i>");
+    this.help = el(`<div id="help"><div class="plate">
+      <h2><nav><b data-page="0">조작</b><b data-page="1">싸움의 안내</b></nav><span>${key("H")} 다음 쪽 · 닫기 ${key("Esc")}</span></h2>
+      <div class="page" data-page="0"><div class="cols">${HELP.map(([title, rows]) => `<section><h3>${title}</h3>${rows.map(([k, d]) => `<p><span class="keys">${keysOf(k)}</span><span>${d}</span></p>`).join("")}</section>`).join("")}</div><p class="foot">스킬로 낸 피해와 용해의 불은 <b>속성흔</b>을 남긴다. 다가가면 흡수되어 그 속성의 강화가 걸린다. 훈련장 왼쪽의 기둥 셋은 물·공기·흙의 훈련용 발생기다.</p></div>
+      <div class="page guide" data-page="1"><div class="cols">${GUIDE.map(([title, rows]) => `<section><h3>${title}</h3>${rows.map(([k, d]) => `<p><b>${k}</b><span>${d}</span></p>`).join("")}</section>`).join("")}</div></div>
+    </div></div>`);
     document.body.append(this.help);
     // 기구의 문장
     const crest = this.q<HTMLCanvasElement>(".crest"), g = crest.getContext("2d")!;
@@ -195,8 +223,12 @@ export class Hud {
     void b.offsetWidth;
     b.className = "on";
   }
-  toggleHelp(on = !this.help.classList.contains("on")): void {
-    this.help.classList.toggle("on", on);
+  /** 도움말을 넘긴다: 닫혀 있으면 첫 쪽, 첫 쪽이면 둘째 쪽, 둘째 쪽이면 닫는다. on을 주면 그대로 열거나(첫 쪽) 닫는다. */
+  toggleHelp(on?: boolean): void {
+    const open = this.help.classList.contains("on"), page = Number(this.help.dataset.page ?? 0), next = on === undefined ? (!open ? 0 : page === 0 ? 1 : -1) : on ? 0 : -1;
+    this.help.classList.toggle("on", next >= 0);
+    if (next >= 0) this.help.dataset.page = String(next);
+    for (const e of this.help.querySelectorAll<HTMLElement>("[data-page]")) e.classList.toggle("on", e.dataset.page === String(Math.max(0, next)));
   }
   get helping(): boolean {
     return this.help.classList.contains("on");
