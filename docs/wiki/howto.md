@@ -138,7 +138,16 @@
 - 이 시험은 그래픽 장치가 없는 곳에서 돌아 화면이 느리다. 손가락을 떼는 때에 기대는 판정(짧게 누르기)은 화면을 그리는 쪽이 아니라 사건의 시각으로 재야 시험도 실제 기기의 버벅임도 견딘다.
 - 실제 기기에서의 속도와 손에 닿는 느낌은 이 환경에서 알 수 없다. 사용자가 해 보고 말해 준 것으로 맞춘다.
 
-## 아티팩트 (사용자가 해 보는 페이지)
+## 웹 주소 (사용자가 해 보는 곳)
+
+- 주소: https://roastedbeer24.github.io/blockblade/ (GitHub Pages. 저장소가 공개이므로 주소를 아는 사람은 누구나 열 수 있다).
+- `main`이나 `claude/brief-decisions`에 푸시하면 `.github/workflows/pages.yml`이 시험과 빌드를 돌리고 `dist/`를 `gh-pages` 가지에 올린다. 2~3분 뒤에 주소가 바뀐다. 문서와 렌더만 고친 푸시에는 돌지 않는다.
+- 처음 한 번은 저장소 설정에서 켜야 한다 (이 환경에서는 그 설정을 바꿀 수 없다): Settings → Pages → Source "Deploy from a branch" → `gh-pages` / `(root)`.
+- 빌드의 주소는 상대 경로다 (`vite.config.ts`의 `base: "./"`). 하위 주소(`/blockblade/`)에서도 그대로 열린다.
+- **전체 화면**은 Alt + Enter나 시작 화면의 단추다 (`main.ts`의 `toggleFull`). 전체 화면에서는 글쇠를 붙잡아(`navigator.keyboard.lock`. Chrome과 Edge) Esc, Tab, Alt, Ctrl+W가 브라우저로 가지 않는다. 그동안 Esc는 마우스만 놓는다. 나가려면 Alt + Enter를 다시 누르거나 Esc를 길게 누른다.
+- 탭 하나에서 열었을 때처럼 시험하려면 `dist/`를 `blockblade/`라는 폴더에 넣어 `python3 -m http.server`로 띄우고 연다 (전체 화면, 마우스 잡기, 빠진 파일이 없는지).
+
+## 아티팩트 (전에 쓰던 페이지. 더는 갱신하지 않는다)
 
 - `npx vite build`로 나온 `dist/`의 파일을 모두 올린다. 스크립트 이름은 빌드마다 바뀌므로 옛 파일은 지운다.
 - 주소: https://claude.ai/artifact/89MyEpFbnb8D716sQqtHHi (slug `39dad801-4c11-4754-b1f1-bf0523f02161`). 비공개다. 올릴 때 `mode: "replace"`를 쓰면 옛 스크립트가 함께 지워진다.

@@ -1,0 +1,37 @@
+# 푸시하면 게임을 빌드해서 gh-pages 가지에 올린다. GitHub Pages가 그 가지를 그대로 내보낸다.
+# (저장소 설정에서 한 번 켠다: Settings → Pages → Source "Deploy from a branch" → gh-pages / (root))
+name: pages
+on:
+  push:
+    branches: [main, claude/brief-decisions]
+    paths-ignore: ["docs/**", "records/**", "**.md"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # pixelfx는 GitHub 저장소에서 바로 받는다. 잠금 파일에는 ssh 주소로 적혀 있어서 https로 돌린다
+      - run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: gh-pages 가지에 올린다
+        run: |
+          cd dist
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "빌드 ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages

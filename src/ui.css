@@ -406,6 +406,9 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 #pick button:hover:not(:disabled) { transform: translateY(-0.25em); border-color: var(--gold); }
 #pick button:disabled { opacity: 0.45; cursor: default; }
 #loading { font-size: 0.9375em; }
+#full { display: inline-flex; align-items: center; gap: 0.4em; margin-top: 0.2em; padding: 0.45em 1em; font: inherit; font-size: 0.875em; color: var(--dim); background: #0e1524; border: 1px solid var(--line); border-radius: 0.4em; cursor: pointer; }
+#full:hover { color: var(--ink); border-color: var(--gold); }
+body.full #full, body.touch #full { display: none; }
 #start .keys { display: flex; align-items: center; gap: 0.35em; margin-top: 1.2em; font-size: 0.875em; }
 #start .keys i { width: 1px; height: 1.2em; margin: 0 0.6em; background: var(--line); }
 

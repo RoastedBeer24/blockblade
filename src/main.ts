@@ -185,6 +185,23 @@ const ready = (async () => {
 })();
 
 // ---- 조작
+/** 전체 화면을 켜고 끈다 (Alt + Enter, 시작 화면의 단추). 브라우저의 탭 하나에서 열었을 때 쓴다.
+ *  전체 화면에서는 Esc, Tab, Alt 같은 글쇠를 브라우저가 가져가지 않게 붙잡는다 (Chrome과 Edge에서 된다. 다른 브라우저에서는 전체 화면만 된다).
+ *  붙잡힌 동안 전체 화면에서 나가려면 Alt + Enter를 다시 누르거나 Esc를 길게 누른다. */
+const keyboard = (navigator as Navigator & { keyboard?: { lock?: (keys?: string[]) => Promise<void>; unlock?: () => void } }).keyboard;
+function toggleFull(): void {
+  if (document.fullscreenElement) return void document.exitFullscreen?.().catch(() => {});
+  void Promise.resolve(document.documentElement.requestFullscreen?.({ navigationUI: "hide" }))
+    .then(() => keyboard?.lock?.())
+    .catch(() => {});
+}
+document.addEventListener("fullscreenchange", () => {
+  document.body.classList.toggle("full", !!document.fullscreenElement);
+  if (!document.fullscreenElement) keyboard?.unlock?.();
+});
+// (다른 페이지의 틀 안에서 열렸으면 전체 화면이 막혀 있을 수 있다. 그때는 단추를 치운다)
+if (!document.fullscreenEnabled) document.getElementById("full")?.remove();
+document.getElementById("full")?.addEventListener("click", (e) => (toggleFull(), (e.currentTarget as HTMLElement).blur()));
 /** 마우스를 잡는다. 막힌 페이지에서는 거절되므로 조용히 넘어간다 (그때는 단추를 누른 채 끌어서 돈다). */
 const grab = () => void (pad || Promise.resolve(canvas.requestPointerLock?.()).catch(() => {}));
 const held = new Set<string>(), tapped = { dodge: false, parry: false, jump: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false, weapon: false };
@@ -261,6 +278,8 @@ if (!shot) {
     // Alt만 눌렀다 떼면 브라우저의 메뉴로 초점이 넘어간다. 막는다
     if (e.code === "AltLeft" || e.code === "AltRight") e.preventDefault();
     if (e.repeat) return;
+    // Alt + Enter: 전체 화면
+    if (e.code === "Enter" && e.altKey) return void (e.preventDefault(), toggleFull());
     held.add(e.code);
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
       // 캐릭터 창이 열려 있으면 Shift는 세부 설명을 보는 글쇠다 (대시하지 않는다)
@@ -280,7 +299,11 @@ if (!shot) {
     if (e.code === "KeyR") tapped.burst = true;
     if (e.code === "Tab") (e.preventDefault(), hud.toggleHelp(false), toggleGrow());
     if (e.code === "KeyH" || e.code === "F1") (e.preventDefault(), hud.toggleHelp());
-    if (e.code === "Escape") hud.toggleHelp(false);
+    if (e.code === "Escape") {
+      hud.toggleHelp(false);
+      // 전체 화면에서 글쇠를 붙잡고 있으면 Esc가 마우스를 놓아 주지 않는다. 여기서 놓는다 (화면을 누르면 다시 잡는다)
+      if (document.fullscreenElement) document.exitPointerLock?.();
+    }
     if (e.code === "Enter") closeResult(false);
     if (e.code === "KeyC" && hero) pick(kind === "lifir" ? "lif" : "lifir");
     // 교대: 숫자 글쇠 1~4가 팀의 그 자리를 부른다
@@ -1039,7 +1062,7 @@ function paintMap(): void {
 }
 
 // ---- 시작 화면
-const start = document.getElementById("start")!, buttons = [...start.querySelectorAll("button")];
+const start = document.getElementById("start")!, buttons = [...start.querySelectorAll<HTMLButtonElement>("#pick button")];
 {
   // 기구의 문장
   const g = (document.getElementById("crest") as HTMLCanvasElement).getContext("2d")!;
