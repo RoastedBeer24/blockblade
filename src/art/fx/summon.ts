@@ -10,12 +10,12 @@ export const meta: FxMeta = {
   duration: 0.5,
   loop: false,
   fps: 30,
-  options: { seed: 1 },
+  options: { seed: 1, mid: "#8cecff", edge: "#4a86e8", deep: "#2b3a8c" },
 };
-const CYAN = hex("#8cecff"), BLUE = hex("#4a86e8"), DEEP = hex("#2b3a8c");
 
-export function draw(p: Painter, t: number, o: { seed: number }): void {
-  const R = new Rng(o.seed * 17 + 3);
+export function draw(p: Painter, t: number, o: { seed: number; mid: string; edge: string; deep: string }): void {
+  // 빛깔은 검의 주인을 따른다 (프리마는 하늘빛, 르네는 호박빛)
+  const R = new Rng(o.seed * 17 + 3), CYAN = hex(o.mid), BLUE = hex(o.edge), DEEP = hex(o.deep);
   // 조각들: 처음에는 천천히, 닿을수록 빠르게 모인다. 지나온 길에 꼬리가 남는다
   for (let i = 0; i < 12; i++) {
     const a = R.range(0, Math.PI * 2), far = R.range(26, 50), late = R.range(0, 0.05), size = R.range(1.2, 2.6), k = (t - late) / 0.15;

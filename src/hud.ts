@@ -30,12 +30,21 @@ export interface HudState {
   skill1: { left: number; of: number };
   /** locked는 열리는 단계의 이름 (열렸으면 null). */
   skill2: { left: number; of: number; locked: string | null };
-  /** 무기 스킬. out은 조각이 나가 있는 동안 남은 정도 (0..1, 나가 있지 않으면 -1). */
-  weapon: { left: number; of: number; out: number };
+  /** 무기 스킬. out은 조각이 나가 있는 동안 남은 정도 (0..1, 나가 있지 않으면 -1). 무기 스킬이 없는 사람이면 null. */
+  weapon: { left: number; of: number; out: number } | null;
+  /** 나와 있는 사람의 스킬 이름들 (버스트의 이름에는 지닌 속성이 붙어 온다). */
+  names: { skill1: string; skill2: string; burst: string; fatal: string; counter: string };
+  /** 팀: 숫자 글쇠, 이름, 체력(0..1), 나와 있는가, 속성. wait는 다시 교대할 수 있기까지 남은 정도 (0..1). */
+  party: { id: string; key: string; name: string; hp: number; on: boolean; el: Element }[];
+  swapWait: number;
+  /** 강공격을 모으는 중이면: 찬 정도(0..1)와, 떼어야 하는 구간의 처음과 끝 (0..1). */
+  charge: null | { v: number; from: number; to: number };
+  /** 지금 교대하면 연계 스킬이 나가는가: 누를 글쇠와 스킬의 이름. */
+  chain: null | { key: string; name: string };
   counter: boolean;
   fatal: boolean;
   door: { text: string; open: boolean } | null;
-  target: null | { name: string; level: number; hp: number; hpMax: number; poise: number; broken: boolean; stun: boolean; melt: number; note: string };
+  target: null | { name: string; level: number; hp: number; hpMax: number; poise: number; broken: boolean; stun: boolean; melt: number; crack: number; note: string };
   hits: number;
 }
 
@@ -61,8 +70,9 @@ const SLOTS = [
 
 const HELP: [string, [string, string][]][] = [
   ["움직임", [["W A S D", "걷기"], ["Shift", "대시 (두 번까지 모인다). 누르고 있으면 달린다"], ["Space", "뛰어오르기 (길게 누르면 높이)"], ["마우스", "둘러보기"], ["휠", "카메라의 거리"], ["← →", "마우스 없이 돌기"]]],
-  ["싸움", [["좌클릭", "베기 (누르고 있으면 다섯 번 이어진다)"], ["Alt + 좌클릭", "강공격"], ["우클릭", "받아치기 (신호가 번쩍인 뒤, 닿기 직전에)"], ["Q", "표적 고정 (길게 누르면 해제)"], ["F", "흐트러진 상대에게 카푸트 모르투움"], ["대시 중 좌클릭", "수블리마티오"], ["받아친 뒤 좌클릭", "픽사티오"]]],
-  ["스킬", [["E", "디솔루티오. 용해를 건다 (방어력을 깎고 불태운다)"], ["G", "트란스무타티오. 지닌 속성을 태워 파동을 낸다"], ["R", "프로이엑티오. 게이지가 다 차면. 지닌 속성을 따른다"], ["Alt + 우클릭", "무기 스킬 솔베. 칼날의 조각을 내쏘아 박는다. 다시 누르면 코아굴라: 조각을 되모으며 베고 끌어온다"]]],
+  ["싸움", [["좌클릭", "베기 (누르고 있으면 이어진다)"], ["Alt + 좌클릭", "강공격 (르네는 누르고 있는 동안 모으고, 칼날이 번쩍일 때 뗀다)"], ["우클릭", "받아치기 (신호가 번쩍인 뒤, 닿기 직전에)"], ["Q", "표적 고정 (길게 누르면 해제)"], ["F", "흐트러진 상대에게 치명 스킬"], ["대시 중 좌클릭", "대시 스킬"], ["받아친 뒤 좌클릭", "반격 스킬"]]],
+  ["스킬", [["E", "스킬 1"], ["G", "스킬 2"], ["R", "버스트 (게이지가 다 차면)"], ["Alt + 우클릭", "무기 스킬 (프리마: 칼날의 조각을 내쏘아 박고, 다시 누르면 되모으며 벤다)"]]],
+  ["교대", [["1 ~ 4", "그 자리의 사람으로 바꾼다"], ["흐트러뜨린 직후", "교대하면 연계 스킬로 들어온다"], ["닿기 직전", "교대하면 받아치는 자세로 들어온다"]]],
   ["그 밖", [["F", "문 앞에서 들어가기"], ["Tab", "캐릭터 (능력치, 스킬, 승급)"], ["C", "리피르 ↔ 리프"], ["H", "이 도움말"], ["Esc", "마우스 풀기"]]],
 ];
 
@@ -70,14 +80,16 @@ export class Hud {
   readonly root = document.getElementById("hud")!;
   private q = <T extends HTMLElement = HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
   private help: HTMLElement;
-  private shown = { buffs: "", prompts: "", chips: "", time: "", toneRing: "", burstFull: false, hp: -1, thp: -1 };
+  private shown = { buffs: "", prompts: "", chips: "", time: "", toneRing: "", party: "", burstFull: false, hp: -1, thp: -1 };
+  private faces = new Map<string, CanvasImageSource>();
   private readyAt = 0;
   private wasCool: Record<string, boolean> = {};
 
   constructor() {
     this.root.innerHTML = `
       <div id="pain"></div>
-      <div id="foehp"><i></i><b><i></i></b><span></span><em></em></div>
+      <div id="foehp"><i></i><b><i></i></b><span></span><em></em><u><i></i><i></i><i></i><i></i><i></i></u></div>
+      <div id="charge"><i class="zone"></i><i class="fill"></i><span>번쩍일 때 뗀다</span></div>
       <div id="pops"></div>
       <div id="loc" class="plate">
         <canvas class="crest" width="44" height="44"></canvas>
@@ -98,6 +110,7 @@ export class Hud {
       <div id="prompts"></div>
       <div id="me">
         <div class="buffs"></div>
+        <div class="mine">
         <div class="card plate">
           <div class="portrait"><div class="ring"></div><canvas id="face" width="192" height="192"></canvas><kbd class="rkey">R</kbd></div>
           <div class="vitals">
@@ -107,7 +120,9 @@ export class Hud {
             <div class="burstline"><span class="blabel">프로이엑티오</span><span class="bval"></span></div>
           </div>
         </div>
-        <div id="hint">${key("H")} 도움말 ${key("Tab")} 캐릭터 ${key("C")} 교체</div>
+        <div class="party"></div>
+        </div>
+        <div id="hint">${key("H")} 도움말 ${key("Tab")} 캐릭터 ${key("1")}${key("2")} 교대</div>
       </div>
       <div id="bar">
         <div class="basics">
@@ -148,6 +163,11 @@ export class Hud {
     g.clearRect(0, 0, cv.width, cv.height);
     g.imageSmoothingQuality = "high";
     g.drawImage(img, 0, 0, cv.width, cv.height);
+  }
+  /** 팀의 칸에 넣을 얼굴 (id는 HudState.party의 id). */
+  setFace(id: string, img: CanvasImageSource): void {
+    this.faces.set(id, img);
+    this.shown.party = "";
   }
   /** 화면 가운데에 잠깐 뜨는 글. gold는 큰 알림, skill은 스킬의 이름, good은 잘 받아냈을 때, bad는 나쁜 일, info는 설명. */
   toast(s: string, tone: Tone = "gold"): void {
@@ -206,7 +226,7 @@ export class Hud {
     pct(card, "--b", Math.max(0, s.burst));
     if (this.shown.toneRing !== toneKey) ((this.shown.toneRing = toneKey), card.style.setProperty("--tone", s.tone === "ether" ? "#b79cff" : c.mid), card.style.setProperty("--tone-hot", s.tone === "ether" ? "#efe6ff" : c.hot));
     card.classList.toggle("full", full);
-    text(this.q("#me .blabel"), s.tone === "ether" ? "프로이엑티오" : `프로이엑티오 · ${c.name}`);
+    text(this.q("#me .blabel"), s.names.burst);
     text(this.q("#me .bval"), s.burst < 0 ? "" : full ? "준비됨" : `${Math.floor(s.burst * 100)}%`);
     if (full && !this.shown.burstFull) this.readyAt = now;
     this.shown.burstFull = full;
@@ -224,6 +244,27 @@ export class Hud {
       pct(e, "--v", b.left / b.of);
     });
 
+    // ---- 팀: 얼굴, 숫자 글쇠, 체력. 나와 있는 사람은 밝고, 교대를 기다리는 동안에는 물러난 사람의 칸이 어둡게 덮였다가 걷힌다
+    const pk = s.party.map((m) => `${m.id}${m.on ? "!" : ""}`).join(","), pbox = this.q("#me .party");
+    if (this.shown.party !== pk) {
+      this.shown.party = pk;
+      pbox.innerHTML = s.party.map((m) => `<div class="mate${m.on ? " on" : ""}" style="--c:${ELEMENTS[m.el].mid}"><canvas width="96" height="96"></canvas>${key(m.key)}<b>${m.name}</b><i class="mhp"><i></i></i><u></u></div>`).join("");
+      s.party.forEach((m, k) => {
+        const img = this.faces.get(m.id), g = (pbox.children[k].firstElementChild as HTMLCanvasElement).getContext("2d")!;
+        if (img) ((g.imageSmoothingQuality = "high"), g.drawImage(img, 0, 0, 96, 96));
+      });
+    }
+    s.party.forEach((m, k) => {
+      const e = pbox.children[k] as HTMLElement;
+      pct(e, "--v", m.hp);
+      pct(e, "--w", m.on ? 0 : s.swapWait);
+      e.classList.toggle("low", m.hp < 0.3);
+    });
+    // ---- 강공격을 모으는 띠: 차오르는 띠가 밝은 구간에 들었을 때 뗀다
+    const ch = this.q("#charge");
+    ch.classList.toggle("on", !!s.charge);
+    if (s.charge) (pct(ch, "--v", s.charge.v), pct(ch, "--a", s.charge.from), pct(ch, "--z", s.charge.to - s.charge.from), ch.classList.toggle("hit", s.charge.v >= s.charge.from && s.charge.v <= s.charge.to));
+
     // ---- 스킬의 칸
     const slot = (id: string) => this.q(`#bar [data-slot="${id}"]`);
     const cool = (id: string, left: number, of: number) => {
@@ -236,17 +277,19 @@ export class Hud {
       this.wasCool[id] = wait;
     };
     cool("skill1", s.skill1.left, s.skill1.of);
+    text(slot("skill1").querySelector("label")!, s.names.skill1);
     const s2 = slot("skill2");
     s2.classList.toggle("locked", !!s.skill2.locked);
-    text(s2.querySelector("label")!, s.skill2.locked ? `${s.skill2.locked}에서 열림` : "트란스무타티오");
+    text(s2.querySelector("label")!, s.skill2.locked ? `${s.skill2.locked}에서 열림` : s.names.skill2);
     if (!s.skill2.locked) cool("skill2", s.skill2.left, s.skill2.of);
     // 무기 스킬: 조각이 나가 있는 동안은 되모을 수 있다 (남은 시간이 테두리를 돈다). 돌아온 뒤에야 다시 쓰기까지의 시간이 보인다
-    const wp = slot("weapon"), live = s.weapon.out >= 0;
+    const wp = slot("weapon"), live = !!s.weapon && s.weapon.out >= 0;
+    wp.classList.toggle("none", !s.weapon);
     wp.classList.toggle("live", live);
-    pct(wp, "--o", live ? s.weapon.out : 0);
+    pct(wp, "--o", live ? s.weapon!.out : 0);
     text(wp.querySelector("label")!, live ? "코아굴라" : "솔베");
     if (live) (wp.classList.remove("wait"), pct(wp, "--c", 0), text(wp.querySelector(".cd")!, ""), (this.wasCool.weapon = false));
-    else cool("weapon", s.weapon.left, s.weapon.of);
+    else if (s.weapon) cool("weapon", s.weapon.left, s.weapon.of);
     const d = slot("dash"), pips = d.querySelectorAll<HTMLElement>(".pips i");
     pips.forEach((p, k) => p.classList.toggle("on", k < s.dash.have));
     d.classList.toggle("wait", s.dash.have === 0);
@@ -255,9 +298,10 @@ export class Hud {
 
     // ---- 그때그때의 안내: 문, 반격, 치명, 다 찬 버스트 (찬 뒤 몇 초만)
     const list: string[] = [];
-    if (!s.peace && s.fatal) list.push(`<div class="prompt fatal">${key("F")}<b>카푸트 모르투움</b><span>흐트러진 상대를 끝낸다</span></div>`);
-    if (!s.peace && s.counter) list.push(`<div class="prompt counter"><canvas class="ico" data-ico="mouseL" data-em="1.5"></canvas><b>픽사티오</b><span>지금 베면 반격이 나간다</span></div>`);
-    if (!s.peace && full && now - this.readyAt < 4) list.push(`<div class="prompt burst" style="--c:${s.tone === "ether" ? "#b79cff" : c.mid}">${key("R")}<b>프로이엑티오${s.tone === "ether" ? "" : ` · ${c.name}`}</b><span>게이지가 다 찼다</span></div>`);
+    if (!s.peace && s.fatal) list.push(`<div class="prompt fatal">${key("F")}<b>${s.names.fatal}</b><span>흐트러진 상대를 끝낸다</span></div>`);
+    if (!s.peace && s.chain) list.push(`<div class="prompt chain">${key(s.chain.key)}<b>${s.chain.name}</b><span>지금 교대하면 연계 스킬로 들어온다</span></div>`);
+    if (!s.peace && s.counter) list.push(`<div class="prompt counter"><canvas class="ico" data-ico="mouseL" data-em="1.5"></canvas><b>${s.names.counter}</b><span>지금 베면 반격이 나간다</span></div>`);
+    if (!s.peace && full && now - this.readyAt < 4) list.push(`<div class="prompt burst" style="--c:${s.tone === "ether" ? "#b79cff" : c.mid}">${key("R")}<b>${s.names.burst}</b><span>게이지가 다 찼다</span></div>`);
     if (s.door) list.push(`<div class="prompt door${s.door.open ? "" : " shut"}">${key("F")}<b>${s.door.text}</b></div>`);
     const html = list.join(""), pr = this.q("#prompts");
     if (this.shown.prompts !== html) {
@@ -283,7 +327,7 @@ export class Hud {
       pct(po, "--v", t.poise);
       po.classList.toggle("broken", t.broken);
       text(po.querySelector("label")!, t.broken ? "흐트러짐" : "강인도");
-      const chips = [t.broken ? '<i class="c-broken">흐트러짐</i>' : "", t.stun ? '<i class="c-stun">굳음</i>' : "", t.melt > 0 ? `<i class="c-melt">용해 ${Math.ceil(t.melt)}</i>` : ""].join("");
+      const chips = [t.broken ? '<i class="c-broken">흐트러짐</i>' : "", t.stun ? '<i class="c-stun">굳음</i>' : "", t.melt > 0 ? `<i class="c-melt">용해 ${Math.ceil(t.melt)}</i>` : "", t.crack > 0 ? `<i class="c-crack">균열 ${t.crack}</i>` : ""].join("");
       if (this.shown.chips !== chips) ((this.shown.chips = chips), (this.q("#target .chips").innerHTML = chips));
     } else this.shown.thp = -1;
   }

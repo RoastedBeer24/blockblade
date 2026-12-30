@@ -14,16 +14,18 @@ import { FoeActor } from "./render/foe";
 import { ascend, ascendArm, createWorld, facing, fatalTarget, setArmLevel, setFoeLevel, setLevel, standing, step, targets, turn, yawOf, doorNear, travel } from "./sim/game";
 import { mountTouch, type Pad } from "./touch";
 import { Hud, icon, type Tone } from "./hud";
-import { ARM_COMMON, ARM_STEPS, rowsOf, SKILLS, tagsOf } from "./skills";
+import { ARM_COMMON, ARM_STEPS, CAST, rowsOf, tagsOf } from "./skills";
 import { Waves } from "./render/wave";
 import { buildDistrict, type District } from "./render/district";
 import { Sky } from "./render/sky";
 import { BUILDINGS, COVERS, DD, DW, GATE, HX, HZ, LOTS, PAVED, placeAt, PLAZA } from "./sim/district";
 import { ARM_STAGES, armAtk, armCap, BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
-import { BURST, COAGULA, DASH, FOE, LOCK, SKILL, SOLVE, TRACE, TRANS } from "./sim/rules";
-import { DT, NO_INPUT, type Element, type Event, type Input, type Trace } from "./sim/types";
+import { BURST, COAGULA, DASH, FOE, KITS, LOCK, RENE, SOLVE, SWAP, TRACE } from "./sim/rules";
+import { DT, NO_INPUT, type Element, type Event, type Input, type Trace, type Who } from "./sim/types";
 
-type Kind = "lifir" | "lif";
+/** 모델의 이름. 프리마는 두 모습(리피르, 리프) 가운데 고른 것으로 나온다. */
+type Prima = "lifir" | "lif";
+type Kind = Prima | "rene";
 const canvas = document.getElementById("view") as HTMLCanvasElement, shot = new URLSearchParams(location.search).has("shot");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: "high-performance", preserveDrawingBuffer: shot });
 renderer.shadowMap.enabled = true;
@@ -56,12 +58,21 @@ function applyZone(): void {
 
 // ---- 모델
 const actors = new Map<Kind, Actor>();
-let kind: Kind = "lifir", hero: Actor | null = null;
+let kind: Prima = "lifir", hero: Actor | null = null;
 const dummies: Model[] = [], foes: FoeActor[] = [];
-function pick(k: Kind): void {
-  if (hero) scene.remove(hero.root, ...hero.trails, hero.ghosts);
+const kindOf = (who: Who = world.hero.who): Kind => (who === "prima" ? kind : who);
+const nameOf = (who: Who = world.hero.who): string => (who === "prima" ? (kind === "lifir" ? "리피르" : "리프") : CAST[who].name);
+/** 프리마의 모습을 고른다. */
+function pick(k: Prima): void {
   kind = k;
-  const a = (hero = actors.get(k)!);
+  const face = faces.get(k);
+  if (face) hud.setFace("prima", face);
+  show();
+}
+/** 나와 있는 사람의 모델을 장면에 올린다 (교대하면 바뀐다). */
+function show(): void {
+  if (hero) scene.remove(hero.root, ...hero.trails, hero.ghosts);
+  const k = kindOf(), a = (hero = actors.get(k)!);
   a.tick(world.hero, true);
   scene.add(a.root, ...a.trails, a.ghosts);
   // 초상: 화면 왼쪽 아래와 캐릭터의 창에 쓴다
@@ -118,7 +129,10 @@ function sheetFace(src: HTMLCanvasElement): void {
   g.drawImage(src, 0, 0, cv.width, cv.height);
 }
 const ready = (async () => {
-  for (const k of ["lifir", "lif"] as Kind[]) actors.set(k, new Actor(await openModel(k)));
+  for (const k of ["lifir", "lif", "rene"] as Kind[]) actors.set(k, new Actor(await openModel(k)));
+  actors.get("rene")!.ghostColor = "#ffd9a0";
+  // 르네의 검은 호박빛으로 나타나고 빛난다
+  actors.get("rene")!.glow(1.0, 0.86, 0.55);
   for (const d of world.dummies) {
     const m = await openModel("dummy");
     m.scene.position.set(d.x, 0, d.z);
@@ -152,11 +166,12 @@ const ready = (async () => {
   world.zone = "hall";
   applyZone();
   // 두 사람의 초상을 찍어 둔다 (시작 화면의 고르는 칸에도 쓴다)
-  for (const k of ["lifir", "lif"] as Kind[]) {
+  for (const k of ["lifir", "lif", "rene"] as Kind[]) {
     faces.set(k, portrait(actors.get(k)!));
-    const cv = document.querySelector<HTMLCanvasElement>(`#pick [data-kind="${k}"] canvas`)!;
-    cv.getContext("2d")!.drawImage(faces.get(k)!, 0, 0, cv.width, cv.height);
+    const cv = document.querySelector<HTMLCanvasElement>(`#pick [data-kind="${k}"] canvas`);
+    cv?.getContext("2d")!.drawImage(faces.get(k)!, 0, 0, cv.width, cv.height);
   }
+  hud.setFace("rene", faces.get("rene")!);
   pick(kind);
   chase.update(world.hero.x, 0, world.hero.z, 0, world.bounds, true);
 })();
@@ -171,6 +186,8 @@ const TAP = 0.22, HOLD = 0.4;
 const FOLLOW = 0.75;
 const now = () => performance.now() / 1000, moving = () => ["KeyW", "KeyA", "KeyS", "KeyD"].some((k) => held.has(k));
 let hits = 0, shiftAt = -1, qAt = -1, attacking = false;
+/** 교대로 부른 자리(1~4, 없으면 0)와, 강공격의 단추를 누르고 있는가 (르네는 누르는 동안 모은다). */
+let swapTo = 0, heavyDown = false;
 /** 손가락으로 하는 조작. 손가락이 처음 닿을 때(또는 손가락만 있는 기기에서 열 때) 생긴다. */
 let pad: Pad | null = null;
 function touchOn(): void {
@@ -195,7 +212,8 @@ function readInput(): Input {
   let mx = fx * f + rx * r, mz = fz * f + rz * r;
   const len = Math.hypot(mx, mz);
   if (len > 1) (mx /= len), (mz /= len);
-  const i: Input = { mx, mz, run: shiftAt >= 0 || !!pad?.run, attack: attacking || !!pad?.attack, jumpHeld: held.has("Space") || !!pad?.jumpHeld, ...tapped };
+  const i: Input = { mx, mz, run: shiftAt >= 0 || !!pad?.run, attack: attacking || !!pad?.attack, jumpHeld: held.has("Space") || !!pad?.jumpHeld, ...tapped, swap: swapTo, heavyHeld: heavyDown };
+  swapTo = 0;
   tapped.dodge = tapped.parry = tapped.jump = tapped.heavy = tapped.skill = tapped.fatal = tapped.skill2 = tapped.burst = tapped.use = tapped.weapon = false;
   // F는 치명 스킬이면서 문을 여는 단추다. 치명 스킬을 쓸 수 있을 때는 문을 열지 않는다
   if (i.use && fatalTarget(world)) i.use = false;
@@ -256,6 +274,9 @@ if (!shot) {
     if (e.code === "KeyH" || e.code === "F1") (e.preventDefault(), hud.toggleHelp());
     if (e.code === "Escape") hud.toggleHelp(false);
     if (e.code === "KeyC" && hero) pick(kind === "lifir" ? "lif" : "lifir");
+    // 교대: 숫자 글쇠 1~4가 팀의 그 자리를 부른다
+    const digit = /^(Digit|Numpad)([1-4])$/.exec(e.code);
+    if (digit && !growEl.classList.contains("on")) swapTo = Number(digit[2]);
   });
   addEventListener("keyup", (e) => {
     if (e.code === "AltLeft" || e.code === "AltRight") e.preventDefault();
@@ -268,16 +289,16 @@ if (!shot) {
     }
     if (e.code === "KeyQ" && qAt >= 0) (nextLock(), (qAt = -1));
   });
-  addEventListener("blur", () => ((detail.held = false), paintDetail(), held.clear(), (shiftAt = qAt = -1), (attacking = false)));
+  addEventListener("blur", () => ((detail.held = false), paintDetail(), held.clear(), (shiftAt = qAt = -1), (attacking = heavyDown = false)));
   // 단추를 여럿 함께 누르면 pointerdown은 처음 하나에만 온다. mousedown으로 받는다
   canvas.addEventListener("mousedown", (e) => {
     if (document.pointerLockElement !== canvas) grab();
     // Alt와 함께 누르면 왼쪽은 강공격, 오른쪽은 무기 스킬이다
-    if (e.button === 0) e.altKey ? (tapped.heavy = true) : (attacking = true);
+    if (e.button === 0) e.altKey ? (tapped.heavy = heavyDown = true) : (attacking = true);
     if (e.button === 2) e.altKey ? (tapped.weapon = true) : (tapped.parry = true);
     e.preventDefault();
   });
-  addEventListener("mouseup", (e) => e.button === 0 && (attacking = false));
+  addEventListener("mouseup", (e) => e.button === 0 && (attacking = heavyDown = false));
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("wheel", (e) => (chase.zoom(e.deltaY), e.preventDefault()), { passive: false });
   addEventListener("mousemove", (e) => {
@@ -289,7 +310,7 @@ if (!shot) {
 // ---- 한 틱과 한 장
 const marks = new Map<Trace, () => void>();
 const veilEl = document.getElementById("veil")!, mapEl = document.getElementById("map") as HTMLCanvasElement;
-const foeEl = document.getElementById("foehp")!, foeFill = foeEl.children[0] as HTMLElement, poiseFill = foeEl.children[1].firstElementChild as HTMLElement, tagEl = foeEl.children[2] as HTMLElement, popsEl = document.getElementById("pops")!, growEl = document.getElementById("grow")!, foeLv = foeEl.children[3] as HTMLElement, painEl = document.getElementById("pain")!;
+const foeEl = document.getElementById("foehp")!, foeFill = foeEl.children[0] as HTMLElement, poiseFill = foeEl.children[1].firstElementChild as HTMLElement, tagEl = foeEl.children[2] as HTMLElement, popsEl = document.getElementById("pops")!, growEl = document.getElementById("grow")!, foeLv = foeEl.children[3] as HTMLElement, crackEl = foeEl.children[4] as HTMLElement, painEl = document.getElementById("pain")!;
 const feet = () => new THREE.Vector3(world.hero.x, world.hero.y + 0.02, world.hero.z);
 /** 버스트를 모으는 동안 검에 붙어 있는 이펙트를 거두는 손잡이, 에테르의 색. */
 let gather: (() => void) | null = null;
@@ -312,49 +333,57 @@ function fly(from: THREE.Vector3, to: () => THREE.Vector3, sec: number, el: Elem
   f.stop = fx.spawn("shardfly", from, { seed: world.tick, scale: 0.8, hold: true, with: { tilt, hot: c.hot, mid: c.mid, deep: c.deep }, follow: () => from.clone().lerp(to(), Math.min(1, f.t / sec)) });
   flights.push(f);
 }
+/** 르네가 강공격을 모으는 동안 검에 붙어 있는 이펙트를 거두는 손잡이. */
+let coil: (() => void) | null = null;
+/** 검이 나타나고 빛이 모일 때의 빛깔: 프리마는 본디의 하늘빛, 르네는 호박빛. */
+const aura = (): Record<string, string> | undefined => (world.hero.who === "rene" ? { mid: "#ffd08a", edge: "#d0a060", deep: "#6a4420" } : undefined);
+const tones = (el: Element) => ({ hot: ELEMENTS[el].hot, mid: ELEMENTS[el].mid, deep: ELEMENTS[el].deep });
+const palOf = (el: Element): string[] => ["#0a0c14", ELEMENTS[el].deep, ELEMENTS[el].deep, ELEMENTS[el].mid, ELEMENTS[el].mid, ELEMENTS[el].hot, "#ffffff"];
 function onEvents(events: Event[]): void {
-  const h = world.hero, [fx0, fz0] = facing(h.yaw);
+  const h = world.hero, [fx0, fz0] = facing(h.yaw), cast = CAST[h.who], prima = h.who === "prima";
   for (const e of events) {
     if (e.kind === "hit") {
       hits++;
       if (e.dmg > 0) pop(String(e.dmg), new THREE.Vector3(e.x, 1.05, e.z), e.el ? ELEMENTS[e.el].mid : "#f4f6fa", e.heavy);
       // 불꽃은 허수아비의 몸통, 주인공 쪽 면에서 튄다
       const ox = e.x - h.x, oz = e.z - h.z, d = Math.hypot(ox, oz) || 1, at = (y: number) => new THREE.Vector3(e.x - (ox / d) * 0.3, y, e.z - (oz / d) * 0.3);
-      if (e.move === "fatal" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 1.1 }), chase.jolt(0.3, true));
+      if (e.move === "fatal" && e.last) (fx.spawn("explosions/plasma-explosion", at(0.6), { seed: hits, scale: 1.1, with: prima ? {} : { palette: palOf("earth"), accent: ["#0a0c14", ELEMENTS.earth.deep, ELEMENTS.earth.mid, ELEMENTS.earth.hot, "#ffffff"] } }), chase.jolt(0.3, true));
       // 강공격과 디솔루티오는 불꽃도 흔들림도 크다. 디솔루티오의 불꽃은 달궈진 칼의 색이다
-      const hot = e.move === "skill", big = e.move === "heavy" || hot || e.move === "trans" || ((e.move === "fatal" || e.move === "burst") && e.last);
-      fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7, with: hot ? { palette: PAL.fire } : undefined });
+      // (르네의 스킬은 불꽃이 흙의 색이다)
+      const hot = e.move === "skill", big = e.move === "heavy" || hot || e.move === "trans" || e.move === "chain" || ((e.move === "fatal" || e.move === "burst") && e.last);
+      fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7, with: !prima && e.el ? { palette: palOf(e.el) } : hot ? { palette: PAL.fire } : undefined });
       // 픽사티오: 지나간 자리에 벤 자국이 겹쳐 그어진다
-      if (e.move === "counter") fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 2, scale: 1.25, with: { palette: ETHER } });
+      if (e.move === "counter" && prima) fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 2, scale: 1.25, with: { palette: ETHER } });
       chase.jolt(big ? 0.2 : e.move === "counter" ? 0.14 : e.heavy ? 0.07 : 0.03, e.heavy);
       if (big) pad?.buzz(15);
     } else if (e.kind === "slam") {
-      fx.spawn("impacts/ground-slam", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: 0.5 * e.power });
+      fx.spawn("impacts/ground-slam", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: 0.5 * e.power, with: prima ? undefined : { stone: "#8a6f52" } });
       chase.jolt(0.12 * e.power, true);
     } else if (e.kind === "jump" || e.kind === "dash") fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.6 });
     else if (e.kind === "land") (hero?.land(), fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.7, with: { power: 1.5 } }));
     else if (e.kind === "draw" && hero) {
       const a = hero;
       a.summon();
-      fx.spawn("summon", new THREE.Vector3(h.x + fx0 * 0.2, 0.6 + h.y, h.z + fz0 * 0.2), { seed: world.tick, scale: 0.6, follow: () => a.bladeAt()?.mid ?? feet() });
+      fx.spawn("summon", new THREE.Vector3(h.x + fx0 * 0.2, 0.6 + h.y, h.z + fz0 * 0.2), { with: aura(), seed: world.tick, scale: 0.6, follow: () => a.bladeAt()?.mid ?? feet() });
     } else if (e.kind === "swing" && e.move === "heavy" && hero) {
       // 강공격: 치켜드는 검으로 빛이 모여든다
       const a = hero;
-      fx.spawn("summon", feet(), { seed: world.tick + 5, scale: 0.85, follow: () => a.bladeAt()?.tip ?? feet() });
-    } else if (e.kind === "swing" && e.move === "skill") toast("디솔루티오", "skill");
+      fx.spawn("summon", feet(), { with: aura(), seed: world.tick + 5, scale: 0.85, follow: () => a.bladeAt()?.tip ?? feet() });
+    } else if (e.kind === "swing" && e.move === "skill") toast(cast.skill1, "skill");
     else if (e.kind === "swing" && e.move === "trans" && hero) {
       const a = hero;
-      fx.spawn("summon", feet(), { seed: world.tick + 3, scale: 0.9, follow: () => a.bladeAt()?.tip ?? feet() });
-      toast("트란스무타티오", "skill");
+      if (prima) fx.spawn("summon", feet(), { with: aura(), seed: world.tick + 3, scale: 0.9, follow: () => a.bladeAt()?.tip ?? feet() });
+      else fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.9, with: { power: 1.5 } });
+      toast(cast.skill2, "skill");
     } else if (e.kind === "swing" && e.move === "burst" && hero) {
       // 버스트: 세운 검으로 에테르가 모여든다. 내쏘기 직전까지 이어진다
       const a = hero;
       gather?.();
       // 지닌 속성이 있으면 그 색으로 모인다
       const tone = world.hero.tone, c = ELEMENTS[tone];
-      gather = fx.spawn("arcane/spell-charge", feet(), { seed: world.tick, scale: 0.9, hold: true, with: { palette: tone === "ether" ? ETHER : ["#0a0c14", c.deep, c.deep, c.mid, c.mid, c.hot, "#ffffff"] }, follow: () => a.bladeAt()?.mid ?? feet() });
+      gather = fx.spawn("arcane/spell-charge", feet(), { seed: world.tick, scale: 0.9, hold: true, with: { palette: tone === "ether" ? ETHER : palOf(tone) }, follow: () => a.bladeAt()?.mid ?? feet() });
       chase.jolt(0.05, true);
-      toast(tone === "ether" ? "프로이엑티오" : `프로이엑티오 · ${c.name}`, "skill");
+      toast(tone === "ether" || !prima ? cast.burst : `${cast.burst} · ${c.name}`, "skill");
     } else if (e.kind === "wave") {
       const c = ELEMENTS[e.el];
       waves.fire(e.x, e.z, e.yaw, e.reach, { hot: c.hot, mid: c.mid, cool: c.mid, deep: c.deep });
@@ -368,6 +397,11 @@ function onEvents(events: Event[]): void {
       // 기둥과 마지막 폭발은 버스트의 속성의 색이다 (에테르는 본디의 하늘빛)
       const c = ELEMENTS[e.el], toned = e.el !== "ether";
       fx.spawn("erupt", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick, scale: e.last ? 1.5 : 0.9 + e.n * 0.12, with: toned ? { big: e.last ? 1 : 0, hot: c.hot, mid: c.mid, deep: c.deep } : { big: e.last ? 1 : 0 } });
+      // 르네의 버스트는 검을 박은 자리에서 둘레로 퍼져 나간다: 같은 거리의 둘레에 다섯 기둥이 더 솟는다
+      if (!prima && !e.last) {
+        const r = Math.hypot(e.x - h.x, e.z - h.z), a0 = Math.atan2(e.x - h.x, e.z - h.z);
+        for (let k = 1; k < 6; k++) fx.spawn("erupt", new THREE.Vector3(h.x + Math.sin(a0 + (k * Math.PI) / 3) * r, h.y + 0.02, h.z + Math.cos(a0 + (k * Math.PI) / 3) * r), { seed: world.tick + k, scale: 0.8 + e.n * 0.1, with: { big: 0, hot: c.hot, mid: c.mid, deep: c.deep } });
+      }
       if (e.last) fx.spawn("explosions/plasma-explosion", new THREE.Vector3(e.x, h.y + 0.7, e.z), { seed: world.tick, scale: 1.7, with: toned ? { palette: ["#0a0c14", c.deep, c.deep, c.mid, c.mid, c.hot, "#ffffff"], accent: ["#0a0c14", c.deep, c.mid, c.hot, "#ffffff"] } : {} });
       chase.jolt(e.last ? 0.4 : 0.1, true);
       pad?.buzz(e.last ? 45 : 12);
@@ -375,7 +409,7 @@ function onEvents(events: Event[]): void {
       fx.spawn("explosions/plasma-explosion", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick + 7, scale: 1.2, with: { palette: PAL.fire } });
       toast(e.n > 1 ? `상태 폭발 ×${e.n}` : "상태 폭발");
     }
-    else if (e.kind === "swing" && e.move === "rush") (toast("수블리마티오", "skill"), fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.8 }));
+    else if (e.kind === "swing" && e.move === "rush") (toast(cast.rush, "skill"), fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.8 }));
     else if (e.kind === "swing" && e.move === "solve") toast("솔베", "skill");
     else if (e.kind === "swing" && e.move === "coagula" && world.shard) {
       // 되모으기: 박혀 있던 조각이 먼저 떠나, 내리긋는 순간에 손으로 돌아온다
@@ -397,7 +431,7 @@ function onEvents(events: Event[]): void {
       const a = hero;
       // 때가 다해 저절로 돌아올 때는 여기서 떠난다 (베며 돌아올 때는 휘두르기 시작할 때 이미 떠났다)
       if (!e.cut) fly(new THREE.Vector3(e.x0, 0.6, e.z0), () => a?.bladeAt()?.mid ?? feet().setY(h.y + 1), 0.22, e.el);
-      else (fx.spawn("summon", feet(), { seed: world.tick + 11, scale: 0.9, follow: () => a?.bladeAt()?.mid ?? feet() }), chase.jolt(0.14, true));
+      else (fx.spawn("summon", feet(), { with: aura(), seed: world.tick + 11, scale: 0.9, follow: () => a?.bladeAt()?.mid ?? feet() }), chase.jolt(0.14, true));
       unstuck?.();
       unstuck = null;
     } else if (e.kind === "armAscend") (toast(`무기 승급: ${ARM_STAGES[e.stage]}`), paintGrow());
@@ -426,9 +460,40 @@ function onEvents(events: Event[]): void {
       toast("흐트러짐!");
     } else if (e.kind === "swing" && e.move === "fatal" && hero) {
       const a = hero;
-      fx.spawn("summon", feet(), { seed: world.tick + 9, scale: 1.3, follow: () => a.bladeAt()?.mid ?? feet() });
-      toast("카푸트 모르투움", "skill");
-    } else if (e.kind === "swing" && e.move === "counter") toast("픽사티오", "skill");
+      fx.spawn("summon", feet(), { with: aura(), seed: world.tick + 9, scale: 1.3, follow: () => a.bladeAt()?.mid ?? feet() });
+      toast(cast.fatal, "skill");
+    } else if (e.kind === "swing" && e.move === "counter") toast(cast.counter, "skill");
+    else if (e.kind === "swing" && e.move === "chain") toast(cast.chain, "skill");
+    else if (e.kind === "swap") {
+      // 교대: 들어온 사람의 모델로 바꾸고, 선 자리에 그 사람의 속성의 빛이 인다
+      show();
+      const a = hero!, el = KITS[e.who].el;
+      a.summon();
+      fx.spawn("absorb", feet(), { seed: world.tick, scale: 1.1, with: tones(el), follow: () => a.root.position.clone() });
+      fx.spawn("dust-puff", feet(), { seed: world.tick + 1, scale: 0.8 });
+      chase.jolt(0.06, true);
+      slotsFor = "";
+      paintGrow();
+      if (!e.chain) toast(nameOf(e.who), e.guard ? "good" : "info");
+    } else if (e.kind === "charge" && hero) {
+      // 르네가 모으기 시작한다: 끌어 둔 검으로 흙빛이 모여든다
+      const a = hero;
+      coil?.();
+      coil = fx.spawn("arcane/spell-charge", feet(), { seed: world.tick, scale: 0.55, hold: true, with: { palette: palOf("earth") }, follow: () => a.bladeAt()?.mid ?? feet() });
+    } else if (e.kind === "flash" && hero) {
+      // 떼어야 할 때: 칼끝에서 번쩍인다
+      const a = hero;
+      fx.spawn("warn", a.bladeAt()?.tip ?? feet(), { seed: world.tick, scale: 0.8, with: { heavy: 0 }, follow: () => a.bladeAt()?.tip ?? feet() });
+    } else if (e.kind === "exact") (toast("정확!", "good"), chase.jolt(0.08, true));
+    else if (e.kind === "crack") fx.spawn("impacts/hit-spark", new THREE.Vector3(e.x, 0.95, e.z), { seed: world.tick + e.n, scale: 0.6, with: { palette: palOf("earth") } });
+    else if (e.kind === "shatter") {
+      // 균열이 터진다: 상대의 발밑에서 바위가 솟고 흙빛으로 터진다
+      fx.spawn("erupt", new THREE.Vector3(e.x, 0.02, e.z), { seed: world.tick + 3, scale: 0.8 + e.n * 0.1, with: { big: 0, ...tones("earth") } });
+      fx.spawn("explosions/plasma-explosion", new THREE.Vector3(e.x, 0.75, e.z), { seed: world.tick + 5, scale: 0.8 + e.n * 0.12, with: { palette: palOf("earth"), accent: ["#0a0c14", ELEMENTS.earth.deep, ELEMENTS.earth.mid, ELEMENTS.earth.hot, "#ffffff"] } });
+      if (e.dmg > 0) pop(String(e.dmg), new THREE.Vector3(e.x, 1.3, e.z), ELEMENTS.earth.mid, true);
+      chase.jolt(0.1 + e.n * 0.03, true);
+      toast(`균열 폭발 ×${e.n}`);
+    }
     else if (e.kind === "hurt") {
       pad?.buzz(40);
       fx.spawn("impacts/blunt-hit", new THREE.Vector3(e.x, 0.6 + h.y, e.z), { seed: world.tick, scale: 0.7 });
@@ -476,11 +541,18 @@ function pop(text: string, at: THREE.Vector3, color: string, big: boolean): void
 /** 스킬의 칸: 열리는 단계의 이름표(없으면 처음부터), 그림, 갈래, 이름, 쓰는 법, 설명, 만들어졌는가. */
 const BOOSTS = ["", "용해가 1.5배 오래 가고, 속성흔을 더 멀리서 끌어온다", "수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 두 배 오래 굳힌다", "카푸트 모르투움이 속성흔을 남기고, 프로이엑티오가 상태를 더 크게 터뜨리고, 흡수한 속성이 검에 깃든다"];
 const byId = (id: string) => document.getElementById(id)!;
-let slotsFor = -1;
+let slotsFor = "";
 function paintGrow(): void {
   if (!growEl.classList.contains("on")) return;
   const g = world.grow, me = heroStats(world), cap = STAGES[g.stage].cap, f = world.foes[0], them = foeStats(f?.level ?? 1), top = g.level >= cap, n = (v: number) => Math.round(v).toLocaleString("en-US");
-  byId("g-name").textContent = kind === "lifir" ? "리피르" : "리프";
+  const who = world.hero.who, cast = CAST[who], prima = who === "prima";
+  byId("g-name").textContent = nameOf();
+  byId("g-role").textContent = cast.role;
+  // 무기의 갈피: 든 사람의 무기. 무기의 레벨과 승급은 지금은 팀이 함께 쓴다 (르네의 무기는 아직 제 성장이 없다)
+  byId("g-armname").textContent = cast.arm;
+  byId("g-armkind").textContent = cast.armKind;
+  byId("g-armskill").style.display = prima ? "" : "none";
+  byId("g-armnone").style.display = prima ? "none" : "";
   byId("g-lv").textContent = `Lv.${g.level} / ${cap}`;
   byId("g-stage").textContent = STAGES[g.stage].name;
   (growEl.querySelector("aside .xp i") as HTMLElement).style.width = `${top ? 100 : (g.xp / xpNeed(g.level)) * 100}%`;
@@ -497,16 +569,16 @@ function paintGrow(): void {
   (byId("g-armascend") as HTMLButtonElement).disabled = !(topA && arm.stage < ARM_STAGES.length - 1);
   if (!byId("g-armpic").firstChild) byId("g-armpic").append(icon("weapon", 64));
   byId("g-def").textContent = n(me.def);
-  byId("g-stages").innerHTML = STAGES.map((q, k) => `<li class="${k === g.stage ? "now" : k < g.stage ? "done" : ""}"><b>${q.name}</b><span>최대 Lv.${q.cap}${k === g.stage ? " · 지금" : ""}</span><p>${BOOSTS[k] || "첫 단계"}${(Object.keys(UNLOCK) as (keyof typeof UNLOCK)[]).filter((u) => UNLOCK[u] === k && k > 0).map((u) => ` <i>새로 열림 · ${SKILLS.find((q2) => q2.slot === u)?.name ?? ""}</i>`).join("")}</p></li>`).join("");
+  byId("g-stages").innerHTML = STAGES.map((q, k) => `<li class="${k === g.stage ? "now" : k < g.stage ? "done" : ""}"><b>${q.name}</b><span>최대 Lv.${q.cap}${k === g.stage ? " · 지금" : ""}</span><p>${k === 0 ? "첫 단계" : prima ? BOOSTS[k] : "최대 레벨이 오른다 (르네의 승급 효과는 아직 정하지 않았다)"}${(Object.keys(UNLOCK) as (keyof typeof UNLOCK)[]).filter((u) => UNLOCK[u] === k && k > 0).map((u) => ` <i>새로 열림 · ${cast.skills.find((q2) => q2.slot === u)?.name ?? ""}</i>`).join("")}</p></li>`).join("");
   // 스킬의 목록은 단계가 바뀔 때만 다시 짠다 (그림을 다시 그리지 않게)
-  if (slotsFor !== g.stage) {
-    slotsFor = g.stage;
+  if (slotsFor !== `${who}${g.stage}`) {
+    slotsFor = `${who}${g.stage}`;
     const list = byId("g-slots");
-    list.innerHTML = SKILLS.map((q) => {
+    list.innerHTML = (prima ? "" : `<li class="memo">르네의 스킬 이름과 수치는 모두 임시다. 연계 스킬의 동작과 스킬의 그림은 프리마의 것을 빌려 쓰고 있다.</li>`) + cast.skills.map((q) => {
       const open = q.slot ? unlocked(g.stage, q.slot) : true, state = !q.made ? "아직 만들지 않았다" : open ? "" : `${STAGES[UNLOCK[q.slot!]].name}에서 열린다`;
       return `<li class="${open && q.made ? "" : "off"}"><div class="pic"></div><div class="head"><b>${q.name}</b><em>${q.kind}</em>${tagsOf(q.tags)}<span class="state">${state}</span><span class="how">${q.keys.map((k) => `<kbd>${k}</kbd>`).join("+")}</span></div><div class="desc">${q.sum}</div>${rowsOf(q.rows(g.stage))}</li>`;
     }).join("");
-    [...list.children].forEach((li, k) => li.querySelector(".pic")!.append(icon(SKILLS[k].ico, 48)));
+    [...list.querySelectorAll(".pic")].forEach((pic, k) => pic.append(icon(cast.skills[k].ico, 48)));
     byId("g-armsteps").innerHTML = ARM_STEPS.map((q) => `<li><b>${q.name}</b><span class="desc">${q.sum}</span>${rowsOf(q.rows())}</li>`).join("");
     byId("g-armcommon").innerHTML = rowsOf(ARM_COMMON());
   }
@@ -568,7 +640,9 @@ function camBlocks(): typeof world.blocks {
 }
 function tick(input: Input): void {
   const events = step(world, input);
-  if (hero) ((hero.tint = BOOST.infuse(world.grow.stage) > 0 ? world.hero.infuse : null), (hero.replica = world.shard !== null), world.shard && (hero.replicaTone = world.shard.el));
+  if (hero) ((hero.tint = BOOST.infuse(world.grow.stage) > 0 ? world.hero.infuse : null), (hero.replica = world.hero.who === "prima" && world.shard !== null), world.shard && (hero.replicaTone = world.shard.el));
+  // 모으기를 그만두면(휘두르거나, 대시하거나, 맞으면) 모이던 빛을 거둔다
+  if (coil && world.hero.mode !== "charge") (coil(), (coil = null));
   hero?.tick(world.hero);
   world.foes.forEach((f, k) => foes[k]?.tick(f));
   onEvents(events);
@@ -641,15 +715,24 @@ function draw(dt: number, alpha: number): void {
   pad?.door(hint ? (door!.to ? "들어가기" : "살펴보기") : "");
   if (outdoor) paintMap();
   // 화면 위의 표시에 지금의 상태를 넘긴다
-  const me = heroStats(world), g = world.grow, hb = world.hero.buffs, on = (Object.keys(hb) as Element[]).filter((el) => hb[el] > 0), tone = world.hero.infuse && on.includes(world.hero.infuse) ? world.hero.infuse : (on[0] ?? "ether");
+  const me = heroStats(world), g = world.grow, hb = world.hero.buffs, on = (Object.keys(hb) as Element[]).filter((el) => hb[el] > 0), who = world.hero.who, kit = KITS[who], cast = CAST[who];
+  // 버스트가 따를 속성: 프리마는 지닌 속성(없으면 에테르), 다른 사람은 제 속성
+  const tone = who !== "prima" ? kit.el : world.hero.infuse && on.includes(world.hero.infuse) ? world.hero.infuse : (on[0] ?? "ether");
+  // 지금 교대하면 연계 스킬이 나가는가: 흐트러뜨린 직후이고, 흐트러진 상대가 닿을 거리에 있고, 부를 사람이 있다
+  const mate = world.team.findIndex((q) => q !== who), chainTo = !outdoor && world.chainOk > 0 && world.swapCool === 0 && mate >= 0 && fatalTarget(world) ? { key: String(mate + 1), name: CAST[world.team[mate]].chain } : null;
   const aimed = targets(world)[world.lock], aimFoe = aimed && world.foes.includes(aimed as never) ? (aimed as (typeof world.foes)[number]) : null, fatal = fatalTarget(world);
   hud.paint({
     peace: outdoor,
     place: outdoor ? placeAt(world.hero.x, world.hero.z) : "훈련장",
     region: outdoor ? "위그드라실 본부 지구" : "위그드라실 본부 · 훈련동",
     clock: world.clock,
-    name: kind === "lifir" ? "리피르" : "리프",
+    name: nameOf(),
     level: g.level,
+    names: { skill1: cast.skill1, skill2: cast.skill2, burst: tone === "ether" || who !== "prima" ? cast.burst : `${cast.burst} · ${ELEMENTS[tone].name}`, fatal: cast.fatal, counter: cast.counter },
+    party: world.team.map((q, k) => ({ id: q, key: String(k + 1), name: nameOf(q), hp: q === who ? world.hero.hp / me.hp : (world.bench[q]?.hp ?? heroStats(world, q).hp) / heroStats(world, q).hp, on: q === who, el: KITS[q].el })),
+    swapWait: world.swapCool / SWAP.cool,
+    charge: world.hero.mode === "charge" ? { v: world.hero.t / RENE.HEAVY.hold, from: (RENE.HEAVY.flash - RENE.HEAVY.window) / RENE.HEAVY.hold, to: (RENE.HEAVY.flash + RENE.HEAVY.window) / RENE.HEAVY.hold } : null,
+    chain: chainTo,
     stage: STAGES[g.stage].name,
     xp: g.level >= STAGES[g.stage].cap ? 1 : g.xp / xpNeed(g.level),
     hp: world.hero.hp,
@@ -658,13 +741,13 @@ function draw(dt: number, alpha: number): void {
     tone,
     buffs: on.map((el) => ({ el, left: hb[el] * DT, of: TRACE.buff * DT, infused: BOOST.infuse(g.stage) > 0 && world.hero.infuse === el })),
     dash: { have: world.hero.dashes, max: DASH.charges, fill: 1 - Math.max(0, world.hero.dashFill) / DASH.fill },
-    skill1: { left: world.hero.cool * DT, of: SKILL.cool * DT },
-    skill2: { left: world.hero.cool2 * DT, of: TRANS.cool * DT, locked: has2 ? null : STAGES[UNLOCK.skill2].name },
-    weapon: { left: world.hero.cool3 * DT, of: SOLVE.cool * DT, out: world.shard ? world.shard.life / SOLVE.stay : -1 },
+    skill1: { left: world.hero.cool * DT, of: kit.skill.cool * DT },
+    skill2: { left: world.hero.cool2 * DT, of: kit.trans.cool * DT, locked: has2 ? null : STAGES[UNLOCK.skill2].name },
+    weapon: who === "prima" ? { left: world.hero.cool3 * DT, of: SOLVE.cool * DT, out: world.shard ? world.shard.life / SOLVE.stay : -1 } : null,
     counter: world.hero.counter > 0,
     fatal: fatal !== null,
     door: hint ? { text: hint, open: !!door!.to } : null,
-    target: !aimed ? null : aimFoe ? { name: "훈련 기계", level: aimFoe.level, hp: aimFoe.hp, hpMax: foeStats(aimFoe.level).hp, poise: aimFoe.mode === "broken" ? 1 - aimFoe.t / FOE.broken : aimFoe.poise / FOE.poise, broken: aimFoe.mode === "broken", stun: aimFoe.mode === "stun", melt: aimFoe.melt * DT, note: "" } : { name: "허수아비", level: 0, hp: 0, hpMax: 0, poise: 0, broken: false, stun: false, melt: 0, note: `맞은 횟수 ${(aimed as { hits?: number }).hits ?? 0}` },
+    target: !aimed ? null : aimFoe ? { name: "훈련 기계", level: aimFoe.level, hp: aimFoe.hp, hpMax: foeStats(aimFoe.level).hp, poise: aimFoe.mode === "broken" ? 1 - aimFoe.t / (FOE.broken + aimFoe.hold) : aimFoe.poise / FOE.poise, broken: aimFoe.mode === "broken", stun: aimFoe.mode === "stun", melt: aimFoe.melt * DT, crack: aimFoe.crack, note: "" } : { name: "허수아비", level: 0, hp: 0, hpMax: 0, poise: 0, broken: false, stun: false, melt: 0, crack: 0, note: `맞은 횟수 ${(aimed as { hits?: number }).hits ?? 0}` },
     hits,
   }, performance.now() / 1000);
   const f = world.foes[0], fa = foes[0];
@@ -678,10 +761,13 @@ function draw(dt: number, alpha: number): void {
       foeLv.textContent = `Lv.${f.level}`;
       // 강인도: 흐트러진 동안에는 남은 시간이 줄어든다
       const broken = f.mode === "broken";
-      poiseFill.style.width = `${(broken ? 1 - f.t / FOE.broken : f.poise / FOE.poise) * 100}%`;
+      poiseFill.style.width = `${(broken ? 1 - f.t / (FOE.broken + f.hold) : f.poise / FOE.poise) * 100}%`;
+      // 균열: 쌓인 만큼 마름모가 켜진다
+      foeEl.classList.toggle("cracked", f.crack > 0);
+      [...crackEl.children].forEach((c, k) => c.classList.toggle("on", k < f.crack));
       foeEl.classList.toggle("stun", f.mode === "stun");
       foeEl.classList.toggle("broken", broken);
-      tagEl.textContent = broken ? (fatalTarget(world) === f ? "흐트러짐 · F 카푸트 모르투움" : "흐트러짐") : f.melt > 0 ? `용해 ${(f.melt * DT).toFixed(0)}초` : "";
+      tagEl.textContent = broken ? (fatalTarget(world) === f ? `흐트러짐 · F ${CAST[world.hero.who].fatal}` : "흐트러짐") : f.melt > 0 ? `용해 ${(f.melt * DT).toFixed(0)}초` : "";
       foeEl.classList.toggle("melt", !broken && f.melt > 0);
     }
   }
@@ -736,7 +822,7 @@ void ready.then(() => {
   for (const b of buttons) {
     b.disabled = false;
     b.addEventListener("click", () => {
-      pick(b.dataset.kind as Kind);
+      pick(b.dataset.kind as Prima);
       start.classList.add("gone");
       grab();
     });

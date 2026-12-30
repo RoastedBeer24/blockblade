@@ -1,4 +1,4 @@
-import type { Element } from "./types";
+import type { Element, Who } from "./types";
 
 // 전투의 숫자. 동작(src/art/model/arts.ts)이 공격의 길이와 닿는 순간을 여기서 읽으므로, 바꾸면 모델을 다시 뽑는다.
 
@@ -143,3 +143,28 @@ export const CLOSE = { keep: 0.8, slam: 1.06, more: 1.5, far: 2.1 };
 export const DAY_MINUTES = 72, DAWN = 9, STEP_UP = 0.3, TURNBACK = 120;
 /** 주인공의 몸통 반지름, 미리 누른 조작을 기억하는 틱, 베기의 뒷동작을 걸음으로 끊을 수 있는 때 (이어 갈 수 있는 때에서 몇 틱 뒤). */
 export const BODY = 0.2, BUFFER = 8, WALK_OUT = 3;
+
+/** 균열 (르네): 르네의 묵직한 타격과 스킬이 상대에게 쌓는다. max까지 쌓이고 life틱 동안 더 쌓이지 않으면 사라진다.
+ *  쌓인 하나마다 강인도가 per만큼 더 깎인다 (누가 때려도). 흐트러지는 순간 모두 터져 하나에 세기 burst의 흙 피해를 주고, 흐트러진 시간이 stay틱씩 는다.
+ *  르네의 버스트는 마지막에 남은 균열을 모두 터뜨려 하나에 pop만큼 더 아프다. */
+export const CRACK = { max: 5, per: 0.12, burst: 12, stay: 24, life: 360, pop: 0.15 };
+/** 교대: 다시 교대하기까지의 틱, 흐트러뜨린 뒤 교대하면 연계 스킬이 나가는 틱, 들어온 직후 맞지 않는 틱. */
+export const SWAP = { cool: 36, chain: 110, safe: 14 };
+/** 캐릭터의 기술 한 벌. chain은 연계 스킬(교대해 들어오며 치는 공격)이고 chainAs는 그 동작으로 쓰는 것의 이름이다 (연계 스킬의 제 동작은 아직 없다). */
+export interface Kit {
+  el: Element;
+  combo: Blow[];
+  heavy: Blow;
+  skill: Blow & { cool: number };
+  rush: Blow;
+  counter: Blow & { window: number };
+  fatal: Blow & { range: number };
+  trans: Blow & { cool: number };
+  burst: Blow;
+  chain: Blow;
+  chainAs: string;
+}
+export const KITS: Record<Who, Kit> = {
+  prima: { el: "ether", combo: COMBO, heavy: HEAVY, skill: SKILL, rush: RUSH, counter: COUNTER, fatal: FATAL, trans: TRANS, burst: BURST, chain: { ...COMBO[3], stop: 7, el: "ether", dmg: [36], poise: [14] }, chainAs: "attack4" },
+  rene: { el: "earth", combo: RENE.COMBO, heavy: RENE.HEAVY, skill: RENE.SKILL, rush: RENE.RUSH, counter: RENE.COUNTER, fatal: RENE.FATAL, trans: RENE.TRANS, burst: RENE.BURST, chain: { ...RENE.COMBO[2], stop: 8, el: "earth", dmg: [40], poise: [30] }, chainAs: "attack3" },
+};

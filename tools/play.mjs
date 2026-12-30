@@ -94,6 +94,26 @@ const SCENES = [
   { name: "district-dorms", kind: "lifir", look: [Math.PI, 0.2, 9], js: "g.go('district', -24.25, 15, Math.PI); g.clock(16.5)", run: [[2, {}, true]] },
   { name: "hall-exit", kind: "lifir", look: [Math.PI, 0.2, 5.4], at: [0, 8.6, Math.PI], run: [[2, {}, true]] },
   { name: "wide", kind: "lif", look: [0.9, 0.5, 7], at: [3, 3], run: [[6, {}, true]] },
+  // ---- 르네 (교대로 불러 낸다). 화면의 표시, 이어 베기, 모으는 강공격, 스킬, 균열, 교대
+  { name: "rene-stand", kind: "lifir", js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; ", run: [[20, {}, true]] },
+  { name: "rene-combo", kind: "lifir", look: [1.1, 0.18, 4.8], at: [0, 1.2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; ", run: [[1, HIT], ...every(5, 24, HIT)] },
+  { name: "rene-combo-back", kind: "lifir", look: [0, 0.24, 5], at: [0, 1.2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; ", run: [[1, HIT], ...every(5, 24, HIT)] },
+  { name: "rene-heavy", kind: "lifir", look: [1.1, 0.18, 4.8], at: [0, 1.6], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; ", run: [[1, { heavy: true, heavyHeld: true }], ...every(6, 4, { heavyHeld: true }), ...every(2, 8), ...every(4, 3)] },
+  { name: "rene-charge", kind: "lifir", at: [0, 1.6], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; ", run: [[1, { heavy: true, heavyHeld: true }], [23, { heavyHeld: true }, true]] },
+  { name: "rene-skill", kind: "lifir", look: [0.25, 0.2, 5.4], at: [5.6, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 })", run: [[1, { skill: true }], ...every(4, 5), ...every(2, 4), ...every(5, 3)] },
+  { name: "rene-trans", kind: "lifir", look: [0.12, 0.22, 6.6], at: [2.6, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 })", run: [[1, { skill2: true }], ...every(4, 12)] },
+  { name: "rene-burst", kind: "lifir", look: [0.2, 0.24, 6.8], at: [5.4, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 }); g.world.hero.burst = 100; Object.assign(g.world.foes[0], { crack: 4, crackT: 9999 })", run: [[1, { burst: true }], ...every(8, 12)] },
+  { name: "rene-rush", kind: "lifir", look: [0.3, 0.2, 5.4], at: [4.2, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 })", run: [[1, { dodge: true, mx: 1 }], [3, { mx: 1 }], [1, { ...HIT, mx: 1 }, true], ...every(2, 11)] },
+  // 균열을 넷 쌓아 둔 기계의 강인도를 다 깎는다: 흐트러지며 균열이 터지고, 치명 스킬로 잇는다
+  { name: "rene-fatal", kind: "lifir", look: [0.25, 0.22, 5.6], at: [5.8, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999, poise: 5, crack: 4, crackT: 9999 })", run: [[1, HIT], [9, HIT, true], [2, {}, true], [3, {}, true], [1, { fatal: true }], ...every(7, 12)] },
+  { name: "rene-cracks", kind: "lifir", at: [5.6, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 }); Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999 }); g.lock(0)", run: [[1, { skill: true }], [22, {}], [1, { heavy: true }], [30, {}, true]] },
+  // 프리마가 흐트러뜨린 직후에 르네를 부른다: 연계 스킬로 들어온다
+  { name: "swap-chain", kind: "lifir", look: [0.25, 0.22, 5.6], at: [6.0, -2, -Math.PI / 2], js: "g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999, poise: 5 })", run: [[1, HIT], [8, HIT, true], [1, { swap: 2 }, true], ...every(2, 7), ...every(4, 3)] },
+  { name: "swap-chain-hud", kind: "lifir", at: [6.0, -2, -Math.PI / 2], js: "g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999, poise: 5 })", run: [[1, HIT], [14, {}, true]] },
+  // 기계의 공격이 닿기 직전에 르네를 부른다: 받아치며 들어온다
+  { name: "swap-guard", kind: "lifir", look: [0, 0.18, 4.8], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 6, {}, true], [3, {}, true], [1, { swap: 2 }, true], [1, {}, true], [1, {}, true], [2, {}, true], [4, {}, true], [1, HIT], [8, {}, true], [8, {}, true]] },
+  { name: "rene-sheet", kind: "lifir", js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.panel()", run: [[2, {}, true]] },
+  { name: "rene-run", kind: "lifir", look: [1.3, 0.16, 4], at: [3, 4], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; ", run: [[16, { ...FWD, run: true }], ...every(2, 6, { ...FWD, run: true })] },
 ];
 
 const server = await createServer({ server: { port: Number(process.env.SHOT_PORT ?? 4190), strictPort: false }, logLevel: "error" });

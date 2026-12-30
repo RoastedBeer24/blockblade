@@ -17,7 +17,7 @@
         <aside>
           <canvas id="face2" width="384" height="384"></canvas>
           <h2 id="g-name"></h2>
-          <p class="role">프리마 · 에테르 · 롱소드 마테리아</p>
+          <p class="role" id="g-role">프리마 · 에테르 · 롱소드 마테리아</p>
           <div class="lvl"><b id="g-lv"></b><span id="g-stage"></span></div>
           <div class="xp"><i></i></div>
           <p id="g-next" class="note"></p>
@@ -40,15 +40,18 @@
           <section data-page="arm">
             <div class="armhead">
               <div class="pic" id="g-armpic"></div>
-              <div class="armname"><b>마테리아</b><span>롱소드 · 직검 · 프리마의 전용 무기</span></div>
+              <div class="armname"><b id="g-armname">마테리아</b><span id="g-armkind">롱소드 · 직검 · 프리마의 전용 무기</span></div>
               <div class="lvl"><b id="g-armlv"></b><span id="g-armstage"></span></div>
             </div>
             <ul class="stats"><li><span>무기 공격력</span><b id="g-armatk"></b></li></ul>
+            <p class="note" id="g-armnone">플랑베르주의 무기 스킬은 아직 정하지 않았다. 무기의 레벨과 승급은 지금은 마테리아와 함께 쓴다 (임시).</p>
+            <div id="g-armskill">
             <p class="note">무기 스킬은 무기에 달려 있다. 직검을 쓰는 누구든 이 무기를 들면 같은 스킬을 쓴다.</p>
             <h3>무기 스킬 · 솔베 에트 코아굴라 <kbd>Alt</kbd>+<kbd>우클릭</kbd><span class="tag t-ether">에테르 피해</span><span class="tag t-held">깃든 속성으로 바뀜</span></h3>
             <p class="note">피해의 속성은 든 사람의 속성이다 (프리마는 에테르). 검에 속성이 깃들어 있으면 그 속성이 된다.</p>
             <ol class="steps" id="g-armsteps"></ol>
             <div id="g-armcommon"></div>
+            </div>
             <h3>무기의 승급</h3>
             <ol id="g-armstages" class="track flat"></ol>
             <p class="row"><button data-act="arm-ascend" id="g-armascend">무기 승급</button><span class="note">최대 레벨에 닿으면 승급할 수 있다. 무기의 승급은 최대 레벨만 올린다. 재료는 아직 정해지지 않았다.</span></p>
@@ -84,7 +87,7 @@
         <button data-kind="lif"><canvas width="192" height="192"></canvas><b>리프</b><span>프리마</span></button>
       </div>
       <p id="loading">모델을 읽는 중…</p>
-      <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 <i></i> <kbd>좌클릭</kbd> 베기 <i></i> <kbd>우클릭</kbd> 받아치기 <i></i> <kbd>E</kbd> <kbd>G</kbd> <kbd>R</kbd> 스킬 <i></i> <kbd>H</kbd> 도움말</p>
+      <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 <i></i> <kbd>좌클릭</kbd> 베기 <i></i> <kbd>우클릭</kbd> 받아치기 <i></i> <kbd>E</kbd> <kbd>G</kbd> <kbd>R</kbd> 스킬 <i></i> <kbd>1</kbd> <kbd>2</kbd> 교대 <i></i> <kbd>H</kbd> 도움말</p>
       <p id="tips">왼쪽 아래를 누른 채 밀면 걷고, 끝까지 밀면 달린다 · 화면을 끌어 둘러보고, 두 손가락으로 거리를 바꾼다<br />표적은 짧게 누르면 고정, 길게 누르면 해제 · 치명 단추는 상대가 흐트러졌을 때 나타난다</p>
       <p id="turn">가로로 돌리면 더 넓게 보인다</p>
     </div>

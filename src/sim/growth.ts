@@ -1,7 +1,7 @@
 // 성장: 레벨, 승급, 능력치, 승급으로 열리고 강해지는 것. 구조는 docs/character/structure.md에 있다.
 // 숫자는 임시다 (사용자가 "적절히"라고 맡겼다).
 
-import type { World } from "./types";
+import type { Who, World } from "./types";
 
 /** 승급의 단계. 처음은 니그레도이고, 단계마다 최대 레벨이 10씩 오른다. */
 export const STAGES = [
@@ -31,8 +31,11 @@ export const ARM_STAGES = ["처음", "1차 승급", "2차 승급", "3차 승급"
 export const armCap = (stage: number): number => STAGES[Math.max(0, Math.min(STAGES.length - 1, stage))].cap;
 /** 무기 마테리아가 더하는 공격력. */
 export const armAtk = (level: number, stage: number): number => grown({ hp: 0, atk: PRIMA.atk * ARM_SHARE, def: 0 }, level, stage).atk;
-export const heroStats = (w: World): Stats => {
-  const s = grown({ ...PRIMA, atk: PRIMA.atk * (1 - ARM_SHARE) }, w.grow.level, w.grow.stage), arm = w.arm ?? { level: 1, stage: 0 };
+/** 1레벨의 능력치 (캐릭터마다). 르네는 프리마보다 단단하고 공격력이 조금 낮다 (임시). */
+export const BASE: Record<Who, Stats> = { prima: PRIMA, rene: { hp: 1150, atk: 94, def: 76 } };
+/** 나와 있는 캐릭터의 능력치 (who를 주면 그 캐릭터의 것). 레벨과 무기의 성장은 지금은 팀이 함께 쓴다. */
+export const heroStats = (w: World, who: Who = w.hero?.who ?? "prima"): Stats => {
+  const base = BASE[who], s = grown({ ...base, atk: base.atk * (1 - ARM_SHARE) }, w.grow.level, w.grow.stage), arm = w.arm ?? { level: 1, stage: 0 };
   return { ...s, atk: s.atk + armAtk(arm.level, arm.stage) };
 };
 export const foeStats = (level: number): Stats => grown(SPARBOT, level);

@@ -49,6 +49,7 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 .c-broken { background: var(--ether); }
 .c-stun { background: #c8d2e0; }
 .c-melt { background: #ff8a3a; }
+.c-crack { background: #d0a060; }
 .thp, #me .hp { position: relative; height: 1.25em; background: #05080e; border: 1px solid var(--line); border-radius: 0.2em; overflow: hidden; }
 .thp i, #me .hp i { position: absolute; left: 0; top: 0; bottom: 0; }
 .thp .lag, #me .hp .lag { width: calc(var(--lag, 100) * 1%); background: #ffffffc0; }
@@ -180,7 +181,39 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 .pips i.on { background: var(--ether); box-shadow: 0 0 0 1px #05080e, 0 0 0.4em var(--ether); }
 .slot[data-slot="dash"]::after { content: ""; position: absolute; left: 0.3em; bottom: 0.3em; height: 0.2em; width: calc((100% - 0.6em) * var(--n, 0) / 100); background: var(--ether); border-radius: 0.1em; }
 #hud.peace .slot:not([data-slot="dash"]), #hud.peace .basics span:not(:nth-child(4)) { display: none; }
-#hud.peace #target, #hud.peace #foehp { display: none !important; }
+#hud.peace #target, #hud.peace #foehp, #hud.peace #charge, #hud.peace .mate .mhp { display: none !important; }
+/* 균열: 기계의 체력 띠 아래에 쌓인 만큼 호박색 마름모가 켜진다 */
+#foehp > u { position: absolute; left: 0; right: 0; top: 1.35em; display: none; justify-content: center; gap: 0.3em; text-decoration: none; }
+#foehp.cracked > u { display: flex; }
+#foehp > u > i { width: 0.5em; height: 0.5em; transform: rotate(45deg); background: #05080e; box-shadow: 0 0 0 1px #6a4420; }
+#foehp > u > i.on { background: #ffd08a; box-shadow: 0 0 0 1px #05080e, 0 0 0.45em #d0a060; }
+/* 강공격을 모으는 띠 */
+#charge { position: absolute; left: 50%; bottom: 17.5%; width: 15em; height: 0.7em; margin-left: -7.5em; display: none; background: #05080e; border: 1px solid var(--edge); border-radius: 0.2em; box-shadow: 0 0 0 1px #05080e, 0 0.3em 1em #00000070; }
+#charge.on { display: block; }
+#charge i { position: absolute; top: 0; bottom: 0; }
+#charge .zone { left: calc(var(--a, 0) * 1%); width: calc(var(--z, 0) * 1%); background: #ffd08a66; box-shadow: inset 0 0 0 1px #ffd08a; }
+#charge .fill { left: 0; width: calc(var(--v, 0) * 1%); background: linear-gradient(#f4f6fa, #b9c2d2); border-radius: 0.15em 0 0 0.15em; opacity: 0.9; }
+#charge.hit .fill { background: linear-gradient(#fff6dc, #ffc45c); }
+#charge.hit { border-color: var(--gold); box-shadow: 0 0 0 1px #05080e, 0 0 0.9em #f2cf7a; }
+#charge span { position: absolute; left: 0; right: 0; top: 1.1em; text-align: center; font-size: 0.8125em; font-weight: 700; color: var(--ink); text-shadow: var(--ol); }
+#charge.hit span { color: var(--gold); }
+.prompt.chain { border-color: var(--gold); animation: glow 0.6s ease-in-out infinite alternate; --c: #f2cf7a; }
+.prompt.chain b { color: var(--gold); }
+.slot.none { display: none; }
+/* 팀: 내 칸의 오른쪽에 나란히 선다 */
+#me .mine { display: flex; align-items: flex-end; gap: 0.6em; }
+#me .party { display: flex; gap: 0.5em; }
+.mate { position: relative; width: 3.6em; padding: 0.2em 0.2em 0.3em; background: var(--plate); border: 1px solid var(--line); border-radius: 0.375em; box-shadow: 0 0 0 1px #05080e, 0 0.3em 1em #00000070; text-align: center; overflow: hidden; }
+.mate canvas { display: block; width: 3.2em; height: 3.2em; border-radius: 0.25em; background: radial-gradient(circle at 50% 35%, #26324c, #0a0f1a); filter: saturate(0.7) brightness(0.8); }
+.mate kbd { position: absolute; left: 0.2em; top: 0.2em; font-size: 0.72em; }
+.mate b { display: block; margin-top: 0.2em; font-size: 0.75em; font-weight: 700; color: var(--dim); white-space: nowrap; }
+.mate .mhp { display: block; height: 0.22em; margin-top: 0.2em; background: #05080e; border-radius: 0.2em; overflow: hidden; }
+.mate .mhp i { display: block; height: 100%; width: calc(var(--v, 100) * 1%); background: #3fc878; }
+.mate.low .mhp i { background: #e0443a; }
+.mate u { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--w, 0) * 1%); background: #05080ea8; pointer-events: none; }
+.mate.on { border-color: var(--c); box-shadow: 0 0 0 1px #05080e, 0 0 0.7em var(--c); }
+.mate.on canvas { filter: none; }
+.mate.on b { color: var(--ink); }
 
 /* ---- 도움말 (H) */
 #help { position: fixed; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; background: #05080e99; pointer-events: none; }
@@ -382,3 +415,5 @@ body.touch #side { top: calc(env(safe-area-inset-top, 0px) + 54px); right: calc(
 body.touch #prompts kbd, body.touch #prompts canvas { display: none; }
 body.touch .sheet { grid-template-columns: 1fr; height: 92dvh; overflow: auto; }
 body.touch .sheet aside { display: none; }
+
+#g-slots li.memo { display: block; padding: 0.5em 0.8em; font-size: 0.875em; color: var(--dim); border: 1px dashed var(--line); border-radius: 0.375em; background: none; }

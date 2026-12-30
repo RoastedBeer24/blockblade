@@ -3,7 +3,7 @@ import { ascend, ascendArm, createWorld, doorNear, gainXp, setArmLevel, setFoeLe
 import { ENTER, EXIT } from "../src/sim/arena";
 import { ARRIVE, BENCHES, BUILDINGS, CROWN, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, HX, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, STREET, TERRACE, TREES } from "../src/sim/district";
 import { armAtk, armCap, damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
-import { BODY, BUFF, BURST, COMBO, COUNTER, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, SKILL, SOLVE, TRACE, TRANS } from "../src/sim/rules";
+import { BODY, BUFF, BURST, COMBO, COUNTER, CRACK, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, RENE, SKILL, SOLVE, SWAP, TRACE, TRANS } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Element, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -908,6 +908,160 @@ describe("본부 지구", () => {
   });
 });
 
+describe("교대와 르네", () => {
+  /** 기계 앞에 선다. 기계는 가만히 있게 해 둔다 (rest가 길다). */
+  const near = (who: "prima" | "rene" = "rene") => {
+    const w = createWorld(), f = w.foes[0];
+    w.dummies = [];
+    Object.assign(w.hero, { x: f.x - 1.6, z: f.z, yaw: -Math.PI / 2, safe: 99999 });
+    Object.assign(f, { mode: "idle", rest: 99999 });
+    w.traceGap.earth = w.traceGap.ether = 99999;
+    if (who === "rene") step(w, { ...NO_INPUT, swap: 2 });
+    w.swapCool = 0;
+    return { w, f };
+  };
+  it("숫자 글쇠로 그 자리의 사람이 나오고, 물러난 사람의 체력과 스킬 시간은 간직된다", () => {
+    const w = createWorld(), h = w.hero;
+    Object.assign(h, { hp: 300, cool: 200, burst: 40 });
+    const ev = step(w, { ...NO_INPUT, swap: 2 });
+    expect(ev.find((e) => e.kind === "swap")).toMatchObject({ who: "rene", from: "prima", chain: false, guard: false });
+    expect(h.who).toBe("rene");
+    expect(h.hp).toBe(heroStats(w, "rene").hp);
+    expect(h.cool).toBe(0);
+    expect(h.burst).toBe(0);
+    // 같은 사람을 다시 부르거나, 빈 자리를 부르거나, 쉬는 시간 안에 부르면 바뀌지 않는다
+    expect(run(w, 3, { swap: 1 }).some((e) => e.kind === "swap")).toBe(false);
+    run(w, SWAP.cool);
+    expect(step(w, { ...NO_INPUT, swap: 2 }).some((e) => e.kind === "swap")).toBe(false);
+    expect(step(w, { ...NO_INPUT, swap: 3 }).some((e) => e.kind === "swap")).toBe(false);
+    expect(step(w, { ...NO_INPUT, swap: 1 }).some((e) => e.kind === "swap")).toBe(true);
+    expect(h.who).toBe("prima");
+    expect(h.hp).toBe(300);
+    expect(h.burst).toBe(40);
+    // 물러나 있는 동안에도 스킬은 다시 차올랐다
+    expect(h.cool).toBeLessThan(200 - SWAP.cool);
+    expect(h.cool).toBeGreaterThan(200 - SWAP.cool - 10);
+  });
+  it("르네의 능력치와 기본기는 르네의 것이다: 네 번을 잇고, 무기 스킬은 없다", () => {
+    const { w, f } = near();
+    expect(heroStats(w).hp).toBeGreaterThan(heroStats(w, "prima").hp);
+    const hp = f.hp, ev = run(w, 200, { attack: true });
+    const swings = ev.filter((e) => e.kind === "swing") as { n: number }[];
+    expect(swings.slice(0, 5).map((e) => e.n)).toEqual([0, 1, 2, 3, 0]);
+    const first = ev.find((e) => e.kind === "hit") as { dmg: number };
+    expect(first.dmg).toBe(damage(RENE.COMBO[0].dmg[0], heroStats(w).atk, foeStats(1).def, 1));
+    expect(f.hp).toBeLessThan(hp);
+    expect(run(w, 5, { weapon: true }).some((e) => e.kind === "swing" && e.move === "solve")).toBe(false);
+  });
+  it("르네의 강공격은 누르는 동안 모으고, 번쩍일 때 떼면 강인도를 더 깎고 균열을 둘 쌓는다", () => {
+    const blow = (hold: number) => {
+      const { w, f } = near();
+      const ev = [...step(w, { ...NO_INPUT, heavy: true, heavyHeld: true }), ...run(w, hold - 1, { heavyHeld: true }), ...run(w, RENE.HEAVY.len)];
+      return { w, f, ev };
+    };
+    // 곧바로 떼면 조금 모으다 나간다
+    const quick = blow(1);
+    expect(quick.ev.some((e) => e.kind === "charge")).toBe(true);
+    expect(quick.ev.some((e) => e.kind === "exact")).toBe(false);
+    expect(quick.ev.find((e) => e.kind === "hit")).toMatchObject({ move: "heavy", heavy: true });
+    expect(quick.f.crack).toBe(1);
+    // 번쩍이는 때에 떼면 때를 맞춘 일격이다
+    const exact = blow(RENE.HEAVY.flash);
+    expect(exact.ev.some((e) => e.kind === "flash")).toBe(true);
+    expect(exact.ev.some((e) => e.kind === "exact")).toBe(true);
+    expect(exact.f.crack).toBe(2);
+    expect(FOE.poise - exact.f.poise).toBeCloseTo((FOE.poise - quick.f.poise) * RENE.HEAVY.exact, 3);
+    // 끝까지 누르고 있으면 저절로 나가고, 때를 놓친 것이다
+    const late = blow(RENE.HEAVY.hold + 5);
+    expect(late.ev.some((e) => e.kind === "exact")).toBe(false);
+    expect(late.ev.some((e) => e.kind === "hit")).toBe(true);
+    // 모으는 중에도 대시로 빠진다
+    const { w } = near();
+    run(w, 6, { heavy: true, heavyHeld: true });
+    expect(w.hero.mode).toBe("charge");
+    expect(step(w, { ...NO_INPUT, heavyHeld: true, dodge: true }).some((e) => e.kind === "dash")).toBe(true);
+  });
+  it("균열이 쌓인 상대는 강인도가 더 깎이고, 흐트러질 때 균열이 터져 피해를 주고 흐트러진 시간을 늘린다", () => {
+    const { w, f } = near();
+    f.crack = 3;
+    f.crackT = CRACK.life;
+    const before = f.poise;
+    run(w, RENE.COMBO[0].len, { attack: true });
+    expect(before - f.poise).toBeCloseTo(RENE.COMBO[0].poise[0] * (1 + CRACK.per * 3), 3);
+    // 가벼운 베기는 균열을 쌓지 않는다
+    expect(f.crack).toBe(3);
+    f.poise = 1;
+    const hp = f.hp, ev = run(w, RENE.COMBO[1].len, { attack: true });
+    const pop = ev.find((e) => e.kind === "shatter") as { n: number; dmg: number };
+    expect(pop).toMatchObject({ n: 3, dmg: damage(CRACK.burst * 3, heroStats(w, "rene").atk, foeStats(1).def, 1) });
+    const cut = (ev.find((e) => e.kind === "hit") as { dmg: number }).dmg;
+    expect(hp - f.hp).toBe(cut + pop.dmg);
+    expect(f.crack).toBe(0);
+    expect(f.mode).toBe("broken");
+    expect(f.hold).toBe(CRACK.stay * 3);
+    // 균열만큼 더 오래 흐트러져 있다
+    w.hero.x -= 30;
+    run(w, FOE.broken - f.t + 2);
+    expect(f.mode).toBe("broken");
+    expect(run(w, CRACK.stay * 3 + 2).some((e) => e.kind === "recovered")).toBe(true);
+  });
+  it("균열은 한동안 더 쌓지 않으면 사라지고, 프리마가 때려도 균열의 덕을 본다", () => {
+    const { w, f } = near();
+    run(w, RENE.SKILL.len, { skill: true });
+    expect(f.crack).toBe(2);
+    const p0 = f.poise;
+    w.swapCool = 0;
+    step(w, { ...NO_INPUT, swap: 1 });
+    expect(w.hero.who).toBe("prima");
+    run(w, COMBO[0].len, { attack: true });
+    expect(p0 - f.poise).toBeCloseTo(COMBO[0].poise[0] * (1 + CRACK.per * 2), 1);
+    // 프리마의 공격은 균열을 쌓지 않는다
+    expect(f.crack).toBe(2);
+    w.hero.x -= 30;
+    run(w, CRACK.life + 2);
+    expect(f.crack).toBe(0);
+  });
+  it("흐트러뜨린 직후에 교대하면 연계 스킬로 들어온다", () => {
+    const { w, f } = near("prima");
+    f.poise = 1;
+    expect(run(w, 12, { attack: true }).some((e) => e.kind === "broken")).toBe(true);
+    const hp = f.hp, ev = [...step(w, { ...NO_INPUT, swap: 2 }), ...run(w, 40)];
+    expect(ev.find((e) => e.kind === "swap")).toMatchObject({ who: "rene", chain: true });
+    expect(ev.find((e) => e.kind === "swing")).toMatchObject({ move: "chain" });
+    expect(ev.find((e) => e.kind === "hit")).toMatchObject({ move: "chain", el: "earth" });
+    expect(f.hp).toBeLessThan(hp);
+    // 한 번 흐트러뜨린 데에는 연계가 한 번이다
+    w.swapCool = 0;
+    expect(step(w, { ...NO_INPUT, swap: 1 }).find((e) => e.kind === "swap")).toMatchObject({ chain: false });
+  });
+  it("상대의 공격이 닿기 직전에 교대하면 받아치는 자세로 들어온다", () => {
+    const w = createWorld(), f = w.foes[0];
+    w.dummies = [];
+    Object.assign(w.hero, { x: f.x - 1.4, z: f.z, yaw: -Math.PI / 2 });
+    for (let k = 0; k < 400 && !(f.mode === "attack" && f.t >= FOE.attacks[f.kind].wind - 3); k++) step(w, NO_INPUT);
+    const ev = [...step(w, { ...NO_INPUT, swap: 2 }), ...run(w, 8)];
+    expect(ev.find((e) => e.kind === "swap")).toMatchObject({ guard: true });
+    expect(ev.some((e) => e.kind === "parried")).toBe(true);
+    expect(ev.some((e) => e.kind === "hurt")).toBe(false);
+  });
+  it("르네는 속성흔을 흡수하지 않고, 버스트는 남은 균열을 터뜨린다", () => {
+    const { w, f } = near();
+    w.traces.push({ el: "fire", x: w.hero.x, z: w.hero.z, life: 500 });
+    run(w, 5);
+    expect(w.traces).toHaveLength(1);
+    expect(w.hero.buffs.fire).toBe(0);
+    setLevel(w, 60);
+    for (let k = 0; k < 6; k++) (setLevel(w, 60), ascend(w));
+    f.hp = foeStats(f.level).hp;
+    f.crack = 4;
+    f.crackT = 99999;
+    w.hero.burst = BURST.max;
+    const ev = [...step(w, { ...NO_INPUT, burst: true }), ...run(w, RENE.BURST.len)];
+    expect(ev.filter((e) => e.kind === "erupt")).toHaveLength(RENE.BURST.hits.length);
+    expect(ev.some((e) => e.kind === "shatter")).toBe(true);
+    expect(f.crack).toBeLessThanOrEqual(1);
+  });
+});
 describe("아무렇게나 눌러 보기", () => {
   // 씨앗이 정해진 난수로 조작을 마구 넣어도 규칙이 어긋나지 않는지 본다
   it("벽과 상자를 뚫지 않고, 숫자가 어긋나지 않는다", () => {
@@ -928,7 +1082,7 @@ describe("아무렇게나 눌러 보기", () => {
         }
         // 레벨과 승급도 아무 때나 바뀐다
         if (k % 401 === 0) (setLevel(w, 1 + Math.floor(rnd() * 60)), ascend(w), setFoeLevel(w, 1 + Math.floor(rnd() * 60)));
-        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05, skill2: rnd() < 0.03, burst: rnd() < 0.05, use: rnd() < 0.002, weapon: rnd() < 0.04 });
+        step(w, { ...input, dodge: rnd() < 0.05, jump: rnd() < 0.05, heavy: rnd() < 0.02, skill: rnd() < 0.02, parry: rnd() < 0.04, fatal: rnd() < 0.05, skill2: rnd() < 0.03, burst: rnd() < 0.05, use: rnd() < 0.002, weapon: rnd() < 0.04, swap: rnd() < 0.02 ? 1 + Math.floor(rnd() * 4) : 0, heavyHeld: rnd() < 0.5 });
         const h = w.hero;
         for (const v of [h.x, h.z, h.y, h.vy, h.yaw, h.speed]) expect(Number.isFinite(v)).toBe(true);
         expect(h.x).toBeGreaterThanOrEqual(w.bounds.x0);

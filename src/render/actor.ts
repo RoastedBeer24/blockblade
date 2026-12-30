@@ -4,7 +4,7 @@
 
 import * as THREE from "three";
 import { blowOf } from "../sim/game";
-import { COAGULA, DISMISS, HEAVY, PLUNGE, SKILL, SOLVE, TRANS } from "../sim/rules";
+import { COAGULA, DISMISS, KITS, PLUNGE, RENE, SOLVE } from "../sim/rules";
 import { DT, TICK_HZ, type Element, type Fighter } from "../sim/types";
 import { ELEMENTS } from "./elements";
 import { loadModel, type Model } from "./models";
@@ -18,7 +18,7 @@ export const openModel = async (name: string): Promise<Model> => loadModel(await
 /** 한 걸음 한 바퀴가 제 속도로 도는 이동 속도. 이보다 빠르면 동작도 그만큼 빨라진다. */
 const PACE = { walk: 2.2, run: 4.4 };
 /** 규칙의 진행에 맞춰 트는 동작들. 나머지는 되풀이해 튼다. */
-const TIMED = /^(attack|heavy|skill|rush|counter|fatal|trans|burst|solve|coagula|deflect|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
+const TIMED = /^(attack|heavy$|skill|rush|counter|fatal|trans|burst|solve|coagula|deflect|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
 /** 한 팔에만 덮어씌우는 동작들. 온몸의 동작과 섞지 않고 따로 돌린다. */
 const LAYERS = ["dismiss"];
 const ARM = ["armR", "foreR", "blade"];
@@ -36,6 +36,8 @@ export class Actor {
   readonly trailHot = new Trail(0.3, { hot: "#fff6d0", mid: "#ffb347", cool: "#f2561d", deep: "#7a1a10" });
   /** 마그눔 오푸스: 흡수한 속성이 검에 깃들면 기본기의 궤적이 그 속성의 색이 된다. 에테르는 본래의 색이다. */
   readonly trailOf = Object.fromEntries((["fire", "water", "air", "earth"] as const).map((el) => [el, new Trail(0.24, { hot: ELEMENTS[el].hot, mid: ELEMENTS[el].mid, cool: ELEMENTS[el].mid, deep: ELEMENTS[el].deep })])) as Record<"fire" | "water" | "air" | "earth", Trail>;
+  /** 르네의 대검이 남기는 궤적: 기본기는 흰 돌빛이고, 스킬은 흙의 색(trailOf.earth)이다. */
+  readonly trailStone = new Trail(0.3, { hot: "#ffffff", mid: "#f1e8d6", cool: "#cdbb96", deep: "#5e4a2a" });
   /** 지금 검에 깃든 속성 (main이 넣는다). */
   tint: Element | null = null;
   /** 손에 든 것이 검의 복제본인가 (무기 스킬로 칼날의 조각이 나가 있는 동안. main이 넣는다). 복제본은 빛으로 된 칼날이다. */
@@ -43,9 +45,15 @@ export class Actor {
   /** 복제본의 빛깔 (조각이 띤 속성. main이 넣는다). */
   replicaTone: Element = "ether";
   private wasReplica = false;
-  get trails(): THREE.Object3D[] { return [this.trail.mesh, this.trailHot.mesh, ...Object.values(this.trailOf).map((t) => t.mesh)]; }
+  get trails(): THREE.Object3D[] { return [this.trail.mesh, this.trailHot.mesh, this.trailStone.mesh, ...Object.values(this.trailOf).map((t) => t.mesh)]; }
+  /** 검이 나타나거나 빛을 머금을 때의 빛깔 (화면 색 그대로. main이 캐릭터에 맞춰 넣는다). */
+  glow(r: number, g: number, b: number): void {
+    this.sword?.u.uGlow.value.setRGB(r, g, b);
+  }
   /** 칼날이 흩어지기 시작하는 순간에 부른다. */
   onScatter?: () => void;
+  /** 잔상의 빛깔 (main이 캐릭터에 맞춰 넣는다). */
+  ghostColor = "#7fdcff";
   /** 대시의 잔상. 장면에 따로 올린다. */
   readonly ghosts = new THREE.Group();
   private mixer: THREE.AnimationMixer;
@@ -67,7 +75,7 @@ export class Actor {
   deflect(): void {
     this.deflectT = 0;
   }
-  private sword: { bone: THREE.Object3D; root: THREE.Vector3; inner: THREE.Vector3; tip: THREE.Vector3; mid: THREE.Vector3; u: { uReveal: { value: number }; uFlash: { value: number }; uHeat: { value: number }; uGhost: { value: number }; uGhostLo: { value: THREE.Color }; uGhostHi: { value: THREE.Color } } } | null = null;
+  private sword: { bone: THREE.Object3D; root: THREE.Vector3; inner: THREE.Vector3; tip: THREE.Vector3; mid: THREE.Vector3; u: { uReveal: { value: number }; uFlash: { value: number }; uHeat: { value: number }; uGhost: { value: number }; uGhostLo: { value: THREE.Color }; uGhostHi: { value: THREE.Color }; uGlow: { value: THREE.Color } } } | null = null;
 
   constructor(private model: Model) {
     this.root.add(model.scene);
@@ -97,7 +105,7 @@ export class Actor {
     // 가장 긴 축이 칼날이고, 원점(손)에서 먼 쪽 끝이 칼끝이다
     const k = size.x > size.y && size.x > size.z ? "x" : size.y > size.z ? "y" : "z", far = Math.abs(box.max[k]) > Math.abs(box.min[k]) ? box.max[k] : box.min[k], near = far === box.max[k] ? box.min[k] : box.max[k];
     const axis = new THREE.Vector3().setComponent("xyz".indexOf(k), 1), at = (v: number) => mid.clone().setComponent("xyz".indexOf(k), v);
-    const u = { uReveal: { value: 1 }, uFlash: { value: 0 }, uHeat: { value: 0 }, uGhost: { value: 0 }, uGhostLo: { value: new THREE.Color(0.42, 0.84, 1.0) }, uGhostHi: { value: new THREE.Color(0.92, 1.0, 1.0) }, uAxis: { value: axis }, uFrom: { value: near }, uLen: { value: far - near } };
+    const u = { uReveal: { value: 1 }, uFlash: { value: 0 }, uHeat: { value: 0 }, uGhost: { value: 0 }, uGhostLo: { value: new THREE.Color(0.42, 0.84, 1.0) }, uGhostHi: { value: new THREE.Color(0.92, 1.0, 1.0) }, uGlow: { value: new THREE.Color(0.7, 0.96, 1.0) }, uAxis: { value: axis }, uFrom: { value: near }, uLen: { value: far - near } };
     const HEAD = "#include <common>\nvarying vec3 vLocal;", CUT = "#include <clipping_planes_fragment>\nfloat along = floor((dot(vLocal, uAxis) - uFrom) / uLen * 40.0) / 40.0;\nif (along > uReveal) discard;";
     for (const mesh of meshes) {
       const m = (mesh.material as THREE.Material).clone(), lit = (m as THREE.MeshLambertMaterial).isMeshLambertMaterial;
@@ -105,9 +113,9 @@ export class Actor {
         Object.assign(sh.uniforms, u);
         sh.vertexShader = sh.vertexShader.replace("#include <common>", HEAD).replace("#include <begin_vertex>", "#include <begin_vertex>\nvLocal = position;");
         if (lit) sh.vertexShader = sh.vertexShader.replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\ntransformedNormal = normalize(mix(normalize(transformedNormal), vec3(0.0, 0.0, 1.0), 0.6));");
-        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", HEAD + "\nuniform float uReveal, uFlash, uHeat, uGhost, uFrom, uLen;\nuniform vec3 uAxis, uGhostLo, uGhostHi;").replace("#include <clipping_planes_fragment>", CUT);
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", HEAD + "\nuniform float uReveal, uFlash, uHeat, uGhost, uFrom, uLen;\nuniform vec3 uAxis, uGhostLo, uGhostHi, uGlow;").replace("#include <clipping_planes_fragment>", CUT);
         // 드러나는 끝은 하얗게 달아 있고, 나타난 직후에는 칼날 전체가 빛난다
-        if (lit) sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\nfloat edge = smoothstep(0.2, 0.0, uReveal - along) * step(uReveal, 0.999);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(0.7, 0.96, 1.0), vec3(1.0, 0.5, 0.16), uHeat), max(edge, uFlash));");
+        if (lit) sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\nfloat edge = smoothstep(0.2, 0.0, uReveal - along) * step(uReveal, 0.999);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uGlow, vec3(1.0, 0.5, 0.16), uHeat), max(edge, uFlash));");
         // 복제본: 몸은 옅은 하늘빛으로 비치고(칼끝으로 갈수록 밝다), 외곽선은 하늘빛으로 빛난다
         sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", lit ? "#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uGhostLo, uGhostHi, along), 0.78 * uGhost);" : "#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, uGhostLo * 0.72, uGhost);");
       };
@@ -139,7 +147,7 @@ export class Actor {
   /** 규칙이 한 틱 돈 뒤에 부른다. 틱 사이는 draw가 이어 그린다. */
   /** 얼굴의 한가운데 (초상을 찍을 때 카메라가 보는 자리). */
   faceAt(): THREE.Vector3 {
-    const head = this.model.bones.get("head");
+    const head = this.model.bones.get("face_calm") ?? this.model.bones.get("head");
     return head ? new THREE.Box3().setFromObject(head).getCenter(new THREE.Vector3()) : this.root.position.clone().setY(1.5);
   }
   tick(h: Fighter, jump = false): void {
@@ -171,7 +179,7 @@ export class Actor {
   /** 지금의 자세를 빛나는 잔상으로 남긴다. */
   private ghost(): void {
     this.root.updateMatrixWorld(true);
-    const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: "#7fdcff", transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
+    const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: this.ghostColor, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
     for (const b of this.model.bodies) {
       let shown = true;
       for (let o: THREE.Object3D | null = b; o && o !== this.root; o = o.parent) shown &&= o.visible;
@@ -195,7 +203,10 @@ export class Actor {
     // 무엇을 틀 것인가
     const sec = (h.t + (frozen ? 0 : alpha)) * DT, air = h.mode === "free" && h.air;
     let clip = h.armed > 0 ? "guard" : "idle", at: number | null = null, window: [number, number] | null = null;
-    if (h.mode === "attack") (clip = h.move === "combo" ? `attack${h.combo + 1}` : h.move), (at = sec), (window = blowOf(h).trail);
+    // (연계 스킬은 아직 제 동작이 없어, 캐릭터마다 정해 둔 베기의 동작을 빌린다)
+    if (h.mode === "attack") (clip = h.move === "combo" ? `attack${h.combo + 1}` : h.move === "chain" ? KITS[h.who].chainAs : h.move), (at = sec), (window = blowOf(h).trail);
+    // 르네의 강공격: 누르고 있는 동안은 검을 뒤로 끌어 두고 몸을 감은 채 머문다
+    else if (h.mode === "charge") clip = "heavyCharge";
     else if (h.mode === "dash") (clip = h.back ? "backstep" : "dash"), (at = sec);
     else if (h.mode === "parry") (clip = "parry"), (at = sec);
     else if (h.mode === "hurt" || h.mode === "down") (clip = h.mode), (at = sec);
@@ -225,7 +236,10 @@ export class Actor {
     if (s && swinging && !frozen && !again) {
       const cont = l.trail && l.clip === clip && at! > l.sec, steps = cont ? Math.max(1, Math.min(6, Math.ceil((at! - l.sec) * 150))) : 1;
       // 디솔루티오는 달궈진 칼의 붉은 궤적을, 나머지는 푸른 궤적을 남긴다
-      const hot = h.mode === "attack" && h.move === "skill", tone = h.mode === "attack" && h.move === "trans" ? h.tone : !hot && (h.mode === "plunge" || h.move === "combo" || h.move === "heavy" || h.move === "solve" || h.move === "coagula") ? this.tint : null, dyed = tone && tone !== "ether" ? this.trailOf[tone] : null, trail = hot ? this.trailHot : (dyed ?? this.trail);
+      const prima = h.who === "prima", hot = prima && h.mode === "attack" && h.move === "skill";
+      // 르네: 스킬은 흙의 색, 기본기는 흰 돌빛의 궤적이다
+      const tone = !prima ? (h.mode === "attack" && h.move !== "combo" && h.move !== "heavy" ? ("earth" as const) : null) : h.mode === "attack" && h.move === "trans" ? h.tone : !hot && (h.mode === "plunge" || h.move === "combo" || h.move === "heavy" || h.move === "solve" || h.move === "coagula") ? this.tint : null;
+      const dyed = tone && tone !== "ether" ? this.trailOf[tone] : null, trail = hot ? this.trailHot : (dyed ?? (prima ? this.trail : this.trailStone));
       if (!cont) trail.cut();
       for (let k = 1; k <= steps; k++) {
         const f = k / steps, dy = Math.atan2(Math.sin(yaw - l.yaw), Math.cos(yaw - l.yaw));
@@ -234,7 +248,7 @@ export class Actor {
         this.pose(clip, cont ? l.sec + (at! - l.sec) * f : at);
         this.root.updateMatrixWorld(true);
         // 강공격은 칼날 전체가 굵은 띠를 남긴다
-        trail.add(s.bone.localToWorld(((h.move === "heavy" || h.move === "fatal" || h.move === "trans" || h.move === "burst" || hot) && h.mode === "attack" ? s.root : s.inner).clone()), s.bone.localToWorld(s.tip.clone()));
+        trail.add(s.bone.localToWorld((!prima || ((h.move === "heavy" || h.move === "fatal" || h.move === "trans" || h.move === "burst" || hot) && h.mode === "attack") ? s.root : s.inner).clone()), s.bone.localToWorld(s.tip.clone()));
       }
     } else {
       this.place(x, y, z, yaw);
@@ -243,6 +257,7 @@ export class Actor {
     Object.assign(l, { clip, sec: at ?? 0, x, y, z, yaw, trail: swinging });
     this.trail.update(frozen ? 0 : dt);
     this.trailHot.update(frozen ? 0 : dt);
+    this.trailStone.update(frozen ? 0 : dt);
     for (const t of Object.values(this.trailOf)) t.update(frozen ? 0 : dt);
 
     const going = this.dismissT >= 0;
@@ -270,12 +285,15 @@ export class Actor {
     // 표정: 싸울 때는 눈매가 매섭고, 크게 내려칠 때는 소리친다. 가끔 눈을 깜빡인다
     this.blink -= dt;
     if (this.blink < -0.12) this.blink = 2.4 + Math.random() * 2.5;
-    const big = (b !== null && (h.move === "combo" ? h.combo === 4 : h.move !== "rush") && h.t > b.step[0]) || (h.mode === "plunge" && h.t > PLUNGE.hang);
+    const big = (b !== null && (h.move === "combo" ? h.combo === KITS[h.who].combo.length - 1 : h.move !== "rush") && h.t > b.step[0]) || (h.mode === "plunge" && h.t > PLUNGE.hang);
     const mood = h.mode === "hurt" || h.mode === "down" ? "hurt" : big ? "shout" : h.mode === "attack" || h.mode === "parry" || h.mode === "plunge" ? "fight" : this.blink < 0 ? "blink" : "calm";
     for (const [name, bone] of this.model.bones) if (name.startsWith("face_")) bone.visible = name === `face_${mood}`;
     // 검: 싸울 때 손잡이부터 채워지며 나타나고, 거둘 때 칼끝부터 사라진다
     if (s) {
-      const going = this.dismissT >= 0, charged = h.mode === "attack" && (h.move === "fatal" || h.move === "counter" || h.move === "burst" || (h.move === "trans" && h.t < TRANS.hits[0] + 6) || (h.move === "skill" && h.t < SKILL.hits[0] + 8) || (h.move === "heavy" && h.t > 3 && h.t < HEAVY.hits[0] + 3));
+      // 스킬을 쓰는 동안과 강공격의 힘을 모으는 동안은 칼날이 빛을 머금는다 (공격의 틱은 캐릭터마다 다르다)
+      const going = this.dismissT >= 0, h0 = b?.hits[0] ?? 0, charged = h.mode === "attack" && (h.move === "fatal" || h.move === "counter" || h.move === "burst" || h.move === "chain" || (h.move === "trans" && h.t < h0 + 6) || (h.move === "skill" && h.t < h0 + 8) || (h.move === "heavy" && h.t > 3 && h.t < h0 + 3));
+      // 르네가 모으는 동안: 서서히 밝아지다가, 떼어야 할 때에 하얗게 번쩍인다
+      const coil = h.mode === "charge" ? (Math.abs(h.t - RENE.HEAVY.flash) <= RENE.HEAVY.window ? 1 : h.t < RENE.HEAVY.flash ? 0.15 + 0.4 * (h.t / RENE.HEAVY.flash) : 0.3) : 0;
       s.bone.visible = h.armed > 0 || going;
       // 무기 스킬: 진짜 칼날이 풀려 나가고 복제본이 맺히는 것, 복제본이 흩어지고 진짜 칼날이 돌아와 굳는 것을 동작의 틱에 맞춘다
       const tt = h.t + (frozen ? 0 : alpha), SH = SOLVE.hits[0], [C0, C1] = SOLVE.copy, KH = COAGULA.hits[0];
@@ -298,10 +316,10 @@ export class Actor {
       else (s.u.uGhostLo.value.set(ELEMENTS[this.replicaTone].mid).convertLinearToSRGB(), s.u.uGhostHi.value.set(ELEMENTS[this.replicaTone].hot).convertLinearToSRGB());
       s.u.uReveal.value = cut ?? (going ? 1 - Math.max(0, Math.min(1, (this.dismissT - SCATTER[0]) / (SCATTER[1] - SCATTER[0]))) : Math.min(1, this.summonT / SUMMON));
       // 디솔루티오를 쓰는 동안은 칼날이 붉게 달아오른다 (준비하는 동안 점점 뜨거워진다)
-      const heating = h.mode === "attack" && h.move === "skill";
+      const heating = h.who === "prima" && h.mode === "attack" && h.move === "skill";
       s.u.uHeat.value += ((heating ? 1 : 0) - s.u.uHeat.value) * Math.min(1, dt * (heating ? 14 : 5));
       // 스킬을 쓰는 동안과 강공격의 힘을 모으는 동안은 칼날이 빛을 머금고 맥박처럼 뛴다
-      s.u.uFlash.value = going ? Math.max(0, Math.min(0.9, (this.dismissT - SCATTER[0] + 0.1) / 0.1)) : Math.max(heating ? Math.min(0.95, 0.3 + h.t * 0.06) : charged ? 0.55 + 0.3 * Math.sin(h.t * 1.3) : 0, Math.max(0, 1 - this.summonT / 0.32) * 0.9, cut !== null && cut > 0 && cut < 1 ? 0.7 : 0);
+      s.u.uFlash.value = going ? Math.max(0, Math.min(0.9, (this.dismissT - SCATTER[0] + 0.1) / 0.1)) : Math.max(heating ? Math.min(0.95, 0.3 + h.t * 0.06) : charged ? 0.55 + 0.3 * Math.sin(h.t * 1.3) : coil, Math.max(0, 1 - this.summonT / 0.32) * 0.9, cut !== null && cut > 0 && cut < 1 ? 0.7 : 0);
     }
   }
 }

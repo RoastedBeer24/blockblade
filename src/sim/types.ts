@@ -14,6 +14,8 @@ export interface Emitter { x: number; z: number; el: Element; t: number }
 export const TICK_HZ = 30;
 export const DT = 1 / TICK_HZ;
 
+/** 캐릭터. 프리마(주인공)와 르네. */
+export type Who = "prima" | "rene";
 /** 한 틱의 조작. 움직임은 세계 기준의 방향이고(카메라 방향은 화면 쪽에서 풀어서 넘긴다), run과 attack은 누르고 있는가, 나머지는 그 틱에 눌렀는가이다. */
 export interface Input {
   mx: number;
@@ -37,16 +39,26 @@ export interface Input {
   use: boolean;
   /** 무기 스킬 (무기에 달린 스킬). */
   weapon: boolean;
+  /** 강공격을 누르고 있는가 (르네는 누르고 있는 동안 모은다). */
+  heavyHeld: boolean;
+  /** 교대: 팀의 몇 번째 자리로 바꾸는가 (1부터. 0이면 바꾸지 않는다). */
+  swap: number;
 }
-export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false, weapon: false };
+export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge: false, parry: false, jump: false, jumpHeld: false, heavy: false, skill: false, fatal: false, skill2: false, burst: false, use: false, weapon: false, heavyHeld: false, swap: 0 };
 
 /** dash는 회피, plunge는 공중에서 내려찍기, hurt는 맞고 밀리는 중, down은 쓰러짐. */
-export type Mode = "free" | "attack" | "dash" | "parry" | "plunge" | "hurt" | "down";
+export type Mode = "free" | "attack" | "dash" | "parry" | "plunge" | "hurt" | "down" | "charge";
 /** 공격의 종류: 이어 베기, 강공격, 스킬1, 대시 공격, 반격 스킬, 치명 스킬, 스킬2, 버스트, 무기 스킬의 1단(풀어 내쏘기)과 2단(되모아 베기). */
-export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal" | "trans" | "burst" | "solve" | "coagula";
+export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal" | "trans" | "burst" | "solve" | "coagula" | "chain";
+/** 교대해 물러나 있는 동안 간직하는 것: 체력, 다시 쓰기까지의 시간, 버스트의 게이지, 강화. */
+export type Kept = Pick<Fighter, "hp" | "cool" | "cool2" | "cool3" | "burst" | "buffs" | "infuse">;
 /** 풀려 나가 박혀 있는 칼날의 조각 (무기 스킬). on은 박힌 상대의 차례 (targets의 번호, 바닥이면 -1), life는 저절로 돌아오기까지 남은 틱, el은 조각의 속성. */
 export interface Shard { x: number; z: number; on: number; life: number; el: Element }
 export interface Fighter {
+  /** 지금 나와 있는 캐릭터. */
+  who: Who;
+  /** 이번 강공격이 정확한 때에 풀렸는가 (르네). */
+  exact: boolean;
   x: number;
   z: number;
   /** 높이(훈련장의 바닥이 0)와 위로 가는 빠르기. 상자 위에 서 있으면 그 윗면의 높이다. */
@@ -138,8 +150,11 @@ export interface Foe {
   melt: number;
   burn: number;
   level: number;
-  /** 멈춰 서 있을 틱 (받아치기에 당했거나 픽사티오에 굳었을 때). */
+  /** 멈춰 서 있을 틱 (받아치기에 당했거나 픽사티오에 굳었을 때). 흐트러졌을 때는 균열이 터져 늘어난 틱이다. */
   hold: number;
+  /** 균열이 쌓인 수와, 사라지기까지 남은 틱 (르네). */
+  crack: number;
+  crackT: number;
   mode: FoeMode;
   t: number;
   /** 지금 하는 공격의 번호와, 다음 공격까지 남은 틱. */
@@ -157,6 +172,15 @@ export interface Foe {
 }
 export type Event =
   | { kind: "swing"; move: Move; n: number }
+  /** 교대했다 (from에서 who로). chain이면 연계 스킬로, guard면 받아치는 자세로 들어왔다. */
+  | { kind: "swap"; who: Who; from: Who; chain: boolean; guard: boolean }
+  /** 르네가 강공격을 모으기 시작했다, 칼날이 번쩍였다 (이때 떼면 정확한 일격), 정확한 때에 풀었다. */
+  | { kind: "charge" }
+  | { kind: "flash" }
+  | { kind: "exact" }
+  /** 균열이 쌓였다 (n은 쌓인 수), 균열이 터졌다. */
+  | { kind: "crack"; foe: number; n: number; x: number; z: number }
+  | { kind: "shatter"; foe: number; n: number; dmg: number; x: number; z: number }
   /** move는 어느 공격인가 (내려찍기는 plunge), n은 그 공격의 몇 번째 타격인가, heavy는 묵직한 타격인가, last는 그 공격의 마지막 타격인가. */
   | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number; el: Element | null }
   /** 속성흔이 남았다, 흡수했다. 용해가 걸렸다, 용해의 불 피해가 들어갔다. */
@@ -217,6 +241,12 @@ export interface World {
   /** 경계에서 돌려보낸 뒤, 다시 알리기까지 남은 틱. */
   warned: number;
   hero: Fighter;
+  /** 팀 (넷까지). 숫자 글쇠 1~4의 차례다. 물러나 있는 사람이 간직한 것은 bench에 있다 (아직 나온 적이 없으면 없다). */
+  team: Who[];
+  bench: Partial<Record<Who, Kept>>;
+  /** 다시 교대할 수 있을 때까지 남은 틱, 흐트러뜨린 뒤 교대하면 연계 스킬이 나가는 남은 틱. */
+  swapCool: number;
+  chainOk: number;
   dummies: Dummy[];
   foes: Foe[];
   /** 주인공의 성장: 레벨, 다음 레벨까지 쌓은 경험치, 승급의 단계 (0이 니그레도). */
