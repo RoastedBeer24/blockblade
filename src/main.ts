@@ -360,7 +360,9 @@ function onEvents(events: Event[]): void {
       // 르네의 밀어차기: 발바닥이 닿은 자리에서 둔탁하게 튄다
       if (e.move === "trans" && !prima) fx.spawn("impacts/blunt-hit", at(0.6), { seed: hits * 3 + 7, scale: 1.0 });
       // 연계 스킬: 프리마는 두 줄이 엇갈린 벤 자국이 남고, 르네는 올려 칠 때와 내리찍을 때 상대의 발밑에서 흙빛 기둥이 솟는다
-      if (e.move === "chain" && prima && e.last) fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 5, scale: 1.45, with: { palette: ETHER } });
+      // (첫 줄은 나간 동료의 속성의 색, 둘째 줄은 프리마의 검에 깃든 속성의 색이다)
+      if (e.move === "chain" && prima && !e.last && e.el) fx.spawn("impacts/hit-spark", at(0.7), { seed: hits * 3 + 4, scale: 1.2, with: { palette: e.el === "ether" ? ETHER : palOf(e.el) } });
+      if (e.move === "chain" && prima && e.last) fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 5, scale: 1.45, with: { palette: !e.el || e.el === "ether" ? ETHER : palOf(e.el) } });
       if (e.move === "chain" && !prima) fx.spawn("erupt", new THREE.Vector3(e.x, 0.02, e.z), { seed: hits * 5 + 1, scale: e.last ? 1.15 : 0.8, with: { big: e.last ? 1 : 0, ...tones("earth") } });
       // 픽사티오: 지나간 자리에 벤 자국이 겹쳐 그어진다
       if (e.move === "counter" && prima) fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 2, scale: 1.25, with: { palette: ETHER } });
@@ -565,7 +567,6 @@ function pop(text: string, at: THREE.Vector3, color: string, big: boolean): void
 
 // ---- 캐릭터의 창 (Tab): 능력치, 스킬, 승급. 만드는 동안 쓰는 시험 도구도 여기에 있다
 /** 스킬의 칸: 열리는 단계의 이름표(없으면 처음부터), 그림, 갈래, 이름, 쓰는 법, 설명, 만들어졌는가. */
-const BOOSTS = ["", "용해가 1.5배 오래 가고, 속성흔을 더 멀리서 끌어온다", "수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 두 배 오래 굳힌다", "카푸트 모르투움이 속성흔을 남기고, 프로이엑티오가 상태를 더 크게 터뜨리고, 흡수한 속성이 검에 깃든다"];
 const byId = (id: string) => document.getElementById(id)!;
 let slotsFor = "";
 function paintGrow(): void {
@@ -593,7 +594,7 @@ function paintGrow(): void {
   (byId("g-armascend") as HTMLButtonElement).disabled = !(topA && arm.stage < ARM_STAGES.length - 1);
   if (!byId("g-armpic").firstChild) byId("g-armpic").append(icon("weapon", 64));
   byId("g-def").textContent = n(me.def);
-  byId("g-stages").innerHTML = STAGES.map((q, k) => `<li class="${k === g.stage ? "now" : k < g.stage ? "done" : ""}"><b>${q.name}</b><span>최대 Lv.${q.cap}${k === g.stage ? " · 지금" : ""}</span><p>${k === 0 ? "첫 단계" : prima ? BOOSTS[k] : "최대 레벨이 오른다 (르네의 승급 효과는 아직 정하지 않았다)"}${(Object.keys(UNLOCK) as (keyof typeof UNLOCK)[]).filter((u) => UNLOCK[u] === k && k > 0).map((u) => ` <i>새로 열림 · ${cast.skills.find((q2) => q2.slot === u)?.name ?? ""}</i>`).join("")}</p></li>`).join("");
+  byId("g-stages").innerHTML = STAGES.map((q, k) => `<li class="${k === g.stage ? "now" : k < g.stage ? "done" : ""}"><b>${q.name}</b><span>최대 Lv.${q.cap}${k === g.stage ? " · 지금" : ""}</span><p>${k === 0 ? "첫 단계" : cast.boosts[k]}${(Object.keys(UNLOCK) as (keyof typeof UNLOCK)[]).filter((u) => UNLOCK[u] === k && k > 0).map((u) => ` <i>새로 열림 · ${cast.skills.find((q2) => q2.slot === u)?.name ?? ""}</i>`).join("")}</p></li>`).join("");
   // 스킬의 목록은 단계가 바뀔 때만 다시 짠다 (그림을 다시 그리지 않게)
   if (slotsFor !== `${who}${g.stage}`) {
     slotsFor = `${who}${g.stage}`;

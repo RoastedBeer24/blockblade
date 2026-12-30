@@ -250,6 +250,8 @@ export interface World {
   bench: Partial<Record<Who, Kept>>;
   /** 다시 교대할 수 있을 때까지 남은 틱, 흐트러뜨린 뒤 교대하면 연계 스킬이 나가는 남은 틱. */
   swapCool: number;
+  /** 누른 교대를 잠깐 기억해 둔다 (맞는 순간의 멈춤 동안 눌러도 놓치지 않게): 부른 자리와 남은 틱. */
+  want: { slot: number; t: number };
   chainOk: number;
   dummies: Dummy[];
   foes: Foe[];

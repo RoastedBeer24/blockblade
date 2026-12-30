@@ -1098,6 +1098,58 @@ describe("교대와 르네", () => {
     w.swapCool = 0;
     expect(step(w, { ...NO_INPUT, swap: 1 }).find((e) => e.kind === "swap")).toMatchObject({ chain: false });
   });
+  it("프리마의 연계는 첫 줄을 나간 동료의 속성으로, 둘째 줄을 지닌 속성으로 벤다", () => {
+    const chain = (held: Element | null) => {
+      const { w, f } = near("prima");
+      w.traceGap.earth = w.traceGap.ether = w.traceGap.fire = 0;
+      if (held) ((w.hero.buffs[held] = 100), (w.hero.infuse = held));
+      step(w, { ...NO_INPUT, swap: 2 });
+      w.swapCool = 0;
+      f.poise = 1;
+      expect(run(w, 30, { attack: true }).some((e) => e.kind === "broken")).toBe(true);
+      w.traces.length = 0;
+      w.swapCool = 0;
+      const ev = [...step(w, { ...NO_INPUT, swap: 1 }), ...run(w, SWAP.freeze + 20)];
+      // (남은 흔은 프리마가 곧바로 흡수하므로, 남았다는 알림으로 센다)
+      return { w, ev, hits: ev.filter((e) => e.kind === "hit" && e.move === "chain") as { el: Element; dmg: number }[], left: (ev.filter((e) => e.kind === "trace") as { el: Element }[]).map((e) => e.el).sort() };
+    };
+    // 지닌 것이 없으면 흙(르네의 것)과 에테르: 두 속성의 흔이 하나씩 남는다
+    const plain = chain(null);
+    expect(plain.hits.map((e) => e.el)).toEqual(["earth", "ether"]);
+    expect(plain.left).toContain("earth");
+    expect(plain.left).toContain("ether");
+    // 불을 지녔으면 둘째 줄이 불이다
+    expect(chain("fire").hits.map((e) => e.el)).toEqual(["earth", "fire"]);
+    // 흙을 지녔으면 두 줄이 같다: 둘째 줄이 더 아프고, 흙의 강화가 다시 채워지고, 억지로 남기는 흔은 없다
+    const same = chain("earth");
+    expect(same.hits.map((e) => e.el)).toEqual(["earth", "earth"]);
+    expect(same.hits[1].dmg).toBeGreaterThan(plain.hits[1].dmg * 1.2);
+    expect(same.w.hero.buffs.earth).toBeGreaterThan(TRACE.buff - 30);
+  });
+  it("르네의 승급: 균열이 오래 남고, 치명 스킬이 균열을 남기고, 균열이 다 쌓인 상대에게는 모으지 않는다", () => {
+    const { w, f } = near();
+    setLevel(w, 60);
+    for (let k = 0; k < 4; k++) (setLevel(w, 60), ascend(w));
+    expect(w.grow.stage).toBe(3);
+    setFoeLevel(w, 60);
+    run(w, 30, { skill: true });
+    expect(f.crackT).toBeGreaterThan(CRACK.life);
+    // 균열이 다 쌓였으면 강공격이 모으지 않고 곧바로 나간다
+    Object.assign(f, { crack: CRACK.max, crackT: 9999, poise: FOE.poise });
+    w.hero.cool = 0;
+    run(w, 30);
+    const ev = step(w, { ...NO_INPUT, heavy: true, heavyHeld: true });
+    expect(ev.some((e) => e.kind === "charge")).toBe(false);
+    expect(ev.some((e) => e.kind === "exact")).toBe(true);
+    expect(w.hero.mode).toBe("attack");
+    // 치명 스킬의 마지막 타격이 균열 셋을 남긴다
+    run(w, 60);
+    Object.assign(f, { mode: "broken", t: 0, hold: 200, crack: 0, hp: foeStats(f.level).hp });
+    w.hero.x = f.x - 2;
+    const out = [...step(w, { ...NO_INPUT, fatal: true }), ...run(w, RENE.FATAL.len + 20)];
+    expect(out.some((e) => e.kind === "recovered")).toBe(true);
+    expect(f.crack).toBe(3);
+  });
   it("상대의 공격이 닿기 직전에 교대하면 받아치는 자세로 들어온다", () => {
     const w = createWorld(), f = w.foes[0];
     w.dummies = [];

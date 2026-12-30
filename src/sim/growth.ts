@@ -12,6 +12,12 @@ export const STAGES = [
 ] as const;
 export const MAX_LEVEL = 60;
 /** 스킬의 자리가 열리는 단계. */
+/** 르네의 승급이 강하게 하는 것: 균열이 남는 틱(알베도), 밀어차기로 부딪힌 상대가 굳는 시간의 배수(치트리니타스), 치명 스킬의 마지막 타격이 남기는 균열(루베도). */
+export const RBOOST = {
+  life: (stage: number) => (stage >= 1 ? 540 : 360),
+  crash: (stage: number) => (stage >= 2 ? 2 : 1),
+  coup: (stage: number) => (stage >= 3 ? 3 : 0),
+};
 export const UNLOCK = { passive1: 0, skill1: 0, dash: 0, fatal: 0, counter: 0, chain: 0, burst: 1, skill2: 2, passive2: 3 } as const;
 export const unlocked = (stage: number, slot: keyof typeof UNLOCK): boolean => stage >= UNLOCK[slot];
 

@@ -155,10 +155,12 @@ export const BODY = 0.2, BUFFER = 8, WALK_OUT = 3;
 export const CRACK = { max: 5, per: 0.12, burst: 12, stay: 24, life: 360, pop: 0.15 };
 /** 교대: 다시 교대하기까지의 틱, 흐트러뜨린 뒤 교대하면 연계 스킬이 나가는 틱, 들어온 직후 맞지 않는 틱. */
 /** 프리마의 연계 스킬 (코니웅크티오): 낮게 달려들어 사선으로 내리긋고, 곧바로 가로로 되그어 두 줄을 엇갈리게 잇는다. */
-export const CHAIN: Blow = { len: 36, hits: [7, 14], chain: 25, lunge: 3.2, step: [1, 7], stop: 7, reach: 1.9, arc: 1.5, trail: [4, 18], el: "ether", dmg: [14, 24], poise: [8, 12] };
+/** 첫 줄은 나간 동료의 속성으로, 둘째 줄은 프리마의 검에 깃든 속성(없으면 에테르)으로 벤다. 두 속성이 다르면 맞은 자리에 두 속성의 속성흔이 반드시 하나씩 남고,
+ *  같으면 그 속성의 강화가 다시 채워지고 둘째 줄이 same만큼 더 아프다. */
+export const CHAIN: Blow & { same: number } = { len: 36, hits: [7, 14], chain: 25, lunge: 3.2, step: [1, 7], stop: 7, reach: 1.9, arc: 1.5, trail: [4, 18], el: "ether", dmg: [14, 24], poise: [8, 12], same: 0.3 };
 /** 교대: 다시 바꿀 수 있기까지의 틱, 흐트러뜨린 뒤 연계 스킬로 들어올 수 있는 틱, 들어온 직후 맞지 않는 틱.
  *  연계로 들어올 때: 모든 것이 멈추는 틱(freeze. 이름이 뜨는 동안), 들어서는 자리가 상대에게서 떨어진 거리(from)와 나간 사람의 자리에서 옆으로 벌어진 각도(side). */
-export const SWAP = { cool: 36, chain: 110, safe: 14, freeze: 14, from: 2.9, side: 0.85 };
+export const SWAP = { cool: 36, chain: 110, safe: 14, freeze: 14, from: 2.9, side: 0.85, buffer: 14 };
 /** 캐릭터의 기술 한 벌. chain은 연계 스킬(교대해 들어오며 치는 공격)이다. */
 export interface Kit {
   el: Element;

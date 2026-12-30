@@ -5,8 +5,8 @@
 
 import { BLOCKS, BOUNDS, EMITTERS, ENTER, EXIT } from "./arena";
 import { ARRIVE, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, type Door } from "./district";
-import { armCap, BOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, unlocked, xpFor, xpNeed } from "./growth";
-import { AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COAGULA, BURST, COUNTER, CRACK, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FOE, HERO, JUMP, KITS, LOCK, MELT, MOVE, PARRY, PLUNGE, RENE, SOLVE, SWAP, TRACE, TRANS, WALK_OUT, type Blow } from "./rules";
+import { armCap, BOOST, RBOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, unlocked, xpFor, xpNeed } from "./growth";
+import { CHAIN, AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COAGULA, BURST, COUNTER, CRACK, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FOE, HERO, JUMP, KITS, LOCK, MELT, MOVE, PARRY, PLUNGE, RENE, SOLVE, SWAP, TRACE, TRANS, WALK_OUT, type Blow } from "./rules";
 /** 주인공의 키. 이보다 높이 뜬 덩어리 밑으로는 지나간다. */
 const TALL = 1;
 import { DT, TICK_HZ, type Dummy, type Element, type Event, type Fighter, type Foe, type Input, type Kept, type Move, type Who, type World, type Zone } from "./types";
@@ -69,6 +69,7 @@ export function createWorld(): World {
     team: ["prima", "rene"],
     bench: {},
     swapCool: 0,
+    want: { slot: 0, t: 0 },
     chainOk: 0,
     hero: { who: "prima", exact: false, x: 0, z: 3.5, y: 0, vy: 0, air: false, coyote: 0, cut: false, yaw: 0, speed: 0, mode: "free", t: 0, move: "combo", combo: 0, queued: false, armed: 0, dashYaw: 0, back: false, pierce: false, fromX: 0, fromZ: 0, dashes: DASH.charges, dashFill: 0, rushOk: 0, lunge: 0, landed: -1, cool: 0, cool2: 0, cool3: 0, spent: [], tone: "ether", burst: 0, hp: heroStats({ grow: { level: 1, xp: 0, stage: 0 } } as World).hp, safe: 0, kx: 0, kz: 0, counter: 0, buffs: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 }, infuse: null, buf: { dodge: 0, jump: 0, heavy: 0, skill: 0, attack: 0, fatal: 0, skill2: 0, burst: 0, weapon: 0 } },
     dummies: [dummy(0, -1.5), dummy(-3.2, -3.2), dummy(3.2, -3.2)],
@@ -262,6 +263,14 @@ function startStrike(w: World, h: Fighter, kind: Move, n: number, i: Input, out:
 /** 강공격을 시작한다. 프리마는 곧바로 치켜들어 내리쪼개고, 르네는 먼저 모은다 (누르고 있는 동안). */
 function startHeavy(w: World, h: Fighter, i: Input, out: Event[]): void {
   if (h.who !== "rene") return startStrike(w, h, "heavy", 0, i, out);
+  // 패시브2 (루베도): 균열이 다 쌓인 상대가 앞에 있으면 모으지 않고 곧바로 때를 맞춘 일격이 나간다
+  const yaw = aim(w, h, i).yaw;
+  if (unlocked(w.grow.stage, "passive2") && w.foes.some((f) => f.crack >= CRACK.max && standing(f) && f.mode !== "broken" && Math.hypot(f.x - h.x, f.z - h.z) <= AIM + f.r && Math.abs(turn(yaw, yawOf(f.x - h.x, f.z - h.z))) < 1.0)) {
+    startStrike(w, h, "heavy", 0, i, out);
+    h.exact = true;
+    out.push({ kind: "exact" });
+    return;
+  }
   if (h.armed === 0) out.push({ kind: "draw" });
   Object.assign(h, { mode: "charge", t: 0, armed: ARMED, speed: 0, queued: false, combo: 0, exact: false, rushOk: 0, counter: 0, yaw: aim(w, h, i).yaw });
   h.buf.heavy = 0;
@@ -303,6 +312,10 @@ function swap(w: World, who: Who | undefined, i: Input, out: Event[]): boolean {
   out.push({ kind: "swap", who, from, chain: prey !== null, guard, x: fromX, z: fromZ, yaw: fromYaw });
   if (prey) {
     startStrike(w, h, "chain", 0, { ...i, mx: 0, mz: 0 }, out);
+    // (프리마의 연계는 첫 줄을 나간 동료의 속성으로, 둘째 줄을 들어오는 순간 검에 깃들어 있던 속성으로 벤다.
+    //  둘째 줄의 속성은 여기서 정해 둔다. 첫 줄이 남긴 흔을 곧바로 흡수해 둘째 줄까지 같은 속성이 되어 버리지 않게)
+    h.tone = KITS[from].el;
+    h.spent = [h.infuse && h.buffs[h.infuse] > 0 ? h.infuse : "ether"];
     w.stop = Math.max(w.stop, SWAP.freeze);
     h.safe = Math.max(h.safe, SWAP.freeze + blowOf(h).hits[0] + 4);
   } else if (guard) (Object.assign(h, { mode: "parry", t: 0 }), out.push({ kind: "parry" }));
@@ -359,12 +372,14 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
       // 피해 = 세기 × 공격력 ÷ 10, 거기서 상대의 방어력만큼 막힌다. 용해는 방어력을 깎는다.
       // 흐트러진 상대는 더 아프게 맞고, 불의 강화는 모든 피해를, 에테르의 강화는 스킬의 피해를 올린다. 검에 깃든 속성은 기본기에 피해를 더한다
       // 프로이엑티오의 마지막 타격은 걸려 있는 상태(용해, 굳음)를 터뜨려 그만큼 더 아프다
+      // 프리마의 연계(코니웅크티오)의 둘째 줄: 첫 줄의 속성(나간 동료의 것)과 같으면 더 아프다
+      const join = kind === "chain" && prima && last;
       const states = kind === "burst" && last && prima ? (d.melt > 0 ? 1 : 0) + (d.mode === "stun" ? 1 : 0) : 0;
       if (states > 0) ((d.melt = 0), out.push({ kind: "detonate", foe: f, n: states, x: d.x, z: d.z }));
       // 르네의 버스트는 마지막에 남아 있는 균열을 모두 터뜨려 그만큼 더 아프다
       const cracks = kind === "burst" && last && rene ? d.crack : 0;
       if (cracks > 0) ((d.crack = 0), out.push({ kind: "shatter", foe: f, n: cracks, dmg: 0, x: d.x, z: d.z }));
-      const me = heroStats(w), them = foeStats(d.level), more = (d.mode === "broken" ? FOE.weak : 1) * (h.buffs.fire > 0 ? BUFF.fire : 1) * (art && h.buffs.ether > 0 ? BUFF.ether : 1) * (!art && h.infuse ? 1 + BOOST.infuse(w.grow.stage) : 1) * (1 + BOOST.pop(w.grow.stage) * states) * (1 + CRACK.pop * cracks);
+      const me = heroStats(w), them = foeStats(d.level), more = (d.mode === "broken" ? FOE.weak : 1) * (h.buffs.fire > 0 ? BUFF.fire : 1) * (art && h.buffs.ether > 0 ? BUFF.ether : 1) * (!art && h.infuse ? 1 + BOOST.infuse(w.grow.stage) : 1) * (1 + BOOST.pop(w.grow.stage) * states) * (1 + CRACK.pop * cracks) * (join && h.tone === el ? 1 + CHAIN.same : 1);
       dmg = damage(base, me.atk, them.def * (d.melt > 0 ? 1 - MELT.shred : 1), more, w.grow.level);
       d.hp = Math.max(0, d.hp - dmg);
       if (d.hp === 0) (Object.assign(d, { mode: "down", t: 0, slide: 3, poise: FOE.poise, melt: 0 }), out.push({ kind: "foeDown", foe: f }), gainXp(w, xpFor(d.level), out));
@@ -372,6 +387,8 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
         // 치명 스킬의 마지막 타격이 흐트러짐을 끝낸다
         d.slide = heavy ? 1.2 : 0.3;
         if (kind === "fatal" && last) (Object.assign(d, { mode: "hurt", t: 0, slide: 5, poise: FOE.poise, calm: 0 }), out.push({ kind: "recovered", foe: f }));
+        // 루베도: 르네의 치명 스킬은 마무리한 상대에게 균열을 남긴다 (다시 흐트러뜨리기가 쉬워진다)
+        if (kind === "fatal" && last && rene && RBOOST.coup(w.grow.stage) > 0) ((d.crack = RBOOST.coup(w.grow.stage)), (d.crackT = RBOOST.life(w.grow.stage)), out.push({ kind: "crack", foe: f, n: d.crack, x: d.x, z: d.z }));
         // 루베도: 카푸트 모르투움이 마무리한 자리에 속성흔을 남긴다
         if (kind === "fatal" && last && prima && BOOST.residue(w.grow.stage)) leave(w, "ether", d.x, d.z, out, true);
       } else {
@@ -394,9 +411,9 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     // 디솔루티오는 용해를 건다. 불을 태운 트란스무타티오와, 불의 프로이엑티오의 마지막 폭발도 건다 (걸려 있던 상태를 터뜨린 뒤에 새로 건다)
     // 르네의 묵직한 타격과 스킬은 균열을 쌓는다 (한 점을 찍는 스킬1과, 때를 맞춘 강공격은 둘씩)
     // (무기 스킬은 무기의 것이라 균열을 쌓지 않는다)
-    if (rene && isFoe(d) && d.hp > 0 && d.mode !== "broken" && (art || heavy) && kind !== "lance") {
+    if (rene && isFoe(d) && d.hp > 0 && d.mode !== "broken" && (art || heavy) && kind !== "lance" && kind !== "fatal") {
       d.crack = Math.min(CRACK.max, d.crack + (kind === "skill" || (kind === "heavy" && h.exact) ? 2 : 1));
-      d.crackT = CRACK.life;
+      d.crackT = RBOOST.life(w.grow.stage);
       out.push({ kind: "crack", foe: k - w.dummies.length, n: d.crack, x: d.x, z: d.z });
     }
     if (prima && (kind === "skill" || (kind === "trans" && h.spent.includes("fire")) || (kind === "burst" && last && h.tone === "fire")) && isFoe(d) && d.hp > 0) ((d.melt = Math.round(MELT.ticks * BOOST.melt(w.grow.stage))), (d.burn = heroStats(w).atk), out.push({ kind: "melt", foe: k - w.dummies.length }));
@@ -406,6 +423,11 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     // 깃든 속성의 피해는 흔을 남기지 않는다. 남기면 흡수한 흔 하나가 저 스스로를 끝없이 잇는다
     // 무기 스킬도 같다: 제 속성(에테르)으로 낸 피해만 흔을 남기고, 검에 깃든 속성을 빌려 낸 피해는 남기지 않는다
     if (el && !((kind === "solve" || kind === "coagula") && el !== OWN)) leave(w, el, d.x, d.z, out);
+    // 코니웅크티오의 둘째 줄이 닿으면: 두 줄의 속성이 다르면 두 속성의 속성흔이 반드시 하나씩 남고, 같으면 그 속성의 강화가 다시 채워진다
+    if (kind === "chain" && prima && last && el && isFoe(d)) {
+      if (h.tone !== el) (leave(w, h.tone, d.x, d.z, out, true), leave(w, el, d.x, d.z, out, true));
+      else if (h.buffs[el] > 0) h.buffs[el] = TRACE.buff;
+    }
   });
   // 닿으면 버스트가 찬다 (버스트 자신은 채우지 않는다). 한 번의 타격에 한 번만 센다
   if (any && kind !== "burst") charge(w, art ? BURST.gain.art : heavy ? BURST.gain.heavy : BURST.gain.hit);
@@ -540,11 +562,11 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
       Object.assign(f, { flinch: 22, power: 2.3, calm: 0 });
       if (f.mode !== "broken") {
         f.crack = Math.min(CRACK.max, f.crack + 1);
-        f.crackT = CRACK.life;
+        f.crackT = RBOOST.life(w.grow.stage);
         out.push({ kind: "crack", foe: k, n: f.crack, x: f.x, z: f.z });
         f.poise = Math.max(0, f.poise - RENE.TRANS.crash * (1 + CRACK.per * (f.crack - 1)));
         if (f.poise === 0) (Object.assign(f, { mode: "broken", t: 0, hold: 0 }), out.push({ kind: "broken", foe: k }), shatter(w, f, k, out));
-        else Object.assign(f, { mode: "stun", t: 0, hold: RENE.TRANS.hold });
+        else Object.assign(f, { mode: "stun", t: 0, hold: RENE.TRANS.hold * RBOOST.crash(w.grow.stage) });
       }
     }
   }
@@ -610,6 +632,9 @@ export function step(w: World, i: Input): Event[] {
   for (const d of w.dummies) if (d.flinch > 0) d.flinch--;
   // 누른 조작은 잠깐 기억해 둔다
   for (const k of ["dodge", "jump", "heavy", "skill", "attack", "fatal", "skill2", "burst", "weapon"] as const) buf[k] = i[k] ? BUFFER : Math.max(0, buf[k] - 1);
+  // (교대도 기억해 둔다. 상대를 흐트러뜨린 타격의 멈춤 동안 누르는 일이 많다)
+  if (i.swap > 0) w.want = { slot: i.swap, t: SWAP.buffer };
+  else if (w.want.t > 0) w.want.t--;
   // 물의 강화: 스킬을 다시 쓰는 시간이 빨리 간다. 공기의 강화: 대시가 빨리 찬다
   if (h.cool > 0) h.cool = Math.max(0, h.cool - (h.buffs.water > 0 ? BUFF.water : 1));
   if (h.cool2 > 0) h.cool2 = Math.max(0, h.cool2 - (h.buffs.water > 0 ? BUFF.water : 1));
@@ -671,7 +696,7 @@ export function step(w: World, i: Input): Event[] {
   const canTrans = buf.skill2 > 0 && h.cool2 === 0 && unlocked(w.grow.stage, "skill2"), busy = h.mode === "attack" && (h.move === "fatal" || h.move === "burst");
   // 무기 스킬: 조각이 나가 있으면 되모으고(2단), 아니면 내쏜다(1단)
   // 교대: 숫자 글쇠로 그 자리의 사람을 부른다. 쓰러졌거나 떠 있거나 치명 스킬·버스트를 쓰는 중에는 바꾸지 못한다
-  if (i.swap > 0 && w.swapCool === 0 && !h.air && h.mode !== "down" && h.mode !== "plunge" && !busy && swap(w, w.team[i.swap - 1], i, out)) return out;
+  if (w.want.t > 0 && w.swapCool === 0 && !h.air && h.mode !== "down" && h.mode !== "plunge" && !busy && swap(w, w.team[w.want.slot - 1], i, out)) return (w.want.t = 0), out;
   // (프리마의 마테리아는 조각을 내쏘고 되모은다. 르네의 플랑베르주는 돌진해 꿰뚫는다)
   const arm: Move | null = buf.weapon === 0 ? null : h.who === "prima" ? (w.shard ? "coagula" : h.cool3 === 0 ? "solve" : null) : h.who === "rene" && h.cool3 === 0 ? "lance" : null;
   // 버스트: 게이지가 다 찼으면 서 있든 베는 중이든 곧바로 나간다
@@ -812,7 +837,7 @@ export function step(w: World, i: Input): Event[] {
         } else if (h.move === "solve") solve(w, h, out);
         else if (h.move === "coagula") coagula(w, h, true, out);
         else
-        strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach + far, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" || burst ? 2 : 1, b.dmg[k], b.poise[k] * (h.move === "heavy" && h.exact ? RENE.HEAVY.exact : 1), tone ?? b.el ?? (h.move === "lance" ? KITS[h.who].el : null), out);
+        strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach + far, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" || burst ? 2 : 1, b.dmg[k], b.poise[k] * (h.move === "heavy" && h.exact ? RENE.HEAVY.exact : 1), h.move === "chain" && prima ? (k === 0 ? h.tone : (h.spent[0] ?? "ether")) : tone ?? b.el ?? (h.move === "lance" ? KITS[h.who].el : null), out);
       }
     }
     const open = h.t >= b.chain;

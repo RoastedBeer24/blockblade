@@ -1,8 +1,8 @@
 // 스킬의 설명. 요약(sum)은 늘 보이고, 세부(rows)는 Shift를 누르고 있는 동안 보인다.
 // 세부의 숫자는 규칙(src/sim/rules.ts, growth.ts)에서 읽어 적는다. 손으로 옮겨 적으면 규칙을 고칠 때 어긋난다.
 
-import { BOOST, STAGES, UNLOCK } from "./sim/growth";
-import { BUFF, BURST, COAGULA, COMBO, COUNTER, CRACK, DASH, FATAL, FOE, HEAVY, KITS, MELT, PLUNGE, RENE, RUSH, SKILL, SOLVE, SWAP, TRACE, TRANS } from "./sim/rules";
+import { BOOST, RBOOST, STAGES, UNLOCK } from "./sim/growth";
+import { BUFF, BURST, CHAIN, COAGULA, COMBO, COUNTER, CRACK, DASH, FATAL, FOE, HEAVY, KITS, MELT, PLUNGE, RENE, RUSH, SKILL, SOLVE, SWAP, TRACE, TRANS } from "./sim/rules";
 import { TICK_HZ, type Element, type Who } from "./sim/types";
 
 /** 피해의 갈래: 물리, 다섯 속성, "지닌 속성을 따른다". */
@@ -171,9 +171,15 @@ export const SKILLS: SkillText[] = [
   },
   {
     slot: "chain", ico: "chain", kind: "연계 스킬", name: "코니웅크티오", keys: ["1 ~ 4"], made: true,
-    tags: [["ether", "에테르 피해"]],
-    sum: "누군가 상대를 흐트러뜨린 직후에 교대해 들어오면, 옆에서 낮게 달려들어 사선으로 내리긋고 곧바로 가로로 되그어 두 줄을 엇갈리게 잇는다. 에테르 피해를 입힌다.",
-    rows: () => chainRows("prima"),
+    tags: [["held", "동료의 속성 + 지닌 속성"]],
+    sum: "누군가 상대를 흐트러뜨린 직후에 교대해 들어오면, 옆에서 낮게 달려들어 두 줄을 엇갈리게 긋는다. 첫 줄은 나간 동료의 속성으로, 둘째 줄은 검에 깃든 속성(없으면 에테르)으로 벤다. 두 속성이 다르면 두 속성의 속성흔이 남고, 같으면 더 아프다.",
+    rows: () => [
+      ["첫 줄", `${pct(CHAIN.dmg[0])} · 나간 동료의 속성의 피해 <small>(르네가 나갔으면 ${el("earth")})</small>`],
+      ["둘째 줄", `${pct(CHAIN.dmg[1])} · 마지막에 흡수한 속성의 피해. 지닌 강화가 없으면 ${el("ether")}`],
+      ["두 속성이 다르면", `맞은 자리에 두 속성의 속성흔이 반드시 하나씩 남는다`],
+      ["두 속성이 같으면", `그 속성의 강화가 다시 채워지고, 둘째 줄의 피해 +${Math.round(CHAIN.same * 100)}%`],
+      ...chainRows("prima").filter(([a]) => a !== "피해"),
+    ],
   },
   {
     slot: null, ico: "armskill", kind: "무기 스킬", name: "솔베 에트 코아굴라", keys: ["Alt", "우클릭"], made: true,
@@ -205,9 +211,9 @@ export const RENE_SKILLS: SkillText[] = [
     slot: "passive1", ico: "passive1", kind: "패시브", name: "피쉬르", keys: [], made: true,
     tags: [["earth", "흙 피해 (균열)"]],
     sum: "르네의 묵직한 타격과 스킬이 상대에게 균열을 쌓는다. 균열이 쌓인 상대는 강인도가 더 잘 깎이고, 흐트러지는 순간 균열이 터져 흙 피해를 주고 흐트러진 시간이 늘어난다.",
-    rows: () => [
+    rows: (s) => [
       ["쌓이는 것", `묵직한 타격과 스킬이 닿을 때마다 하나. 스킬 1과 때를 맞춘 강공격은 둘. 모두 ${CRACK.max}개까지`],
-      ["사라지는 때", `${sec(CRACK.life)} 동안 더 쌓지 않으면 사라진다. 흐트러진 상대에게는 쌓이지 않는다`],
+      ["사라지는 때", `${by(s, 1, sec(RBOOST.life(0)), sec(RBOOST.life(1)))} 동안 더 쌓지 않으면 사라진다. 흐트러진 상대에게는 쌓이지 않는다`],
       ["강인도", `균열 하나에 강인도를 깎는 양 +${Math.round(CRACK.per * 100)}% <small>(다 쌓이면 +${Math.round(CRACK.per * CRACK.max * 100)}%. 누가 때려도 같다)</small>`],
       ["터짐", `상대가 흐트러지는 순간, 균열 하나에 ${pct(CRACK.burst)} ${el("earth")} 피해 <small>(르네의 공격력으로 센다. 누가 흐트러뜨려도 터진다. 이 피해로는 쓰러지지 않는다)</small>`],
       ["흐트러진 시간", `균열 하나에 +${sec(CRACK.stay)} <small>(본래 ${sec(FOE.broken)})</small>`],
@@ -252,10 +258,11 @@ export const RENE_SKILLS: SkillText[] = [
     slot: "fatal", ico: "fatal", kind: "치명 스킬", name: "쿠 드 그라스", keys: ["F"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "강인도가 다해 흐트러진 상대에게만 쓴다. 오른쪽 위에서, 왼쪽 위에서, 그리고 뛰어올라 한가운데로 세 번 무겁게 내리쳐 큰 흙 피해를 입힌다. 쓰는 동안은 맞지 않는다.",
-    rows: () => [
+    rows: (s) => [
       ["쓰는 때", `흐트러진 상대가 ${R.FATAL.range}칸 안에 있을 때 ${key("F")}`],
       ["피해", `${R.FATAL.dmg.map(pct).join(" + ")} ${el("earth")} 피해 <small>(흐트러진 상대라 모두 ${FOE.weak}배)</small>`],
       ["마무리", `마지막 타격이 흐트러짐을 끝낸다 (상대의 강인도가 다시 찬다)`],
+      ["균열", s >= 3 ? `마무리한 상대에게 균열 ${RBOOST.coup(3)}개를 남긴다 <small>(루베도부터)</small>` : `<small>루베도부터: 마무리한 상대에게 균열 ${RBOOST.coup(3)}개를 남긴다</small>`],
       ["버스트 게이지", `타격마다 +${GAIN.art}`],
     ],
   },
@@ -275,11 +282,11 @@ export const RENE_SKILLS: SkillText[] = [
     slot: "skill2", ico: "skill2", kind: "스킬 2", name: "샤세", keys: ["G"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "검을 뒤로 내려 두고 발바닥으로 곧게 밀어 찬다. 르네의 기술 가운데 가장 빠르다. 피해는 작지만 상대를 멀리 밀어내고, 밀려가던 상대가 벽이나 상자나 다른 상대에 부딪히면 강인도를 더 깎고 굳힌다.",
-    rows: () => [
+    rows: (s) => [
       ["피해", `${pct(R.TRANS.dmg[0])} ${el("earth")} 피해 · 강인도 −${R.TRANS.poise[0]}`],
       ["빠르기", `누르고 ${sec(R.TRANS.hits[0])} 뒤에 닿는다. 신호가 뜬 뒤의 공격도 끊는다`],
       ["밀어내기", `찬 쪽으로 ${R.TRANS.push}칸 밀려간다`],
-      ["부딪히면", `밀려가다 벽, 상자, 다른 상대에 닿으면 강인도 −${R.TRANS.crash}, ${sec(R.TRANS.hold)} 굳음`],
+      ["부딪히면", `밀려가다 벽, 상자, 다른 상대에 닿으면 강인도 −${R.TRANS.crash}, ${by(s, 2, sec(R.TRANS.hold), sec(R.TRANS.hold * RBOOST.crash(2)))} 굳음`],
       ["균열", `닿으면 하나, 부딪히면 하나 더`],
       ["다시 쓰기", sec(R.TRANS.cool)],
       ["이어 가기", `밀어낸 사이에 강공격을 모으거나(번쩍이기까지 ${sec(R.HEAVY.flash)}), 무기 스킬로 돌진한다 (${R.LANCE.lunge}칸)`],
@@ -287,10 +294,13 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "passive2", ico: "passive2", kind: "패시브", name: "(이름 없음)", keys: [], made: false,
+    slot: "passive2", ico: "passive2", kind: "패시브", name: "마송", keys: [], made: true,
     tags: [],
-    sum: "구상: 균열이 다 쌓인 상대 앞에서는 강공격을 모으는 시간이 사라진다.",
-    rows: () => [],
+    sum: "균열이 다 쌓인 상대를 향한 강공격은 모으지 않아도 된다. 누르는 순간 때를 맞춘 일격으로 나간다.",
+    rows: () => [
+      ["조건", `균열이 ${CRACK.max}개 쌓인 상대가 앞에 있을 때의 ${key("Alt", "좌클릭")}`],
+      ["효과", `모으지 않고 곧바로 휩쓴다. 때를 맞춘 것으로 쳐서 강인도를 ${R.HEAVY.exact}배로 깎는다`],
+    ],
   },
   {
     slot: "chain", ico: "chain", kind: "연계 스킬", name: "를레", keys: ["1 ~ 4"], made: true,
@@ -326,18 +336,22 @@ export const LANCE_COMMON = (): [string, string][] => [
 
 /** 화면에 적는 이름들 (캐릭터마다). 프리마의 이름은 고른 모습에 따라 리피르나 리프다. */
 export interface Cast {
+  /** 승급 단계마다 강해지는 것 (승급의 갈피에 적는다. 첫 칸은 비운다). */
+  boosts: string[];
   name: string; role: string; skill1: string; skill2: string; burst: string; fatal: string; counter: string; rush: string; chain: string; skills: SkillText[];
   /** 무기: 이름, 갈래, 무기 스킬의 이름과 딱지와 설명 (캐릭터 창의 무기 갈피에 적는다). */
   arm: string; armKind: string; armSkill: string; armTags: [Tone, string][]; armNotes: [string, string]; armSteps: () => { name: string; sum: string; rows: () => [string, string][] }[]; armCommon: () => [string, string][];
 }
 export const CAST: Record<Who, Cast> = {
   prima: {
+    boosts: ["", "용해가 1.5배 오래 가고, 속성흔을 더 멀리서 끌어온다", "수블리마티오가 둘레의 속성흔을 한꺼번에 흡수하고, 픽사티오가 두 배 오래 굳힌다", "카푸트 모르투움이 속성흔을 남기고, 프로이엑티오가 상태를 더 크게 터뜨리고, 흡수한 속성이 검에 깃든다"],
     name: "프리마", role: "프리마 · 에테르 · 롱소드 마테리아", skill1: "디솔루티오", skill2: "트란스무타티오", burst: "프로이엑티오", fatal: "카푸트 모르투움", counter: "픽사티오", rush: "수블리마티오", chain: "코니웅크티오", skills: SKILLS,
     arm: "마테리아", armKind: "롱소드 · 직검 · 프리마의 전용 무기", armSkill: "솔베 에트 코아굴라", armTags: [["ether", "에테르 피해"], ["held", "깃든 속성으로 바뀜"]],
     armNotes: ["무기 스킬은 무기에 달려 있다. 직검을 쓰는 누구든 이 무기를 들면 같은 스킬을 쓴다.", "피해의 속성은 든 사람의 속성이다 (프리마는 에테르). 검에 속성이 깃들어 있으면 그 속성이 된다."],
     armSteps: () => ARM_STEPS, armCommon: () => ARM_COMMON(),
   },
   rene: {
+    boosts: ["", "균열이 1.5배 오래 남는다", "샤세로 부딪힌 상대가 두 배 오래 굳는다", "쿠 드 그라스가 마무리한 상대에게 균열 셋을 남기고, 균열이 다 쌓인 상대를 향한 강공격은 모으지 않는다"],
     name: "르네", role: "르네 드 몽토방 · 흙 · 대검 플랑베르주", skill1: "아플롱", skill2: "샤세", burst: "몽토방", fatal: "쿠 드 그라스", counter: "리포스트", rush: "에폴레", chain: "를레", skills: RENE_SKILLS,
     arm: "플랑베르주", armKind: "대검 · 르네의 전용 무기", armSkill: "바야르", armTags: [["earth", "흙 피해"]],
     armNotes: ["무기 스킬은 무기에 달려 있다. 대검을 쓰는 누구든 이 무기를 들면 같은 스킬을 쓴다.", "피해의 속성은 든 사람의 속성이다 (르네는 흙)."],

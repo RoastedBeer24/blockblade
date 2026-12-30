@@ -253,7 +253,7 @@ export class Actor {
       // 디솔루티오는 달궈진 칼의 붉은 궤적을, 나머지는 푸른 궤적을 남긴다
       const prima = h.who === "prima", hot = prima && h.mode === "attack" && h.move === "skill";
       // 르네: 스킬은 흙의 색, 기본기는 흰 돌빛의 궤적이다
-      const tone = !prima ? (h.mode === "attack" && h.move !== "combo" && h.move !== "heavy" ? ("earth" as const) : null) : h.mode === "attack" && h.move === "trans" ? h.tone : !hot && (h.mode === "plunge" || h.move === "combo" || h.move === "heavy" || h.move === "solve" || h.move === "coagula") ? this.tint : null;
+      const tone = !prima ? (h.mode === "attack" && h.move !== "combo" && h.move !== "heavy" ? ("earth" as const) : null) : h.mode === "attack" && h.move === "trans" ? h.tone : h.mode === "attack" && h.move === "chain" ? (h.t < blowOf(h).hits[0] + 2 ? h.tone : (h.spent[0] ?? "ether")) : !hot && (h.mode === "plunge" || h.move === "combo" || h.move === "heavy" || h.move === "solve" || h.move === "coagula") ? this.tint : null;
       const dyed = tone && tone !== "ether" ? this.trailOf[tone] : null, trail = hot ? this.trailHot : (dyed ?? (prima ? this.trail : this.trailStone));
       if (!cont) trail.cut();
       for (let k = 1; k <= steps; k++) {
