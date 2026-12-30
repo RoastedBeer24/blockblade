@@ -610,8 +610,8 @@ export function step(w: World, i: Input): Event[] {
   for (const t of [...w.traces]) {
     const ox = h.x - t.x, oz = h.z - t.z, dist = Math.hypot(ox, oz);
     if (--t.life <= 0) w.traces.splice(w.traces.indexOf(t), 1);
-    // 속성흔을 끌어오고 흡수하는 것은 프리마다 (다른 사람이 나와 있는 동안에는 남아 있기만 한다)
-    else if (h.who !== "prima") continue;
+    // 속성흔을 끌어오고 흡수하는 것은 속성흔을 볼 수 있는 사람이다 (지금은 프리마뿐이다). 다른 사람이 나와 있는 동안에는 남아 있기만 한다
+    else if (!KITS[h.who].traces) continue;
     else if (dist < TRACE.reach && h.mode !== "down") {
       w.traces.splice(w.traces.indexOf(t), 1);
       h.buffs[t.el] = TRACE.buff;

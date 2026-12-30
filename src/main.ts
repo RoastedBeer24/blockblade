@@ -686,8 +686,8 @@ function draw(dt: number, alpha: number): void {
   // 버스트를 모으다 끊기면(쓰러지거나 해서) 모이던 빛을 거둔다
   if (gather && !(world.hero.mode === "attack" && world.hero.move === "burst")) (gather(), (gather = null));
   // 속성흔: 규칙에 새로 생긴 것은 띄우고, 사라진 것은 거둔다. 끌려오는 흔을 이펙트가 따라간다
-  // 속성흔은 프리마의 패시브다: 프리마가 나와 있을 때만 보인다 (다른 사람이 나와 있는 동안에도 남아는 있고, 프리마로 바꾸면 다시 보인다)
-  const seen = world.hero.who === "prima";
+  // 속성흔은 볼 수 있는 사람이 나와 있을 때만 그린다 (지금은 프리마뿐이다). 다른 사람이 나와 있는 동안에도 남아는 있고, 볼 수 있는 사람으로 바꾸면 다시 보인다
+  const seen = KITS[world.hero.who].traces;
   for (const t of world.traces) {
     if (!seen || marks.has(t)) continue;
     const c = ELEMENTS[t.el];

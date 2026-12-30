@@ -159,6 +159,8 @@ export const SWAP = { cool: 36, chain: 110, safe: 14, freeze: 14, from: 2.9, sid
 /** 캐릭터의 기술 한 벌. chain은 연계 스킬(교대해 들어오며 치는 공격)이다. */
 export interface Kit {
   el: Element;
+  /** 속성흔을 볼 수 있는가. 속성흔은 누가 나와 있든 생기고 남아 있다. 보고 흡수하는 것은 볼 수 있는 사람뿐이다 (지금은 프리마뿐이다). */
+  traces: boolean;
   combo: Blow[];
   heavy: Blow;
   skill: Blow & { cool: number };
@@ -170,6 +172,6 @@ export interface Kit {
   chain: Blow;
 }
 export const KITS: Record<Who, Kit> = {
-  prima: { el: "ether", combo: COMBO, heavy: HEAVY, skill: SKILL, rush: RUSH, counter: COUNTER, fatal: FATAL, trans: TRANS, burst: BURST, chain: CHAIN },
-  rene: { el: "earth", combo: RENE.COMBO, heavy: RENE.HEAVY, skill: RENE.SKILL, rush: RENE.RUSH, counter: RENE.COUNTER, fatal: RENE.FATAL, trans: RENE.TRANS, burst: RENE.BURST, chain: RENE.CHAIN },
+  prima: { el: "ether", traces: true, combo: COMBO, heavy: HEAVY, skill: SKILL, rush: RUSH, counter: COUNTER, fatal: FATAL, trans: TRANS, burst: BURST, chain: CHAIN },
+  rene: { el: "earth", traces: false, combo: RENE.COMBO, heavy: RENE.HEAVY, skill: RENE.SKILL, rush: RENE.RUSH, counter: RENE.COUNTER, fatal: RENE.FATAL, trans: RENE.TRANS, burst: RENE.BURST, chain: RENE.CHAIN },
 };
