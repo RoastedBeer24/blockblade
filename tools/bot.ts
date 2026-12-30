@@ -8,14 +8,14 @@
 // 봇의 솜씨는 셋이다: 신호를 알아채는 확률(see)과 알아채고 손이 나가기까지의 틱(lag).
 // 손이 나갈 수 있을 때: 서 있으면 받아치고, 이어 베는 중이면 대시로 흘린다. 스킬을 쓰는 중이면 맞는다.
 
-import { createWorld, fatalTarget, setFoeLevel, setFoes, setLevel, startTrial, step } from "../src/sim/game";
+import { blowOf, createWorld, fatalTarget, setFoeLevel, setFoes, setLevel, startTrial, step } from "../src/sim/game";
 import { MAX_LEVEL, STAGES, heroStats } from "../src/sim/growth";
-import { BODY, BURST, CRACK, DASH, KITS, PARRY, RENE, SORTS, TRIAL, type FoeSort } from "../src/sim/rules";
+import { BODY, BURST, CRACK, DASH, FOE, KITS, PARRY, RENE, SORTS, TRIAL, type FoeSort } from "../src/sim/rules";
 import { DT, NO_INPUT, type Event, type Foe, type Input, type Who, type World } from "../src/sim/types";
 
 /** pause는 한 번 휘두른 뒤 다음 손이 나가기까지 쉬는 틱의 한도다 (사람은 쉬지 않고 누르지 못한다. 그 틈에 서 있어서 받아칠 수도 있다). */
 export interface Skill { name: string; see: number; lag: number; pause: number }
-export const SKILLS: Skill[] = [{ name: "초보", see: 0.3, lag: 12, pause: 26 }, { name: "보통", see: 0.6, lag: 8, pause: 16 }, { name: "숙련", see: 0.9, lag: 5, pause: 7 }];
+export const SKILLS: Skill[] = [{ name: "초보", see: 0.3, lag: 12, pause: 26 }, { name: "보통", see: 0.6, lag: 8, pause: 16 }, { name: "숙련", see: 0.9, lag: 5, pause: 7 }, { name: "실수 없음", see: 1, lag: 2, pause: 0 }];
 /** 누구로 싸우는가: 프리마만, 르네만, 둘이 교대하며. */
 export type Team = "prima" | "rene" | "both";
 
@@ -37,55 +37,72 @@ function fresh(team: Team, seed = 1): World {
   return w;
 }
 
-/** 봇 하나. tick마다 세계를 보고 누를 것을 돌려준다. see가 알아챈 공격만 막으려 든다. */
+/** 봇 하나. tick마다 세계를 보고 누를 것을 돌려준다. 알아챈(see) 공격만 막으려 든다.
+ *  사람처럼 막는다: 휘두르려는 기계를 알아채면 새 공격을 시작하지 않고 기다렸다가 받아친다. 베는 중이었으면 손을 떼고, 늦었으면 대시로 흘린다.
+ *  스킬처럼 도중에 끊을 수 없는 수는 알아챈 공격이 없을 때만 쓴다. */
 export function makeBot(skill: Skill, team: Team, seed: number) {
   const r = rng(seed);
-  /** 알아챈 공격: 기계의 차례(탄은 100 + 쏜 기계) → 손이 나갈 수 있는 틱. 못 알아챈 것은 -1. */
+  /** 알아챈 공격: 기계의 차례(쏘는 것은 100 + 기계의 차례) → 손이 나갈 수 있는 틱. 못 알아챈 것은 -1. */
   const seen = new Map<number, number>();
   let charge = 0, tick = 0, wait = 0, was = "free";
   return {
-    /** 이번 틱에 일어난 일을 본다 (신호와 쏜 것). */
-    watch(events: Event[]): void {
-      for (const e of events) {
-        if (e.kind === "warn") seen.set(e.foe, r() < skill.see ? tick + skill.lag : -1);
-        else if (e.kind === "shot") seen.set(100 + e.foe, r() < skill.see ? tick + skill.lag : -1);
-      }
+    /** 이번 틱에 일어난 일을 본다: 기계가 휘두르거나 겨누기 시작했다 (몸이 먼저 움직이므로 신호보다 일찍 보인다). */
+    watch(events: Event[], w: World): void {
+      for (const e of events) if (e.kind === "foeSwing") seen.set((SORTS[w.foes[e.foe].sort].shot ? 100 : 0) + e.foe, r() < skill.see ? tick + skill.lag : -1);
     },
     act(w: World): Input {
       tick++;
       const h = w.hero, i: Input = { ...NO_INPUT }, kit = KITS[h.who], alive = w.foes.filter((f) => f.hp > 0 && f.mode !== "down" && f.mode !== "rise");
       if (h.mode === "down" || h.mode === "hurt" || !alive.length) return i;
-      // ---- 막기: 곧 닿을 공격 가운데 가장 급한 것
-      let left = Infinity, key = -1, from = { x: 0, z: 0 };
+      // ---- 곧 닿을 공격 가운데 가장 급한 것: 휘두르는 기계, 겨누는 기계, 날아오는 탄
+      let left = Infinity, key = -1, from = { x: 0, z: 0 }, heavy = false;
       w.foes.forEach((f, k) => {
-        if (f.mode !== "attack" || SORTS[f.sort].shot) return;
-        const a = SORTS[f.sort].attacks[f.kind], d = Math.hypot(h.x - f.x, h.z - f.z), off = Math.abs(turn(f.yaw, yawOf(h.x - f.x, h.z - f.z)));
-        if (f.t >= a.wind || d > a.reach + BODY + a.lunge * 0.6 || off > a.arc + 0.25) return;
-        if (a.wind - f.t < left) ((left = a.wind - f.t), (key = k), (from = f));
+        if (f.mode !== "attack") return;
+        const a = SORTS[f.sort].attacks[f.kind], shot = SORTS[f.sort].shot, d = Math.hypot(h.x - f.x, h.z - f.z), off = Math.abs(turn(f.yaw, yawOf(h.x - f.x, h.z - f.z)));
+        if (f.t >= a.wind) return;
+        if (shot) {
+          // 겨누는 중: 쏘기까지 남은 틱에 탄이 날아오는 틱을 더한다
+          const t = a.wind - f.t + d / (shot.speed * DT);
+          if (t < left) ((left = t), (key = 100 + k), (from = f), (heavy = false));
+        } else if (d <= a.reach + BODY + a.lunge * 0.6 && off <= a.arc + 0.25 && a.wind - f.t < left) ((left = a.wind - f.t), (key = k), (from = f), (heavy = f.kind === 1));
       });
       for (const b of w.bolts) {
         if (b.back || b.past) continue;
         const ox = h.x - b.x, oz = h.z - b.z, along = ox * b.dx + oz * b.dz, side = Math.abs(ox * -b.dz + oz * b.dx);
         if (along < 0 || side > 0.6) continue;
         const t = along / (b.speed * DT);
-        if (t < left) ((left = t), (key = 100 + b.foe), (from = { x: b.x, z: b.z }));
+        if (t < left) ((left = t), (key = 100 + b.foe), (from = { x: b.x, z: b.z }), (heavy = false));
       }
-      const ready = key >= 0 && (seen.get(key) ?? -1) >= 0 && tick >= (seen.get(key) ?? 0);
-      if (ready) {
-        // 서 있으면 받아친다 (닿기 직전에). 이어 베는 중이면 대시로 흘린다 (옆으로)
+      // 끊을 수 없는 수를 써도 되는 틈인가: 기계마다 "지금부터 가장 빨리 나를 칠 수 있는 틱"을 몸짓으로 읽는다
+      // (막 휘두르고 난 기계, 굳은 기계, 멀리 있는 기계는 한동안 치지 못한다. 눈치가 없으면 읽지 않고 쓴다)
+      const soon = Math.min(...alive.map((f) => {
+        const sort = SORTS[f.sort], d = Math.hypot(h.x - f.x, h.z - f.z), first = Math.min(...sort.attacks.map((a) => a.wind));
+        if (sort.shot) return f.mode === "attack" && f.t < sort.attacks[0].wind ? sort.attacks[0].wind - f.t + d / (sort.shot.speed * DT) : sort.attacks[0].wind + d / (sort.shot.speed * DT);
+        const a = sort.attacks[f.kind];
+        if (f.mode === "attack") return f.t < a.wind ? a.wind - f.t : a.len - f.t + FOE.rest[0] + first;
+        if (f.mode === "chase") return (Math.max(0, d - FOE.range - 0.6) / sort.speed) * 30 + first;
+        if (f.mode === "hurt") return FOE.hurt - f.t + 14 + first;
+        if (f.mode === "stun") return f.hold - f.t + 22 + first;
+        return 999;
+      }));
+      const reads = r() < skill.see, room = (lock: number): boolean => !reads || soon > lock + 3;
+      const aware = key >= 0 && (seen.get(key) ?? -1) >= 0 && tick >= (seen.get(key) ?? 0);
+      const away = (): Input => { const ox = h.x - from.x, oz = h.z - from.z, d = Math.hypot(ox, oz) || 1; return { ...i, dodge: true, mx: -oz / d, mz: ox / d }; };
+      if (aware) {
+        // 서 있으면 닿기 직전에 받아친다
         if (h.mode === "free" && !h.air && left <= PARRY.window - 2) return { ...i, parry: true };
-        if (h.mode === "attack" && h.move === "combo" && h.dashes > 0 && left <= DASH.safe - 2) {
-          const ox = h.x - from.x, oz = h.z - from.z, d = Math.hypot(ox, oz) || 1;
-          return { ...i, dodge: true, mx: -oz / d, mz: ox / d };
-        }
-        // 기다린다: 서 있을 때는 새 공격을 시작하지 않는다 (받아칠 틈을 남긴다)
-        if (h.mode === "free" && left <= PARRY.window + 6) return i;
+        // 베는 중이면 손을 뗀다 (다음 베기로 넘어가지 않는다). 그래도 늦으면 대시로 흘린다
+        if (h.mode === "attack" && h.move === "combo") return left <= DASH.safe - 2 && h.dashes > 0 ? away() : { ...i, mx: (from.x - h.x) * 0.01, mz: (from.z - h.z) * 0.01 };
+        // 스킬의 뒤쪽(끊을 수 있게 된 뒤): 더 누르지 않고, 늦으면 대시로 흘린다
+        if (h.mode === "attack" && h.move !== "combo" && h.move !== "fatal" && h.t >= blowOf(h).chain) return left <= DASH.safe - 2 && h.dashes > 0 ? away() : { ...i, mx: (from.x - h.x) * 0.01, mz: (from.z - h.z) * 0.01 };
+        // 르네가 모으는 중: 가벼운 공격은 버틴다. 내려치기는 대시로 피한다
+        if (h.mode === "charge" && heavy && left <= DASH.safe - 2 && h.dashes > 0) return away();
       }
       // 한 번 휘두르고 나면 잠깐 쉰다 (그동안은 걷기만 한다)
       if (was !== "free" && h.mode === "free") wait = Math.floor(r() * skill.pause);
       was = h.mode;
       const rest = h.mode === "free" && wait-- > 0;
-      // ---- 끝내기와 교대
+      // ---- 끝내기와 교대 (치명 스킬을 쓰는 동안은 맞지 않는다)
       if (fatalTarget(w)) {
         const mate = w.team.findIndex((q) => q !== h.who);
         if (team === "both" && w.chainOk > 0 && w.swapCool === 0 && mate >= 0) return { ...i, swap: mate + 1 };
@@ -103,19 +120,25 @@ export function makeBot(skill: Skill, team: Team, seed: number) {
       if (h.mode === "charge") return { ...i, mx: 0, mz: 0, heavyHeld: ++charge < RENE.HEAVY.flash + 1 };
       charge = 0;
       if (rest) return gap > 1.5 ? { ...i, run: gap > 2.6 } : { ...i, mx: 0, mz: 0 };
+      // 알아챈 공격이 곧 닿는다: 끊을 수 없는 수는 쓰지 않는다. 한 번 벨 틈이 있으면 베고, 없으면 그 자리에서 기다린다
+      if (aware && left <= 40) {
+        // 르네의 밀어차기는 가장 빠르다: 휘두르려는 기계를 차서 끊는다
+        if (h.who === "rene" && key < 100 && h.cool2 === 0 && h.mode === "free" && gap < 1.5 && left > RENE.TRANS.hits[0] + 2) return { ...i, skill2: true };
+        if (gap > 1.5) return key >= 100 || left > 14 ? { ...i, run: gap > 2.6 } : { ...i, mx: 0, mz: 0 };
+        return left > kit.combo[0].chain + PARRY.window ? { ...i, attack: h.mode === "free" } : { ...i, mx: 0, mz: 0 };
+      }
       if (gap > 1.5) {
-        // 멀리서 쏘는 스킬 (프리마의 스킬 2)
-        if (h.who === "prima" && h.cool2 === 0 && gap < 4 && h.mode === "free") return { ...i, skill2: true };
+        // 멀리서 쓰는 수: 프리마의 스킬 2 (파동), 르네의 무기 스킬 (돌진)
+        if (h.who === "prima" && h.cool2 === 0 && gap < 4 && h.mode === "free" && room(kit.trans.chain)) return { ...i, skill2: true };
+        if (h.who === "rene" && h.cool3 === 0 && gap > 2 && gap < 4.2 && h.mode === "free" && room(RENE.LANCE.chain)) return { ...i, weapon: true };
         return { ...i, run: gap > 2.6 };
       }
       const front = Math.abs(turn(t.yaw, yawOf(-ox, -oz))) < SORTS[t.sort].guard, shielded = SORTS[t.sort].guard > 0 && front && (t.mode === "chase" || t.mode === "attack" || t.mode === "idle");
       if (h.burst >= BURST.max) return { ...i, burst: true };
-      if (h.cool === 0) return { ...i, skill: true };
-      if (h.cool2 === 0 && (h.who === "rene" || gap < 4)) return { ...i, skill2: true };
-      if (h.who === "rene" && h.cool3 === 0 && gap > 0.8) return { ...i, weapon: true };
-      // 방패에는 강공격. 르네는 굳은 상대와 균열이 다 찬 상대에게도 모은다
-      if (shielded || (h.who === "rene" && (t.mode === "stun" || t.crack >= CRACK.max) && h.mode === "free")) return { ...i, heavy: true, heavyHeld: true };
-      void kit;
+      if (h.cool === 0 && room(kit.skill.chain)) return { ...i, skill: true };
+      if (h.who === "prima" && h.cool2 === 0 && room(kit.trans.chain)) return { ...i, skill2: true };
+      // 프리마는 방패에 강공격을 쓴다. 르네는 굳은 상대와 균열이 다 찬 상대에게 모은다 (이어 베기의 뒤쪽 타격이 묵직해서 방패에는 그대로 벤다)
+      if (((h.who === "prima" && shielded) || (h.who === "rene" && (t.mode === "stun" || t.crack >= CRACK.max) && h.mode === "free")) && room(kit.heavy.chain)) return { ...i, heavy: true, heavyHeld: true };
       return { ...i, attack: true };
     },
   };
@@ -131,11 +154,11 @@ function blame(w: World, events: Event[]): string {
 /** 훈련 과제 한 판. 십 분이 넘으면 진 것으로 친다. */
 export function trial(skill: Skill, team: Team, seed: number): Run {
   const w = fresh(team, seed), bot = makeBot(skill, team, seed), run: Run = { won: false, wave: 0, ticks: 0, waves: [], taken: 0, by: {}, parries: 0, dodges: 0, hits: 0 };
-  bot.watch(startTrial(w));
+  bot.watch(startTrial(w), w);
   let mark = 0;
   for (let k = 0; k < 18000 && w.trial && (w.trial.state === "run" || w.trial.state === "gap"); k++) {
     const ev = step(w, bot.act(w));
-    bot.watch(ev);
+    bot.watch(ev, w);
     for (const e of ev) {
       if (e.kind === "hurt") ((run.taken += e.dmg), run.hits++, (run.by[blame(w, ev)] = (run.by[blame(w, ev)] ?? 0) + e.dmg));
       else if (e.kind === "parried") run.parries++;
@@ -157,7 +180,7 @@ export function duel(skill: Skill, who: "prima" | "rene", sort: FoeSort, seed: n
   let taken = 0;
   for (let k = 0; k < 9000; k++) {
     const ev = step(w, bot.act(w));
-    bot.watch(ev);
+    bot.watch(ev, w);
     for (const e of ev) if (e.kind === "hurt") taken += e.dmg;
     if (ev.some((e) => e.kind === "down")) return { won: false, ticks: k, taken };
     if (f.hp === 0) return { won: true, ticks: k, taken };
@@ -172,7 +195,7 @@ export function dps(who: "prima" | "rene", secs = 20): number {
   for (let k = 0; k < secs * 30; k++) {
     Object.assign(f, { mode: f.mode === "broken" || f.mode === "hurt" || f.mode === "stun" ? f.mode : "idle", rest: 9999 });
     const hp = f.hp, ev = step(w, bot.act(w));
-    bot.watch(ev);
+    bot.watch(ev, w);
     dealt += hp - f.hp;
     f.hp = hp;
   }

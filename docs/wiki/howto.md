@@ -75,6 +75,7 @@
 - 훈련 과제의 차례는 `rules.ts`의 `TRIAL.waves`다. 규칙은 `game.ts`의 `startTrial`, `stopTrial`, `stepTrial`(기록을 세고 차례를 넘긴다)이고, 진행은 `world.trial`에 있다. 단말의 자리는 `arena.ts`의 `TERMINAL`이고 문처럼 `HALL_DOORS`에 들어 있다 (`act: "trial"`).
   화면은 `main.ts`의 `showResult`, `closeResult`와 `hud.ts`의 `#trial`이다. 찍을 때는 `__game.trial()`로 시작한다 (`node tools/play.mjs trial-`).
 - 어려움은 `npm run bot`으로 잰다 (`tools/bot.ts`). `npm run bot -- trial 120`(훈련 과제 120판씩), `duel 60`(기계 한 대와의 맞대결), `dps`(가만히 선 기계에게 낸 피해). 기계의 숫자(`rules.ts`의 `FOE`, `SORTS`)나 과제의 짜임(`TRIAL.waves`)을 바꾸면 바꾸기 전과 뒤를 같은 판 수로 재서 견준다. 판 수가 100쯤이면 이긴 비율이 5%쯤 흔들린다.
+  먼저 볼 것은 "실수 없음" 봇이 프리마만으로도 르네만으로도 다 깨는가다. 못 깨면 숫자를 만지기 전에 왜 맞는지를 센다 (맞는 틱의 주인공 상태를 적어 보면 드러난다).
   봇의 솜씨는 `SKILLS`(알아채는 확률 `see`, 손이 나가기까지의 틱 `lag`, 휘두른 뒤 쉬는 틱 `pause`)다. 새 캐릭터나 새 기계를 넣으면 `makeBot`의 `act`에 그것을 다루는 줄을 더한다.
 - 전투 상태는 `game.ts`의 `fighting(w)`다 (문과 단말이 이것을 본다). 기계의 구역은 `rules.ts`의 `DEN`(가운데, 반지름, 맞은 뒤에 더 쫓는 틱)이고, 돌아가는 기계의 상태는 `back`이다. 찍을 때 기계를 구역 밖까지 쫓게 하려면 `keen`을 크게 준다.
 - 기계의 몸은 `main.ts`의 `spare`에 종류마다 쉬고 있다. `raiseFoes()`가 거기서 꺼내 쓰고 모자랄 때만 새로 읽는다.

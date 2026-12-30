@@ -137,8 +137,8 @@ export const FOE = {
   poise: 100, parried: 40, broken: 170, weak: 1.5, calm: 150, regen: 0.12,
   // 가로로 휘두르기와, 준비가 길고 아픈 내려치기
   attacks: [
-    { wind: 22, cue: 10, len: 48, reach: 1.9, arc: 1.0, dmg: 23, lunge: 0.5 },
-    { wind: 32, cue: 18, len: 64, reach: 2.1, arc: 0.7, dmg: 43, lunge: 0.9 },
+    { wind: 22, cue: 10, len: 48, reach: 1.9, arc: 1.0, dmg: 20, lunge: 0.5 },
+    { wind: 32, cue: 18, len: 64, reach: 2.1, arc: 0.7, dmg: 37, lunge: 0.9 },
   ] as FoeBlow[],
 };
 /** 훈련 기계의 종류. 검 기계는 기준이고, 방패 기계는 느리고 단단하다.
@@ -155,19 +155,19 @@ export const SORTS: Record<FoeSort, { name: string; poise: number; speed: number
   shield: {
     name: "방패 기계", poise: 180, speed: 1.5, hp: 4.2, r: 0.5, guard: 1.05, block: { dmg: 0.35, wear: 0.15 },
     attacks: [
-      { wind: 15, cue: 7, len: 42, reach: 1.7, arc: 1.1, dmg: 17, lunge: 1.1 },
-      { wind: 34, cue: 20, len: 68, reach: 2.0, arc: 0.7, dmg: 47, lunge: 0.6 },
+      { wind: 15, cue: 7, len: 42, reach: 1.7, arc: 1.1, dmg: 14, lunge: 1.1 },
+      { wind: 34, cue: 20, len: 68, reach: 2.0, arc: 0.7, dmg: 40, lunge: 0.6 },
     ],
   },
   // 사격 기계: 거리를 두고 겨눈 뒤 쏜다. 다가가면 물러난다. 몸이 약해서 붙으면 금방 무너진다. 탄은 받아치면 쏜 기계에게 되돌아간다
   gun: {
     name: "사격 기계", poise: 70, speed: 1.8, hp: 2.1, r: 0.32, guard: 0, block: { dmg: 1, wear: 1 },
-    attacks: [{ wind: 28, cue: 8, len: 54, reach: 14, arc: 0.3, dmg: 27, lunge: 0 }],
+    attacks: [{ wind: 28, cue: 8, len: 54, reach: 14, arc: 0.3, dmg: 23, lunge: 0 }],
     shot: { keep: [5.2, 7.6], lock: 6, speed: 13, life: 60, r: 0.3, back: 2.5, wear: 60, rest: [34, 52] },
   },
 };
 /** 훈련 과제: 차례마다 나오는 기계의 짜임, 차례 사이에 쉬는 틱. 기계는 다시 켜지지 않고, 차례 사이에 체력은 차지 않는다. 쓰러지면 진다. */
-/** (차례의 짜임과 기계의 숫자는 봇으로 재서 맞췄다: tools/bot.ts. 둘이 교대하는 보통 솜씨의 봇이 열 판에 여섯 판쯤 이기고 3분 남짓 걸린다.) */
+/** (차례의 짜임과 기계의 숫자는 봇으로 재서 맞췄다: tools/bot.ts. 기준은 혼자서 깨는 것이다. 실수 없는 봇은 누구로든 혼자서 다 깨고, 숙련된 봇은 거의 다, 보통 솜씨의 봇은 열 판에 네 판쯤 깬다.) */
 export const TRIAL = { waves: [["sword", "sword"], ["sword", "shield", "gun"], ["sword", "sword", "gun"], ["sword", "sword", "shield", "gun"]] as FoeSort[][], gap: 75 };
 /** 여러 대가 있을 때: 한 번에 한 대만 덤빈다. 기다리는 기계는 wait칸 더 떨어져서 둘레를 돈다 (1초에 strafe칸). 서로 gap칸보다 가까이 붙지 않는다.
  *  spots는 훈련장에서 기계가 서는 자리다. */
