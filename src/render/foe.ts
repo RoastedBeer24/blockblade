@@ -86,7 +86,8 @@ export class FoeActor {
       else this.skin.emissive.setRGB(glow * 1.6, glow * 0.5, glow * 0.1);
     }
     // 휘두르는 동안 칼의 궤적을 남긴다
-    const a = SORTS[f.sort].attacks[f.kind], swing = f.mode === "attack" && f.t >= a.wind - 4 && f.t <= a.wind + 3;
+    // (사격 기계의 포신은 휘두르지 않는다)
+    const a = SORTS[f.sort].attacks[f.kind], swing = !SORTS[f.sort].shot && f.mode === "attack" && f.t >= a.wind - 4 && f.t <= a.wind + 3;
     if (swing && this.blade && this.ends && !frozen) {
       if (!this.swinging) this.trail.cut();
       this.root.updateMatrixWorld(true);

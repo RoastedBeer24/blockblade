@@ -41,7 +41,7 @@ export function doorNear(w: World): Door | null {
 /** 다른 곳으로 넘어간다. 벽과 덩어리와 문이 그곳의 것으로 바뀌고, 싸우던 것은 모두 걷힌다. */
 export function travel(w: World, zone: Zone, out: Event[] = []): Event[] {
   const h = w.hero, at = zone === "hall" ? ENTER : ARRIVE;
-  Object.assign(w, { zone, bounds: { ...(zone === "hall" ? BOUNDS : DISTRICT_BOUNDS) }, blocks: zone === "hall" ? BLOCKS : DISTRICT_BLOCKS, doors: zone === "hall" ? HALL_DOORS : DISTRICT_DOORS, peace: zone !== "hall", lock: -1, stop: 0, shard: null, traces: [], warned: 0 });
+  Object.assign(w, { zone, bounds: { ...(zone === "hall" ? BOUNDS : DISTRICT_BOUNDS) }, blocks: zone === "hall" ? BLOCKS : DISTRICT_BLOCKS, doors: zone === "hall" ? HALL_DOORS : DISTRICT_DOORS, peace: zone !== "hall", lock: -1, stop: 0, shard: null, traces: [], bolts: [], warned: 0 });
   if (h.armed > 0) out.push({ kind: "sheathe" });
   Object.assign(h, { x: at.x, z: at.z, yaw: at.yaw, y: 0, vy: 0, air: false, speed: 0, mode: "free", t: 0, combo: 0, queued: false, armed: 0, counter: 0, rushOk: 0, landed: -1, safe: 30 });
   for (const k of Object.keys(h.buf) as (keyof Fighter["buf"])[]) h.buf[k] = 0;
@@ -78,6 +78,7 @@ export function createWorld(): World {
     arms: { prima: { level: 1, stage: 0 }, rene: { level: 1, stage: 0 } },
     shard: null,
     traces: [],
+    bolts: [],
     emitters: EMITTERS.map((e, k) => ({ ...e, t: 40 + k * 50 })),
     traceGap: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 },
     seed: 20260101,
@@ -120,6 +121,7 @@ export function setFoes(w: World, sorts: FoeSort[]): void {
   });
   w.lock = -1;
   w.chainOk = 0;
+  w.bolts = [];
   if (w.shard) w.shard.on = -1;
 }
 /** 훈련장에서 레벨을 바로 정한다. 그 단계의 최대 레벨을 넘지 못한다. */
@@ -605,7 +607,20 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     const [fx, fz] = facing(f.yaw), speed = SORTS[f.sort].speed;
     // 한 번에 한 대만 덤빈다: 차례가 아닌 기계는 조금 떨어져서 둘레를 돌며 기다린다
     // 차례는 지금 휘두르는 기계에게, 없으면 쉬는 시간이 가장 적게 남은 기계에게 있다. 나머지는 한 걸음 밖에서 기다린다
-    const lead = w.foes.find((o) => o.mode === "attack") ?? w.foes.reduce<Foe | null>((best, o) => (o.mode === "chase" && (!best || o.rest < best.rest) ? o : best), null);
+    const shot = SORTS[f.sort].shot;
+    if (shot) {
+      // 사격 기계: 거리를 지킨다. 멀면 다가오고, 가까우면 물러나고, 그 사이에서는 천천히 옆으로 돈다
+      const [near, far] = shot.keep;
+      if (dist > far) shove(w, f, fx * speed * DT, fz * speed * DT);
+      else if (dist < near) shove(w, f, -fx * speed * 0.8 * DT, -fz * speed * 0.8 * DT);
+      else shove(w, f, -fz * PACK.strafe * DT * (k % 2 ? 1 : -1), fx * PACK.strafe * DT * (k % 2 ? 1 : -1));
+      // 쏘는 차례는 덤비는 차례와 따로 센다. 다른 사격 기계가 겨누는 중이거나 사이에 상자가 있으면 기다린다
+      const aiming = w.foes.some((o) => o !== f && SORTS[o.sort].shot && o.mode === "attack");
+      if (--f.rest <= 0 && !aiming && dist > 2.4 && dist < far + 2.5 && Math.abs(turn(f.yaw, yawOf(ox, oz))) < 0.3 && sightClear(w, f.x, f.z, h.x, h.z)) (Object.assign(f, { mode: "attack", t: 0, kind: 0 }), out.push({ kind: "foeSwing", foe: k, heavy: false }));
+      return;
+    }
+    const melee = (o: Foe): boolean => !SORTS[o.sort].shot;
+    const lead = w.foes.find((o) => o.mode === "attack" && melee(o)) ?? w.foes.reduce<Foe | null>((best, o) => (o.mode === "chase" && melee(o) && (!best || o.rest < best.rest) ? o : best), null);
     const busy = lead !== f, range = FOE.range + (busy ? PACK.wait : 0);
     // 칼이 닿는 거리에서 선다. 너무 붙으면 물러난다
     if (dist > range) shove(w, f, fx * speed * DT, fz * speed * DT);
@@ -613,7 +628,22 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     if (busy) shove(w, f, -fz * PACK.strafe * DT * (k % 2 ? 1 : -1), fx * PACK.strafe * DT * (k % 2 ? 1 : -1));
     if (--f.rest <= 0 && !busy && dist < FOE.range + 0.6 && Math.abs(turn(f.yaw, yawOf(ox, oz))) < 0.5) (Object.assign(f, { mode: "attack", t: 0, kind: rand(w) < 0.35 ? 1 : 0 }), out.push({ kind: "foeSwing", foe: k, heavy: f.kind === 1 }));
   } else if (f.mode === "attack") {
-    const a = SORTS[f.sort].attacks[f.kind], [fx, fz] = facing(f.yaw);
+    const a = SORTS[f.sort].attacks[f.kind], shot = SORTS[f.sort].shot;
+    if (shot) {
+      // 겨눈다: 쏘기 조금 전까지 주인공을 따라 돌고, 그 뒤로는 방향이 굳는다 (그때 옆으로 비키면 빗나간다)
+      if (f.t <= a.wind - shot.lock) face(6);
+      if (f.t === a.cue) out.push({ kind: "warn", foe: k, heavy: false });
+      // 덤비는 기계의 공격이 닿는 순간과 겹치면 조금 미룬다 (두 신호에 한꺼번에 답할 수는 없다)
+      if (f.t === a.wind - 1 && w.foes.some((o) => o !== f && o.mode === "attack" && !SORTS[o.sort].shot && Math.abs(SORTS[o.sort].attacks[o.kind].wind - o.t) <= 8)) f.t--;
+      if (f.t === a.wind) {
+        const [sx, sz] = facing(f.yaw), x = f.x + sx * 0.55, z = f.z + sz * 0.55;
+        w.bolts.push({ x, z, dx: sx, dz: sz, speed: shot.speed, left: shot.life, foe: k, level: f.level, dmg: a.dmg, back: false, past: false });
+        out.push({ kind: "shot", foe: k, x, z, yaw: f.yaw });
+      }
+      if (f.t >= a.len) Object.assign(f, { mode: "chase", t: 0, rest: Math.round(shot.rest[0] + rand(w) * (shot.rest[1] - shot.rest[0])) });
+      return;
+    }
+    const [fx, fz] = facing(f.yaw);
     // 신호가 뜰 때까지는 주인공을 따라 돌고, 그 뒤로는 방향이 굳는다
     if (f.t <= a.cue) face(5);
     if (f.t === a.cue) out.push({ kind: "warn", foe: k, heavy: f.kind === 1 });
@@ -631,6 +661,74 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     // 쓰러진 기계는 제자리로 돌아가 다시 켜진다
     if (f.t >= FOE.down) (Object.assign(f, { mode: "rise", t: 0, hp: foeHp(f), x: f.homeX, z: f.homeZ, slide: 0 }), out.push({ kind: "foeRise", foe: k }));
   } else if (f.t >= FOE.rise) Object.assign(f, { mode: "idle", t: 0 });
+}
+/** 두 자리 사이를 상자나 기둥이 가리지 않는가 (탄이 지나갈 수 있는가). */
+function sightClear(w: World, x0: number, z0: number, x1: number, z1: number): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.3));
+  for (let i = 1; i < n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n;
+    if (w.blocks.some((b) => b.top > 0.6 && Math.abs(x - b.x) < b.hw + 0.1 && Math.abs(z - b.z) < b.hd + 0.1)) return false;
+  }
+  return true;
+}
+/** 탄이 날아간다. 벽과 상자에 막히고, 주인공에게 닿으면 받아쳤는가, 흘렸는가, 맞았는가를 본다. 받아쳐진 탄은 쏜 기계에게 되돌아가 기계를 맞힌다. */
+function stepBolts(w: World, out: Event[]): void {
+  const h = w.hero;
+  w.bolts = w.bolts.filter((b) => {
+    const shot = SORTS.gun.shot!, end = (hit: boolean): boolean => (out.push({ kind: "boltEnd", x: b.x, z: b.z, hit, back: b.back }), false);
+    // 빠른 탄이 얇은 것을 건너뛰지 않게 한 틱을 둘로 나눠 간다
+    for (let s = 0; s < 2; s++) {
+      b.x += (b.dx * b.speed * DT) / 2;
+      b.z += (b.dz * b.speed * DT) / 2;
+      if (b.x < w.bounds.x0 || b.x > w.bounds.x1 || b.z < w.bounds.z0 || b.z > w.bounds.z1 || w.blocks.some((k) => k.top > 0.6 && Math.abs(b.x - k.x) < k.hw && Math.abs(b.z - k.z) < k.hd)) return end(false);
+      if (b.back) {
+        // 되돌아가는 탄: 길에 선 기계를 맞힌다
+        const k = w.foes.findIndex((f) => standing(f) && f.hp > 0 && Math.hypot(f.x - b.x, f.z - b.z) < f.r + shot.r), f = w.foes[k];
+        if (!f) continue;
+        const dmg = damage(b.dmg * shot.back, foeStats(b.level).atk, foeStats(f.level).def, f.mode === "broken" ? FOE.weak : 1, b.level);
+        f.hp = Math.max(0, f.hp - dmg);
+        out.push({ kind: "boltHit", foe: k, dmg, x: f.x, z: f.z });
+        Object.assign(f, { flinch: 20, power: 2, calm: 0, pushX: b.dx, pushZ: b.dz, slide: 2.4 });
+        if (f.hp === 0) (Object.assign(f, { mode: "down", t: 0, slide: 3, poise: SORTS[f.sort].poise, melt: 0 }), out.push({ kind: "foeDown", foe: k }), gainXp(w, xpFor(f.level), out));
+        else if (f.mode !== "broken") {
+          f.poise = Math.max(0, f.poise - shot.wear);
+          if (f.poise === 0) (Object.assign(f, { mode: "broken", t: 0, hold: 0 }), (w.chainOk = SWAP.chain), out.push({ kind: "broken", foe: k }), shatter(w, f, k, out));
+          else Object.assign(f, { mode: "stun", t: 0, hold: FOE.stun });
+        }
+        return end(true);
+      }
+      if (b.past || h.mode === "down" || h.y > 1.2 || Math.hypot(h.x - b.x, h.z - b.z) > BODY + shot.r) continue;
+      if (h.mode === "parry" && h.t <= PARRY.window) {
+        // 받아쳤다: 탄은 쏜 기계 쪽으로 더 빠르게 되돌아간다 (그 기계가 없으면 온 길로)
+        const f = w.foes[b.foe], to = f && standing(f) ? [f.x - b.x, f.z - b.z] : [-b.dx, -b.dz], d = Math.hypot(to[0], to[1]) || 1;
+        Object.assign(h, { mode: "free", t: 0, armed: ARMED, counter: COUNTER.window, safe: Math.max(h.safe, 10), yaw: yawOf(-b.dx, -b.dz) });
+        Object.assign(b, { dx: to[0] / d, dz: to[1] / d, speed: b.speed * 1.5, left: shot.life, back: true });
+        w.stop = Math.max(w.stop, 5);
+        charge(w, BURST.gain.parry);
+        out.push({ kind: "parried", foe: b.foe, x: b.x, z: b.z });
+        return true;
+      }
+      if (h.mode === "dash" && h.t <= DASH.safe) {
+        // 대시로 흘렸다: 탄은 그대로 지나간다
+        b.past = true;
+        h.counter = COUNTER.window;
+        h.safe = Math.max(h.safe, 8);
+        w.stop = Math.max(w.stop, 3);
+        charge(w, BURST.gain.dodge);
+        out.push({ kind: "dodged", foe: b.foe });
+        continue;
+      }
+      if (h.safe > 0) continue;
+      const dmg = damage(b.dmg, foeStats(b.level).atk, heroStats(w).def, h.buffs.earth > 0 ? BUFF.earth.guard : 1, b.level);
+      h.hp = Math.max(0, h.hp - dmg);
+      Object.assign(h, { mode: h.hp === 0 ? "down" : "hurt", t: 0, safe: HERO.safe, kx: b.dx, kz: b.dz, speed: 0, queued: false, combo: 0, landed: -1, yaw: yawOf(-b.dx, -b.dz) });
+      w.stop = Math.max(w.stop, 3);
+      out.push({ kind: "hurt", dmg, x: h.x, z: h.z });
+      if (h.hp === 0) out.push({ kind: "down" });
+      return end(true);
+    }
+    return --b.left > 0 || end(false);
+  });
 }
 /** 떠 있는 동안의 높이. 내려서면 참을 돌려준다. */
 function fall(w: World, h: Fighter, held: boolean): boolean {
@@ -716,7 +814,7 @@ export function step(w: World, i: Input): Event[] {
     if (i.attack && h.mode === "attack") h.queued = true;
     return out;
   }
-  if (w.zone === "hall") w.foes.forEach((f, k) => stepFoe(w, f, k, out));
+  if (w.zone === "hall") (w.foes.forEach((f, k) => stepFoe(w, f, k, out)), stepBolts(w, out));
   if (h.safe > 0) h.safe--;
   if (h.counter > 0) h.counter--;
   // 맞았으면 이번 틱에는 다른 것을 하지 못한다

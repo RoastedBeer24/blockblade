@@ -137,9 +137,12 @@ export interface Dummy {
 }
 /** 훈련 기계: 다가와서 휘두른다. wake는 깨어나기 전, chase는 다가서는 중, attack은 휘두르는 중(준비 포함), hurt는 맞고 휘청, stun은 받아치기에 당해 멈춤, broken은 강인도가 다해 흐트러짐, down은 쓰러짐, rise는 다시 켜지는 중. */
 export type FoeMode = "idle" | "chase" | "attack" | "hurt" | "stun" | "broken" | "down" | "rise";
+/** 사격 기계가 쏜 탄: 자리, 날아가는 방향(길이 1), 빠르기, 남은 틱, 쏜 기계의 차례와 레벨, 세기.
+ *  back이면 받아쳐져 되돌아가는 중이다 (기계가 맞는다). past면 주인공이 이미 흘려 보냈다. */
+export interface Bolt { x: number; z: number; dx: number; dz: number; speed: number; left: number; foe: number; level: number; dmg: number; back: boolean; past: boolean }
 export interface Foe {
   /** 종류 (rules.ts의 SORTS). */
-  sort: "sword" | "shield";
+  sort: "sword" | "shield" | "gun";
   x: number;
   z: number;
   yaw: number;
@@ -189,6 +192,10 @@ export type Event =
   | { kind: "crash"; foe: number; x: number; z: number }
   /** 방패 기계가 가벼운 베기를 방패로 막았다. */
   | { kind: "blocked"; foe: number; x: number; z: number }
+  /** 사격 기계가 쐈다, 탄이 사라졌다 (벽이나 몸에 닿아서. hit이면 무언가를 맞혔다), 되돌아간 탄이 기계를 맞혔다. */
+  | { kind: "shot"; foe: number; x: number; z: number; yaw: number }
+  | { kind: "boltEnd"; x: number; z: number; hit: boolean; back: boolean }
+  | { kind: "boltHit"; foe: number; dmg: number; x: number; z: number }
   /** move는 어느 공격인가 (내려찍기는 plunge), n은 그 공격의 몇 번째 타격인가, heavy는 묵직한 타격인가, last는 그 공격의 마지막 타격인가. */
   | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number; el: Element | null }
   /** 속성흔이 남았다, 흡수했다. 용해가 걸렸다, 용해의 불 피해가 들어갔다. */
@@ -259,6 +266,8 @@ export interface World {
   chainOk: number;
   dummies: Dummy[];
   foes: Foe[];
+  /** 날아가고 있는 탄. */
+  bolts: Bolt[];
   /** 주인공의 성장: 레벨, 다음 레벨까지 쌓은 경험치, 승급의 단계 (0이 니그레도). */
   grow: { level: number; xp: number; stage: number };
   /** 든 무기의 성장: 레벨과 승급의 단계. 승급은 최대 레벨만 올린다. */

@@ -144,8 +144,11 @@ export const FOE = {
  *  poise는 강인도, speed는 다가오는 빠르기, hp는 체력의 배수, r은 몸의 반지름.
  *  guard는 방패가 막는 앞쪽의 반각(라디안, 0이면 막지 않는다): 그 안에서 들어온 가벼운 베기는 피해가 block.dmg배, 강인도를 깎는 양이 block.wear배가 되고 기계는 움찔하지 않는다.
  *  묵직한 타격과 스킬은 막지 못한다. 옆이나 뒤에서 벤 것도 막지 못한다. */
-export type FoeSort = "sword" | "shield";
-export const SORTS: Record<FoeSort, { name: string; poise: number; speed: number; hp: number; r: number; guard: number; block: { dmg: number; wear: number }; attacks: FoeBlow[] }> = {
+export type FoeSort = "sword" | "shield" | "gun";
+/** 멀리서 쏘는 기계의 것: 지키려는 거리의 범위(keep), 쏘기 몇 틱 전에 겨눈 방향이 굳는가(lock), 탄의 빠르기(1초에 몇 칸)와 사는 틱과 반지름,
+ *  받아쳐져 되돌아온 탄이 주는 피해의 배수(back)와 깎는 강인도(wear), 쏘고 나서 쉬는 틱의 범위(rest). */
+export interface Shot { keep: [number, number]; lock: number; speed: number; life: number; r: number; back: number; wear: number; rest: [number, number] }
+export const SORTS: Record<FoeSort, { name: string; poise: number; speed: number; hp: number; r: number; guard: number; block: { dmg: number; wear: number }; attacks: FoeBlow[]; shot?: Shot }> = {
   sword: { name: "훈련 기계", poise: FOE.poise, speed: FOE.speed, hp: 1, r: FOE.r, guard: 0, block: { dmg: 1, wear: 1 }, attacks: FOE.attacks },
   // 방패로 밀치기(신호가 짧다)와, 방패를 젖히고 곤봉으로 내려치기
   shield: {
@@ -154,6 +157,12 @@ export const SORTS: Record<FoeSort, { name: string; poise: number; speed: number
       { wind: 15, cue: 7, len: 42, reach: 1.7, arc: 1.1, dmg: 9, lunge: 1.1 },
       { wind: 34, cue: 20, len: 68, reach: 2.0, arc: 0.7, dmg: 24, lunge: 0.6 },
     ],
+  },
+  // 사격 기계: 거리를 두고 겨눈 뒤 쏜다. 다가가면 물러난다. 몸이 약해서 붙으면 금방 무너진다. 탄은 받아치면 쏜 기계에게 되돌아간다
+  gun: {
+    name: "사격 기계", poise: 70, speed: 1.8, hp: 0.7, r: 0.32, guard: 0, block: { dmg: 1, wear: 1 },
+    attacks: [{ wind: 28, cue: 8, len: 54, reach: 14, arc: 0.3, dmg: 14, lunge: 0 }],
+    shot: { keep: [5.2, 7.6], lock: 6, speed: 13, life: 60, r: 0.3, back: 2.5, wear: 60, rest: [56, 86] },
   },
 };
 /** 여러 대가 있을 때: 한 번에 한 대만 덤빈다. 기다리는 기계는 wait칸 더 떨어져서 둘레를 돈다 (1초에 strafe칸). 서로 gap칸보다 가까이 붙지 않는다.

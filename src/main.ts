@@ -11,6 +11,7 @@ import type { Model } from "./render/models";
 import { addLights, buildStage, emblem } from "./render/stage";
 import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
+import { AimLines, BoltTrails } from "./render/shots";
 import { ascend, ascendArm, createWorld, facing, fatalTarget, setArmLevel, setFoeLevel, setFoes, setLevel, standing, step, targets, turn, yawOf, doorNear, travel } from "./sim/game";
 import { mountTouch, type Pad } from "./touch";
 import { Hud, icon, type Tone } from "./hud";
@@ -39,8 +40,9 @@ const hallLights = addLights(scene), hall = new THREE.Group(), sky = new Sky(), 
 let district: District | null = null;
 hall.add(buildStage());
 scene.add(sky.group, sky.hemi, sky.sun, sky.sun.target);
-const waves = new Waves();
+const waves = new Waves(), aims = new AimLines(), boltTrails = new BoltTrails();
 scene.add(hall, fx.group, waves.group);
+hall.add(aims.group, boltTrails.group);
 /** 지금 있는 곳에 맞춰 보이는 것과 빛, 카메라가 보는 거리, HUD를 바꾼다. */
 function applyZone(): void {
   const out = world.zone === "district";
@@ -61,8 +63,14 @@ const actors = new Map<Kind, Actor>();
 let kind: Prima = "lifir", hero: Actor | null = null;
 const dummies: Model[] = [], foes: FoeActor[] = [];
 /** 훈련장에 세울 기계의 짜임 (만드는 동안의 도구에서 바꾼다). */
-const pack = { n: 3, shield: true };
-const packSorts = (): FoeSort[] => Array.from({ length: pack.n }, (_, k) => (pack.shield && k === pack.n - 1 ? "shield" : "sword"));
+const pack = { n: 3, shield: true, gun: false };
+/** 뒤에서부터 사격 기계, 방패 기계의 차례로 자리를 준다. 남는 자리는 검 기계다. */
+const packSorts = (): FoeSort[] => {
+  const list: FoeSort[] = Array.from({ length: pack.n }, () => "sword"), g = pack.gun ? pack.n - 1 : -1, s = pack.shield ? pack.n - (pack.gun ? 2 : 1) : -1;
+  if (g >= 0) list[g] = "gun";
+  if (s >= 0) list[s] = "shield";
+  return list;
+};
 const kindOf = (who: Who = world.hero.who): Kind => (who === "prima" ? kind : who);
 const nameOf = (who: Who = world.hero.who): string => (who === "prima" ? (kind === "lifir" ? "리피르" : "리프") : CAST[who].name);
 /** 프리마의 모습을 고른다. */
@@ -313,7 +321,7 @@ const veilEl = document.getElementById("veil")!, mapEl = document.getElementById
 const barsEl = document.getElementById("foebars")!, edgesEl = document.getElementById("edges")!, popsEl = document.getElementById("pops")!, growEl = document.getElementById("grow")!, painEl = document.getElementById("pain")!;
 /** 기계마다 하나씩: 머리 위의 체력 띠와, 화면 밖에서 칠 때 가장자리에 뜨는 쐐기. */
 const bars: { el: HTMLElement; fill: HTMLElement; poise: HTMLElement; tag: HTMLElement; lv: HTMLElement; crack: HTMLElement; edge: HTMLElement }[] = [];
-const FOE_NAME: Record<FoeSort, string> = { sword: "훈련 기계", shield: "방패 기계" }, FOE_MODEL: Record<FoeSort, string> = { sword: "sparbot", shield: "shieldbot" };
+const FOE_NAME: Record<FoeSort, string> = { sword: "훈련 기계", shield: "방패 기계", gun: "사격 기계" }, FOE_MODEL: Record<FoeSort, string> = { sword: "sparbot", shield: "shieldbot", gun: "gunbot" };
 let raising = 0;
 /** 규칙의 기계들에 맞춰 몸과 체력 띠를 다시 세운다. */
 async function raiseFoes(): Promise<void> {
@@ -577,6 +585,16 @@ function onEvents(events: Event[]): void {
     } else if (e.kind === "closed") toast(`${e.name} · ${e.note}`, "info");
     else if (e.kind === "turnback") toast("허가 없이 지구를 벗어날 수 없다", "info");
     else if (e.kind === "foeDown") toast(`${FOE_NAME[world.foes[e.foe]?.sort ?? "sword"]} 정지`);
+    else if (e.kind === "shot") {
+      // 쐈다: 포구에서 불똥이 튄다
+      fx.spawn("impacts/hit-spark", new THREE.Vector3(e.x, BOLT_Y, e.z), { seed: world.tick, scale: 0.6 });
+    } else if (e.kind === "boltEnd") fx.spawn("impacts/hit-spark", new THREE.Vector3(e.x, BOLT_Y, e.z), { seed: world.tick + 2, scale: e.hit ? 0.75 : 0.5, with: e.back ? { palette: ETHER } : undefined });
+    else if (e.kind === "boltHit") {
+      // 되돌아간 탄이 기계를 맞혔다
+      fx.spawn("impacts/crit-hit", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick + 4, scale: 1.1 });
+      pop(String(e.dmg), new THREE.Vector3(e.x, 1.05, e.z), "#bfe9ff", true);
+      chase.jolt(0.14, true);
+    }
     else if (e.kind === "blocked") {
       // 방패에 막혔다: 잿빛 불똥이 튀고, 머리 위에 짧게 알린다
       fx.spawn("impacts/hit-spark", new THREE.Vector3(e.x, 0.62, e.z), { seed: world.tick, scale: 0.55, with: { palette: ETHER } });
@@ -586,6 +604,8 @@ function onEvents(events: Event[]): void {
 }
 /** 피해의 숫자: 맞은 자리 위에 떠올랐다 사라진다. */
 let blockedAt = -99;
+/** 탄이 날아가는 높이, 탄마다 붙어 있는 빛의 알 (탄 → 거두는 손잡이와 색, 그리는 자리). */
+const BOLT_Y = 0.75, boltFx = new Map<object, { stop: () => void; back: boolean; at: THREE.Vector3 }>();
 /** 기계의 몸에 붙어 있는 균열의 표식 (기계의 차례 → 그린 수와 거두는 손잡이). */
 const cracks = new Map<number, { n: number; stop: () => void }>();
 const EDGE_V = new THREE.Vector3();
@@ -649,6 +669,7 @@ function paintGrow(): void {
   }
   byId("g-foe").innerHTML = `<b>${world.foes.map((x) => FOE_NAME[x.sort]).join(", ")}</b> · Lv.${f?.level ?? 1} · 체력 ${n(them.hp)}${world.foes.some((x) => x.sort === "shield") ? ` (방패 기계 ${n(them.hp * SORTS.shield.hp)})` : ""} · 공격력 ${n(them.atk)} · 방어력 ${n(them.def)}`;
   byId("g-packshield").textContent = pack.shield ? "방패 기계 빼기" : "방패 기계 넣기";
+  byId("g-packgun").textContent = pack.gun ? "사격 기계 빼기" : "사격 기계 넣기";
   (byId("g-ascend") as HTMLButtonElement).disabled = !(top && g.stage < 3);
 }
 // 스킬의 세부 설명(계수와 조건)은 Shift를 누르고 있는 동안 보인다. 창의 "자세히" 단추로 켜 둘 수도 있다
@@ -688,7 +709,7 @@ growEl.addEventListener("click", (e) => {
   if (act === "armcap") setArmLevel(world, 99);
   if (act === "armreset") world.arms[world.hero.who] = { level: 1, stage: 0 };
   if (act === "arm-ascend") onEvents(ascendArm(world));
-  if (act?.startsWith("pack")) (act === "packshield" ? (pack.shield = !pack.shield) : (pack.n = Number(act.slice(4))), repack());
+  if (act?.startsWith("pack")) (act === "packshield" ? (pack.shield = !pack.shield) : act === "packgun" ? (pack.gun = !pack.gun) : (pack.n = Number(act.slice(4))), repack());
   if (act === "foe-1") setFoeLevel(world, (f?.level ?? 1) - 1);
   if (act === "foe+1") setFoeLevel(world, (f?.level ?? 1) + 1);
   if (act === "foe+10") setFoeLevel(world, (f?.level ?? 1) + 10);
@@ -762,6 +783,37 @@ function draw(dt: number, alpha: number): void {
   // 영상에서 곁에 세워 두는 사람 (찍는 도구가 올린다)
   for (const e of extras) e.a.draw(e.h, dt, 1, false);
   world.foes.forEach((f, k) => foes[k]?.draw(f, dt, alpha, world.stop > 0));
+  // 사격 기계의 조준선: 신호가 뜬 때부터 쏘기 직전까지. 상자나 벽에 닿는 데까지만 깐다
+  aims.begin();
+  world.foes.forEach((f, k) => {
+    const shot = SORTS[f.sort].shot, a = SORTS[f.sort].attacks[f.kind], fa = foes[k];
+    if (!shot || !fa || f.mode !== "attack" || f.t < a.cue || f.t >= a.wind) return;
+    const yaw = fa.root.rotation.y, sx = -Math.sin(yaw), sz = -Math.cos(yaw), x0 = fa.root.position.x + sx * 0.55, z0 = fa.root.position.z + sz * 0.55, b = world.bounds;
+    // 주인공을 조금 지난 데까지만 깐다 (훈련장을 가로지르는 긴 줄은 화면을 너무 차지한다)
+    const far = Math.hypot(world.hero.x - x0, world.hero.z - z0) + 1.6;
+    let len = 0;
+    for (; len < far; len += 0.25) {
+      const x = x0 + sx * len, z = z0 + sz * len;
+      if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || world.blocks.some((o) => o.top > 0.6 && Math.abs(x - o.x) < o.hw && Math.abs(z - o.z) < o.hd)) break;
+    }
+    aims.put(x0, z0, yaw, Math.max(0.5, len), f.t > a.wind - shot.lock, (f.t - a.cue + alpha) / 6, performance.now() / 1000);
+  });
+  aims.end();
+  // 탄: 빛의 알이 따라다니고, 지나온 길에 띠가 남는다
+  for (const b of world.bolts) {
+    const back = 1 - (world.stop > 0 ? 1 : alpha), x = b.x - b.dx * b.speed * DT * back, z = b.z - b.dz * b.speed * DT * back;
+    let it = boltFx.get(b);
+    if (it && it.back !== b.back) (it.stop(), boltFx.delete(b), (it = undefined));
+    if (!it) {
+      const at = new THREE.Vector3(x, BOLT_Y, z);
+      it = { at, back: b.back, stop: fx.spawn("bolt", at, { seed: world.tick, scale: 0.8, hold: true, with: b.back ? { hot: "#ffffff", mid: "#8cd8ff", deep: "#2b4a9c" } : {}, follow: () => at }) };
+      boltFx.set(b, it);
+    }
+    it.at.set(x, BOLT_Y, z);
+    if (world.stop === 0) boltTrails.add(b, x, z, b.back);
+  }
+  for (const [b, it] of boltFx) if (!world.bolts.includes(b as never)) (it.stop(), boltFx.delete(b), boltTrails.drop(b));
+  boltTrails.update(world.stop > 0 ? 0 : dt);
   // 허수아비: 맞은 쪽으로 기울었다가 몇 번 흔들리며 돌아온다
   world.dummies.forEach((d, i) => {
     const sway = dummies[i]?.bones.get("sway");

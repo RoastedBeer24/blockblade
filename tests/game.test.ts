@@ -1287,3 +1287,90 @@ describe("아무렇게나 눌러 보기", () => {
     }
   });
 });
+
+describe("사격 기계", () => {
+  // 주인공을 훈련장 가운데 빈 데에 세우고, 사격 기계 한 대를 깨운다
+  const setup = (dist = 6.4) => {
+    const w = createWorld();
+    w.dummies = [];
+    setFoes(w, ["gun"]);
+    const f = w.foes[0];
+    Object.assign(w.hero, { x: f.x - dist, z: f.z });
+    return { w, f };
+  };
+  it("거리를 지킨다: 멀면 다가오고, 붙으면 물러난다", () => {
+    const [near, far] = SORTS.gun.shot!.keep;
+    const a = setup(6.3);
+    a.w.hero.safe = 999999;
+    run(a.w, 200);
+    const d = Math.hypot(a.f.x - a.w.hero.x, a.f.z - a.w.hero.z);
+    expect(d).toBeGreaterThan(near - 0.4);
+    expect(d).toBeLessThan(far + 0.4);
+    const b = setup(6.3);
+    b.w.hero.safe = 999999;
+    run(b.w, 5);
+    Object.assign(b.w.hero, { x: b.f.x - 2.0, z: b.f.z });
+    const before = Math.hypot(b.f.x - b.w.hero.x, b.f.z - b.w.hero.z);
+    run(b.w, 40);
+    expect(Math.hypot(b.f.x - b.w.hero.x, b.f.z - b.w.hero.z)).toBeGreaterThan(before + 0.5);
+  });
+  it("겨눈 뒤에 쏘고, 탄은 날아가서 가만히 선 주인공을 맞힌다", () => {
+    const { w } = setup();
+    const hp = w.hero.hp, ev: Event[] = [];
+    for (let k = 0; k < 400 && w.hero.hp === hp; k++) ev.push(...step(w, NO_INPUT));
+    const kinds = ev.map((e) => e.kind);
+    expect(kinds.indexOf("warn")).toBeGreaterThan(-1);
+    // 신호가 먼저 뜨고, 쏘고, 날아간 뒤에 맞는다 (쏜 틱에 바로 맞지 않는다)
+    expect(kinds.indexOf("shot")).toBeGreaterThan(kinds.indexOf("warn"));
+    expect(kinds.lastIndexOf("hurt")).toBeGreaterThan(kinds.indexOf("shot"));
+    expect(w.hero.hp).toBeLessThan(hp);
+    expect(w.bolts).toHaveLength(0);
+  });
+  it("탄을 받아치면 쏜 기계에게 되돌아가 기계를 맞히고 강인도를 크게 깎는다", () => {
+    const { w, f } = setup();
+    const hp = w.hero.hp, fhp = f.hp, ev: Event[] = [];
+    for (let k = 0; k < 600 && !ev.some((e) => e.kind === "boltHit"); k++) {
+      // 탄이 가까이 오면 받아치기를 누른다
+      const b = w.bolts.find((o) => !o.back), close = b !== undefined && Math.hypot(b.x - w.hero.x, b.z - w.hero.z) < 1.6;
+      ev.push(...step(w, { ...NO_INPUT, parry: close && w.hero.mode === "free" }));
+    }
+    expect(ev.some((e) => e.kind === "parried")).toBe(true);
+    expect(ev.some((e) => e.kind === "boltHit")).toBe(true);
+    expect(w.hero.hp).toBe(hp);
+    expect(f.hp).toBeLessThan(fhp);
+    expect(f.poise).toBeLessThan(SORTS.gun.poise);
+    expect(["stun", "broken"]).toContain(f.mode);
+  });
+  it("대시로 탄을 흘리면 맞지 않고 탄은 지나간다", () => {
+    const { w } = setup();
+    const hp = w.hero.hp, ev: Event[] = [];
+    for (let k = 0; k < 600 && !ev.some((e) => e.kind === "dodged"); k++) {
+      const b = w.bolts[0], close = b !== undefined && Math.hypot(b.x - w.hero.x, b.z - w.hero.z) < 1.2;
+      ev.push(...step(w, { ...NO_INPUT, dodge: close && w.hero.mode === "free", mx: close ? 1 : 0 }));
+    }
+    expect(ev.some((e) => e.kind === "dodged")).toBe(true);
+    run(w, 20);
+    expect(w.hero.hp).toBe(hp);
+  });
+  it("상자가 사이에 있으면 쏘지 않고, 날아가던 탄은 상자에 막힌다", () => {
+    const { w, f } = setup();
+    // 기계와 주인공 사이에 상자를 놓는다
+    w.blocks = [...w.blocks, { x: (f.x + w.hero.x) / 2, z: f.z, hw: 0.5, hd: 1.6, top: 1.2 } as (typeof w.blocks)[number]];
+    Object.assign(f, { mode: "chase", rest: 0 });
+    const ev = run(w, 60);
+    expect(ev.some((e) => e.kind === "shot")).toBe(false);
+    w.bolts.push({ x: f.x - 0.6, z: f.z, dx: -1, dz: 0, speed: SORTS.gun.shot!.speed, left: 60, foe: 0, level: f.level, dmg: 14, back: false, past: false });
+    const hp = w.hero.hp, after = run(w, 30);
+    expect(after.some((e) => e.kind === "boltEnd" && !e.hit)).toBe(true);
+    expect(w.hero.hp).toBe(hp);
+  });
+  it("덤비는 기계와 섞여도 덤비는 차례는 그대로 돈다 (사격 기계가 차례를 쥐고 있지 않는다)", () => {
+    const w = createWorld();
+    w.dummies = [];
+    setFoes(w, ["sword", "gun"]);
+    Object.assign(w.hero, { x: 8.5, z: -2, safe: 999999 });
+    const ev = run(w, 600);
+    expect(ev.filter((e) => e.kind === "foeSwing" && w.foes[e.foe].sort === "sword").length).toBeGreaterThan(3);
+    expect(ev.filter((e) => e.kind === "shot").length).toBeGreaterThan(1);
+  });
+});
