@@ -410,6 +410,8 @@ const shells: { g: THREE.Group; life: number }[] = [], SHELL = 0.55, CUT = 0.85;
 let cut: { who: Who; t: number } | null = null;
 /** 주인공 곁에 세워 두는 사람들 (소개 영상의 함께 선 장면에만 쓴다). 규칙에는 없고 그림만 있다. */
 const extras: { a: Actor; h: typeof world.hero }[] = [];
+/** 영상 전용의 빛과 번짐 (찍는 도구가 켠다. src/film.ts). */
+let cine: import("./film").Cine | null = null;
 /** 르네가 강공격을 모으는 동안 검에 붙어 있는 이펙트를 거두는 손잡이. */
 let coil: (() => void) | null = null;
 /** 검이 나타나고 빛이 모일 때의 빛깔: 프리마는 본디의 하늘빛, 르네는 호박빛. */
@@ -793,8 +795,11 @@ function camBlocks(): typeof world.blocks {
   if (thickOf !== world.blocks) ((thickOf = world.blocks), (thick = world.zone === "hall" ? world.blocks : [...world.blocks.filter((b) => b.hw + b.hd > 2 && b.top > 2), ...COVERS]));
   return thick;
 }
+/** 방금 틱에 일어난 일 (찍는 도구가 본다). */
+let lastEvents: ReturnType<typeof step> = [];
 function tick(input: Input): void {
   const events = step(world, input);
+  lastEvents = events;
   if (hero) ((hero.tint = BOOST.infuse(world.grow.stage) > 0 ? world.hero.infuse : null), (hero.replica = world.hero.who === "prima" && world.shard !== null), world.shard && (hero.replicaTone = world.shard.el));
   // 모으기를 그만두면(휘두르거나, 대시하거나, 맞으면) 모이던 빛을 거둔다
   if (coil && world.hero.mode !== "charge") (coil(), (coil = null));
@@ -908,7 +913,8 @@ function draw(dt: number, alpha: number): void {
     district?.light(sky.night, world.hero.x, world.hero.z);
     district?.see(chase.camera.position, SEEN.set(world.hero.x, world.hero.y + 1.4, world.hero.z), shot);
   }
-  renderer.render(scene, chase.camera);
+  if (cine) (cine.aim(chase.camera.position, world.hero.x, world.hero.y, world.hero.z), cine.render());
+  else renderer.render(scene, chase.camera);
   // 문 앞에 서면 들어가는 법을 알린다
   const door = world.hero.mode === "free" && !world.hero.air ? doorNear(world) : null, busy = !!door && fighting(world), over = world.trial?.state === "won" || world.trial?.state === "lost", hint = !door ? "" : busy ? `${door.name} · 전투 중에는 ${door.act ? "쓸" : "나갈"} 수 없다` : door.act === "trial" ? (!world.trial ? "훈련 과제를 시작한다" : over ? "훈련 과제를 다시 시작한다" : "훈련 과제를 그만둔다") : door.to ? `${door.name}${door.to === "hall" ? "의 훈련장으로 들어간다" : "로 나간다"}` : `${door.name} · ${door.note ?? "들어갈 수 없다"}`;
   pad?.door(hint && !busy ? (door!.act ? (world.trial && !over ? "그만두기" : "시작하기") : door!.to ? "들어가기" : "살펴보기") : "");
@@ -1100,15 +1106,28 @@ if (shot) {
       extraArm: () => extras.forEach((e) => { e.h.armed = 9999; e.a.summon(); fx.spawn("summon", e.a.root.position.clone().setY(0.6), { seed: world.tick + 2, scale: 0.6, follow: () => e.a.bladeAt()?.mid ?? e.a.root.position.clone().setY(0.6) }); }),
       // 영상을 찍는 도구(tools/intro.mjs)가 쓴다: 입력을 주면 한 틱을 돌리고(없으면 틱 사이를 이어 그린다), 카메라를 붙박아 한 장 그린다
       // (snap이면 자리를 옮긴 직후라, 모델이 옛 자리에서 미끄러져 오지 않게 곧바로 새 자리에 세운다)
-      film: (o: { input?: Partial<Input> | null; dt: number; alpha: number; cam?: { p: number[]; t: number[]; fov: number } | null; snap?: boolean }) => {
-        if (o.input) tick({ ...NO_INPUT, ...o.input });
+      film: (o: { input?: Partial<Input> | "drive" | null; dt: number; alpha: number; cam?: { p: number[]; t: number[]; fov: number } | null; snap?: boolean }) => {
+        // (input이 "drive"면 찍는 도구가 걸어 둔 손(drive)이 이번 틱의 조작을 정한다: 규칙을 읽고 스스로 싸우는 봇)
+        const g = (window as unknown as { __game: { drive?: (w: typeof world, ev: typeof lastEvents) => Partial<Input> } }).__game;
+        if (o.input) tick({ ...NO_INPUT, ...(o.input === "drive" ? g.drive!(world, lastEvents) : o.input) });
         if (o.snap) (hero?.tick(world.hero, true), world.foes.forEach((f, k) => foes[k]?.tick(f, true)));
         chase.fixed = o.cam ?? null;
         draw(o.dt, o.alpha);
         const h = world.hero, f = world.foes[0];
-        return { x: h.x, y: h.y, z: h.z, yaw: h.yaw, who: h.who, mode: h.mode, move: h.move, combo: h.combo, t: h.t, stop: world.stop, fx: f.x, fz: f.z, fmode: f.mode };
+        // (자리는 화면에 그려진 자리다: 틱 사이를 이어 그리므로, 규칙의 자리를 쓰면 카메라가 틱마다 끊겨 따라간다)
+        const hp = hero?.root.position ?? h, fp = foes[0]?.root.position ?? f;
+        return { x: hp.x, y: h.y, z: hp.z, yaw: h.yaw, who: h.who, mode: h.mode, move: h.move, combo: h.combo, t: h.t, life: h.hp, stop: world.stop, fx: fp.x, fz: fp.z, fmode: f.mode, fhp: f.hp, fpoise: f.poise, fcrack: f.crack, foes: world.foes.map((q) => ({ x: q.x, z: q.z, mode: q.mode, t: q.t, hp: q.hp, sort: q.sort })), bolts: world.bolts.map((b) => ({ x: b.x, z: b.z, back: b.back })), ev: lastEvents.map((e) => e.kind) };
       },
       clock: (h: number) => void (world.clock = h),
+      // 영상 전용: 빛과 안개와 번짐을 켠다 (개발 서버에서만. 게임의 묶음에는 들어가지 않는다)
+      cine: async (o: Partial<import("./film").CineLook> = {}) => {
+        if (!import.meta.env.DEV) return;
+        const { Cine } = await import("./film");
+        cine ??= new Cine(renderer, scene, chase.camera, hallLights);
+        cine.look(o);
+      },
+      // 영상 전용: 허수아비를 치우거나 다시 세운다
+      props: (o: { dummies?: boolean }) => { if (o.dummies !== undefined) for (const d of dummies) d.scene.visible = o.dummies; },
     },
   });
 } else {

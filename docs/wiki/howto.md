@@ -51,9 +51,19 @@
 - `npm run dev`로 열어 직접 해 본다. 규칙은 `src/sim/`(화면을 모르는 순수 로직, 1초에 30틱), 화면은 `src/render/`와 `src/main.ts`다.
 - `npm test`가 규칙을 시험한다 (`tests/game.test.ts`).
 - `npm run play`가 `?shot`으로 열어 규칙을 한 틱씩 돌리며 `records/play/*.png`로 찍는다. 장면은 `tools/play.mjs`의 `SCENES`에 적는다: 누구로, 어디서 어디를 보며, 무엇을 누르고, 몇 틱마다 찍는가. 동작은 이어지는 여러 장으로 본다.
-- 소개 영상은 `node tools/intro.mjs rene`와 `node tools/intro.mjs prima`로 찍는다 (`records/intro/<누구>-intro.mp4`. 1080p 60장으로 다 찍는 데 십여 분이 걸린다. 둘을 함께 돌려도 된다).
-  고칠 때는 `INTRO_DRAFT=1 node tools/intro.mjs rene combo,heavy`처럼 초안(540p 30장)으로 그 컷만 찍고, `records/intro/sheet-<누구>-<컷>.png`에 모인 장면으로 구도와 때를 본다.
-  컷은 `RENE`와 `PRIMA`에 적는다: 찍기 전의 코드(`setup`), 차례(`beats`: [틱, 입력, 빠르기, 그 앞에 돌릴 코드]), 카메라(`cam`: 자리와 보는 곳과 화각), 글(`text`). 초안은 차례의 끝마다 주인공의 상태를 적어 주므로, 느려지는 때를 그것에 맞춘다.
+- 소개 영상은 `node tools/intro.mjs rene`와 `node tools/intro.mjs prima`로 찍는다 (`records/intro/<누구>-intro.mp4`. 1080p 60장으로 한 편에 한 시간 안쪽이 걸린다. 둘을 함께 돌려도 된다. 포트를 달리 준다: `SHOT_PORT=4206`).
+  고칠 때는 `INTRO_DRAFT=1 node tools/intro.mjs rene combo,heavy`처럼 초안(540p 30장)으로 그 컷만 찍는다. 컷마다 이어지는 장면 열다섯 장이 세 컷씩 `records/intro/sheet-<누구>-<컷+컷+컷>.png`에 모인다. 그것으로 구도와 때를 본다.
+  초안은 차례의 끝마다 주인공과 기계의 상태(체력, 강인도, 균열)를 적는다. 일격이 닿았는지는 기계의 체력이 줄었는지로 본다 (빗나간 컷이 장면만 봐서는 안 보일 때가 있다).
+  컷은 `RENE`와 `PRIMA`에 적는다: 찍기 전의 코드(`setup`. `await`를 쓸 수 있다: `await g.foes(["shield"])`), 차례(`beats`: [틱, 입력, 빠르기, 그 앞에 돌릴 코드]), 카메라(`cam`), 글(`text`).
+  - **카메라**: `duo(h, f, 각도, 거리, 높이)`가 싸우는 두 사람을 잇는 줄을 기준으로 놓는다 (0은 주인공의 등 뒤, π/2는 옆, π에 가까우면 상대의 어깨 너머). 싸우는 컷은 거리 2.6~3.3이면 인물이 화면 높이의 절반쯤 든다. 4를 넘기면 작다.
+    돌려주는 `cut`이 바뀌면 그 자리로 곧바로 옮기고, 같으면 부드럽게 따라간다. 딱지가 왼쪽 아래에 있어서 카메라를 왼쪽으로 조금 튼다 (`pan`. 인물을 가운데 두려면 `pan: 0`).
+  - **기계**: 굳혀 두지 않는다. `fresh()`가 "칼을 들고 주인공을 보며 서 있되 먼저 휘두르지 않는" 상태로 되돌린다 (`rest`를 길게, 구역 밖에서도 돌아가지 않게 `keen`을 길게). 휘두르게 하려면 `rest = 0`과 `foe: true`(휘두르기 시작할 때까지 돌린 뒤부터 찍는다).
+    강인도를 낮춰 두려면 `calm: 0`도 같이 준다 (안 주면 찍기 전에 되찬다).
+  - **스스로 싸우는 컷**: `drive: { skill, team, seed }`와 차례의 입력 `"drive"`. `tools/bot.ts`의 봇이 규칙을 읽고 조작을 정한다. `w.seed`를 준비에서 정해 두면 몇 번을 찍어도 같은 싸움이 나온다.
+  - **빛과 번짐**은 영상에만 얹는다 (`src/film.ts`. 개발 서버에서 `?shot`으로 열었을 때만 읽는다): 둘레는 어둡고 싸우는 자리에만 빛이 떨어진다, 먼 벽은 안개로 가라앉는다, 인물의 옆면을 그 사람의 색이 긁는다, 밝은 이펙트가 번진다. 값은 `LOOK`. 허수아비는 `g.props({ dummies: false })`로 치운다.
+  - **잔상**(`blur: true`)은 한 장을 여덟 번 나눠 그려 겹친다. 그 컷은 찍는 시간이 일곱 배쯤 된다. 대시 컷에만 쓴다 (넷으로 겹치면 몸이 네 겹으로 끊겨 보인다).
+  - 앞 컷의 먼지와 불꽃은 컷 사이에 흘려보낸다. 앞 컷과 이어지는 컷은 `keep: true`.
+  - 찍는 동안에는 `src`를 고치지 않는다.
   기계가 휘두르는 컷은 `foe: true`로 적고 `beats`를 닿기까지 남은 틱을 받는 함수로 쓴다. 곁에 한 사람을 더 세우는 것은 `g.extra("lifir", x, z, yaw)`이고, 그 사람이 검을 꺼내는 것은 `g.extraArm()`이다.
   게임 쪽에는 찍는 모드의 손잡이(`__game.film`, `extra`, `extraArm`)와 카메라를 붙박는 `chase.fixed`만 더했다. **찍는 동안에는 `src`를 고치지 않는다.**
 - 르네의 대검 몸놀림은 `node tools/play.mjs rene-parry`, `rene-hurt`, `rene-down`, `rene-plunge`, `rene-dash`, `rene-backstep`, `rene-jump`, `rene-dismiss`로 찍는다. 장면의 `pre`는 기계를 깨우기 전에 돌리는 코드다 (르네로 바꾸고 검을 들려 둔다).
