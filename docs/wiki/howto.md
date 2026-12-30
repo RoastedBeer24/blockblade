@@ -7,6 +7,7 @@
 - 생김새만 고칠 때는 `MODEL_QUICK=1 npm run model -- lifir`가 빠르다 (동작을 찍지 않는다).
 - "페이지 오류: Object"는 Blockbench가 내는 해 없는 메시지다.
 - 새 모델은 `tools/model.ts`의 `MODELS`에 넣는다.
+- 인물의 생김새는 `npm run shot -- rene-sheet`(앞·옆·뒤), `rene-turn`, `rene-bust`, `rene-face`, `rene-game`, `trio`(셋을 나란히)로 본다. 무기는 `flamberge`, `materia`.
 
 ## 눈으로 확인하기
 
