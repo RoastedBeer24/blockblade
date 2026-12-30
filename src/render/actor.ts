@@ -18,7 +18,7 @@ export const openModel = async (name: string): Promise<Model> => loadModel(await
 /** 한 걸음 한 바퀴가 제 속도로 도는 이동 속도. 이보다 빠르면 동작도 그만큼 빨라진다. */
 const PACE = { walk: 2.2, run: 4.4 };
 /** 규칙의 진행에 맞춰 트는 동작들. 나머지는 되풀이해 튼다. */
-const TIMED = /^(attack|heavy$|skill|rush|counter|fatal|trans|burst|solve|coagula|deflect|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
+const TIMED = /^(attack|heavy$|chain|skill|rush|counter|fatal|trans|burst|solve|coagula|deflect|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
 /** 한 팔에만 덮어씌우는 동작들. 온몸의 동작과 섞지 않고 따로 돌린다. */
 const LAYERS = ["dismiss"];
 const ARM = ["armR", "foreR", "blade"];
@@ -49,6 +49,22 @@ export class Actor {
   /** 검이 나타나거나 빛을 머금을 때의 빛깔 (화면 색 그대로. main이 캐릭터에 맞춰 넣는다). */
   glow(r: number, g: number, b: number): void {
     this.sword?.u.uGlow.value.setRGB(r, g, b);
+  }
+  /** 지금의 자세를 본뜬 빛의 허물을 돌려준다 (교대해 물러나는 사람이 선 자리에 잠깐 남는다). 장면에 올리고 지우는 것은 부른 쪽이 한다. */
+  shell(color: string): THREE.Group {
+    this.root.updateMatrixWorld(true);
+    const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const b of this.model.bodies) {
+      let shown = true;
+      for (let o: THREE.Object3D | null = b; o && o !== this.root; o = o.parent) shown &&= o.visible;
+      if (!shown) continue;
+      const m = new THREE.Mesh(b.geometry, mat);
+      m.matrixAutoUpdate = false;
+      m.matrix.copy(b.matrixWorld);
+      g.add(m);
+    }
+    g.userData.mat = mat;
+    return g;
   }
   /** 칼날이 흩어지기 시작하는 순간에 부른다. */
   onScatter?: () => void;
@@ -203,8 +219,7 @@ export class Actor {
     // 무엇을 틀 것인가
     const sec = (h.t + (frozen ? 0 : alpha)) * DT, air = h.mode === "free" && h.air;
     let clip = h.armed > 0 ? "guard" : "idle", at: number | null = null, window: [number, number] | null = null;
-    // (연계 스킬은 아직 제 동작이 없어, 캐릭터마다 정해 둔 베기의 동작을 빌린다)
-    if (h.mode === "attack") (clip = h.move === "combo" ? `attack${h.combo + 1}` : h.move === "chain" ? KITS[h.who].chainAs : h.move), (at = sec), (window = blowOf(h).trail);
+    if (h.mode === "attack") (clip = h.move === "combo" ? `attack${h.combo + 1}` : h.move), (at = sec), (window = blowOf(h).trail);
     // 르네의 강공격: 누르고 있는 동안은 검을 뒤로 끌어 두고 몸을 감은 채 머문다
     else if (h.mode === "charge") clip = "heavyCharge";
     else if (h.mode === "dash") (clip = h.back ? "backstep" : "dash"), (at = sec);

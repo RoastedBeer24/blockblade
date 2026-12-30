@@ -36,6 +36,11 @@ export class Chase {
   zoom(d: number): void {
     this.dist = Math.max(3, Math.min(9, this.dist * Math.exp(d * 0.0012)));
   }
+  /** 잠깐 다가갔다가 천천히 물러난다 (연계 스킬로 들어오는 순간). */
+  focus(): void {
+    this.tight = 1;
+  }
+  private tight = 0;
   /** 타격의 순간 화면이 흔들린다. heavy면 화면이 살짝 당겨졌다 풀린다. */
   jolt(power: number, heavy = false): void {
     this.shake = Math.max(this.shake, power);
@@ -48,7 +53,8 @@ export class Chase {
     this.at.lerp(want, snap ? 1 : Math.min(1, dt * 11));
     const c = Math.cos(this.pitch), dir = new THREE.Vector3(-Math.sin(this.yaw) * c, -Math.sin(this.pitch), -Math.cos(this.yaw) * c);
     // 벽에 막히면 보는 방향은 그대로 두고 그만큼 다가간다
-    let far = this.dist;
+    this.tight *= Math.exp(-dt * 2.6);
+    let far = this.dist * (1 - 0.24 * this.tight);
     const m = 0.35, back = dir.clone().negate();
     if (back.x > 1e-4) far = Math.min(far, (bounds.x1 + m - this.at.x) / back.x);
     if (back.x < -1e-4) far = Math.min(far, (bounds.x0 - m - this.at.x) / back.x);

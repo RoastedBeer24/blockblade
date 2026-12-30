@@ -173,7 +173,7 @@ export interface Foe {
 export type Event =
   | { kind: "swing"; move: Move; n: number }
   /** 교대했다 (from에서 who로). chain이면 연계 스킬로, guard면 받아치는 자세로 들어왔다. */
-  | { kind: "swap"; who: Who; from: Who; chain: boolean; guard: boolean }
+  | { kind: "swap"; who: Who; from: Who; chain: boolean; guard: boolean; x: number; z: number; yaw: number }
   /** 르네가 강공격을 모으기 시작했다, 칼날이 번쩍였다 (이때 떼면 정확한 일격), 정확한 때에 풀었다. */
   | { kind: "charge" }
   | { kind: "flash" }

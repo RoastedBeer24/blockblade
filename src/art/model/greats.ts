@@ -243,5 +243,25 @@ export function greats(bones: BoneDef[], hip: number): AnimDef[] {
     { at: FA.len, pose: AIM, ease: "io", up: 0 },
   ]);
 
-  return drape(bones, [guard, walkArmed, runArmed, cut1, cut2, rise, slam, heavyCharge, heavy, skill, trans, burst, rush, counter, fatal]);
+  // 연계 스킬 (를레): 검을 끌며 낮게 달려들어, 칼끝으로 땅을 긁으며 왼쪽 위로 올려 친다. 그 기세로 떠올라 검을 머리 위로 넘기고, 떨어지며 땅까지 내리찍는다
+  const CN = RENE.CHAIN, K1 = CN.hits[0], K2 = CN.hits[1];
+  const relay = A("chain", CN.len, "hold", [
+    { at: 0, pose: { tumble: [-6, -10, 0], body: [-26, -24, -2], head: [18, 26, 0], legR: [50, 0, 0], shinR: [-26, 0, 0], legL: [-38, 0, 0], shinL: [-62, 0, 0], armL: [-14, 0, -16], foreL: [48, 0, 0], ...TRAIL, cloakA: [-46, 0, -5], cloakB: [16, 0, 0] }, up: 0.8 },
+    { at: 4, pose: { tumble: [-6, -14, 0], body: [-26, -30, -3], head: [18, 32, 0], legR: [-34, 0, 0], shinR: [-64, 0, 0], legL: [48, 0, 0], shinL: [-24, 0, 0], armL: [40, 0, -10], foreL: [70, 0, 0], ...TRAIL, cloakA: [-40, 0, -8], cloakB: [-6, 0, 0] }, ease: "lin", up: 0.8 },
+    { at: K1 - 4, pose: DRAG, ease: "lin", up: 0 },
+    { at: K1 - 1, pose: { tumble: [-6, -6, 0], body: [-16, -12, -1], head: [8, 12, 0], armR: [44, 4, 8], foreR: [14, 0, 0], blade: [-80, 0, 0], armL: [44, -50, 0], foreL: [40, 0, 0], legR: [30, 0, 5], shinR: [-44, 0, 0], legL: [-14, 0, -6], shinL: [-26, 0, 0], cloakA: [-30, 0, 0], cloakB: [0, 0, 0] }, ease: "in", up: 0 },
+    { at: K1, pose: { tumble: [-2, 4, 0], body: [-6, 6, 1], head: [2, -6, 0], armR: [92, 24, 0], foreR: [10, 0, 0], blade: [-78, 0, 0], armL: [84, -28, 0], foreL: [30, 0, 0], legR: [42, 0, 4], shinR: [-46, 0, 0], legL: [-30, 0, -6], shinL: [-8, 0, 0], cloakA: [-44, 0, -4], cloakB: [-14, 0, 0] }, ease: "lin", up: 0 },
+    // 올려 친 검을 따라 발이 땅에서 떨어진다
+    { at: K1 + 3, pose: { ...HIGHL, legR: [26, 0, 4], shinR: [-30, 0, 0], legL: [-20, 0, -6], shinL: [-30, 0, 0] }, ease: "lin", up: 3.5 },
+    // 떠오른 채 검을 등 뒤로 돌려 머리 위로 넘긴다. 다리를 접는다
+    { at: K2 - 9, pose: { ...HOIST, tumble: [12, 4, 0], body: [22, 8, 0], head: [-14, -6, 0], legL: [34, 0, -6], shinL: [-62, 0, 0], legR: [18, 0, 7], shinR: [-58, 0, 0], cloakA: [-24, 0, 0], cloakB: [-30, 0, 0] }, ease: "io", up: 9 },
+    { at: K2 - 4, pose: { ...HOIST, tumble: [6, 0, 0], body: [16, -4, 0], legL: [22, 0, -5], shinL: [-72, 0, 0], legR: [-8, 0, 6], shinR: [-62, 0, 0], cloakA: [-12, 0, 0], cloakB: [-14, 0, 0] }, ease: "out", up: 11.5 },
+    { at: K2 - 1, pose: { tumble: [-6, 0, 0], body: [-6, 0, 0], head: [4, 0, 0], armR: [130, 12, 2], foreR: [26, 0, 0], blade: [-78, 0, 0], armL: [122, -30, 0], foreL: [36, 0, 0], legR: [50, 0, 4], shinR: [-60, 0, 0], legL: [-16, 0, -6], shinL: [-60, 0, 0], cloakA: [-70, 0, 0], cloakB: [-10, 0, 0] }, ease: "in", up: 5 },
+    { at: K2, pose: SLAM, ease: "lin", up: 0 },
+    { at: K2 + 8, pose: { ...SLAM, tumble: [-14, 2, 0], body: [-34, 4, 0], cloakA: [-10, 0, 0], cloakB: [-36, 0, 0] }, up: 0 },
+    { at: CN.chain, pose: { tumble: [-4, 0, 0], body: [-14, -6, 0], head: [8, 6, 0], armR: [40, 22, 2], foreR: [40, 0, 0], blade: [-70, 0, 0], armL: [30, -36, 0], foreL: [58, 0, 0], legR: [40, 0, 4], shinR: [-52, 0, 0], legL: [-20, 0, -6], shinL: [-30, 0, 0], cloakA: [-4, 0, 0], cloakB: [-10, 0, 0] }, ease: "io", up: 0 },
+    { at: CN.len, pose: AIM, ease: "io", up: 0 },
+  ]);
+
+  return drape(bones, [guard, walkArmed, runArmed, cut1, cut2, rise, slam, heavyCharge, heavy, skill, trans, burst, rush, counter, fatal, relay]);
 }

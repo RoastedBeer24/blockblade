@@ -91,6 +91,8 @@ export const RENE = {
   /** 반격 스킬: 세운 칼의 넓은 면으로 받아 낸 뒤, 그대로 밀어 올려 친다. */
   COUNTER: { len: 36, hits: [10], chain: 22, lunge: 1.2, step: [6, 10], stop: 8, reach: 2.3, arc: 1.4, trail: [8, 15], el: "earth", dmg: [34], poise: [34], window: 60 } as Blow & { window: number },
   /** 치명 스킬: 흐트러진 상대를 세 번 무겁게 내리친다 (오른쪽 위에서, 왼쪽 위에서, 뛰어올라 한가운데로). */
+  /** 연계 스킬: 검을 끌며 달려들어 땅을 긁어 올려 치고, 그 기세로 떠올라 머리 위로 넘겨 내리찍는다. */
+  CHAIN: { len: 52, hits: [12, 28], chain: 42, lunge: 3.4, step: [1, 11], stop: 8, reach: 2.6, arc: 1.5, trail: [8, 31], slam: true, el: "earth", dmg: [16, 28], poise: [12, 24] } as Blow,
   FATAL: { len: 84, hits: [10, 26, 52], chain: 70, lunge: 1.0, step: [1, 6], stop: 12, reach: 2.8, arc: Math.PI, trail: [6, 55], slam: true, el: "earth", dmg: [18, 22, 72], poise: [0, 0, 0], range: 5 } as Blow & { range: number },
 };
 export const BURST: Blow & { max: number; gain: { hit: number; heavy: number; art: number; parry: number; dodge: number; absorb: number; ether: number } } = {
@@ -149,8 +151,12 @@ export const BODY = 0.2, BUFFER = 8, WALK_OUT = 3;
  *  르네의 버스트는 마지막에 남은 균열을 모두 터뜨려 하나에 pop만큼 더 아프다. */
 export const CRACK = { max: 5, per: 0.12, burst: 12, stay: 24, life: 360, pop: 0.15 };
 /** 교대: 다시 교대하기까지의 틱, 흐트러뜨린 뒤 교대하면 연계 스킬이 나가는 틱, 들어온 직후 맞지 않는 틱. */
-export const SWAP = { cool: 36, chain: 110, safe: 14 };
-/** 캐릭터의 기술 한 벌. chain은 연계 스킬(교대해 들어오며 치는 공격)이고 chainAs는 그 동작으로 쓰는 것의 이름이다 (연계 스킬의 제 동작은 아직 없다). */
+/** 프리마의 연계 스킬 (코니웅크티오): 낮게 달려들어 사선으로 내리긋고, 곧바로 가로로 되그어 두 줄을 엇갈리게 잇는다. */
+export const CHAIN: Blow = { len: 36, hits: [7, 14], chain: 25, lunge: 3.2, step: [1, 7], stop: 7, reach: 1.9, arc: 1.5, trail: [4, 18], el: "ether", dmg: [14, 24], poise: [8, 12] };
+/** 교대: 다시 바꿀 수 있기까지의 틱, 흐트러뜨린 뒤 연계 스킬로 들어올 수 있는 틱, 들어온 직후 맞지 않는 틱.
+ *  연계로 들어올 때: 모든 것이 멈추는 틱(freeze. 이름이 뜨는 동안), 들어서는 자리가 상대에게서 떨어진 거리(from)와 나간 사람의 자리에서 옆으로 벌어진 각도(side). */
+export const SWAP = { cool: 36, chain: 110, safe: 14, freeze: 14, from: 2.9, side: 0.85 };
+/** 캐릭터의 기술 한 벌. chain은 연계 스킬(교대해 들어오며 치는 공격)이다. */
 export interface Kit {
   el: Element;
   combo: Blow[];
@@ -162,9 +168,8 @@ export interface Kit {
   trans: Blow & { cool: number };
   burst: Blow;
   chain: Blow;
-  chainAs: string;
 }
 export const KITS: Record<Who, Kit> = {
-  prima: { el: "ether", combo: COMBO, heavy: HEAVY, skill: SKILL, rush: RUSH, counter: COUNTER, fatal: FATAL, trans: TRANS, burst: BURST, chain: { ...COMBO[3], stop: 7, el: "ether", dmg: [36], poise: [14] }, chainAs: "attack4" },
-  rene: { el: "earth", combo: RENE.COMBO, heavy: RENE.HEAVY, skill: RENE.SKILL, rush: RENE.RUSH, counter: RENE.COUNTER, fatal: RENE.FATAL, trans: RENE.TRANS, burst: RENE.BURST, chain: { ...RENE.COMBO[2], stop: 8, el: "earth", dmg: [40], poise: [30] }, chainAs: "attack3" },
+  prima: { el: "ether", combo: COMBO, heavy: HEAVY, skill: SKILL, rush: RUSH, counter: COUNTER, fatal: FATAL, trans: TRANS, burst: BURST, chain: CHAIN },
+  rene: { el: "earth", combo: RENE.COMBO, heavy: RENE.HEAVY, skill: RENE.SKILL, rush: RENE.RUSH, counter: RENE.COUNTER, fatal: RENE.FATAL, trans: RENE.TRANS, burst: RENE.BURST, chain: RENE.CHAIN },
 };

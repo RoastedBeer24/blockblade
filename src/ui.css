@@ -100,7 +100,7 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 @keyframes pop { 0% { opacity: 0; margin-top: 6px; transform: translate(-50%, -50%) scale(1.5); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; margin-top: -44px; } }
 
 /* ---- 아래 가운데: 그때그때의 안내 */
-#prompts { position: absolute; left: 0; right: 0; bottom: 12.5%; display: flex; flex-direction: column; align-items: center; gap: 0.45em; }
+#prompts { position: absolute; left: 0; right: 0; bottom: 19%; display: flex; flex-direction: column; align-items: center; gap: 0.45em; }
 .prompt { display: flex; align-items: center; gap: 0.6em; padding: 0.45em 1em 0.45em 0.6em; background: var(--plate); border: 1px solid var(--edge); border-radius: 0.375em; box-shadow: 0 0 0 1px #05080e, 0 0.3em 1em #00000070; }
 .prompt b { font-size: 1.0625em; }
 .prompt span { font-size: 0.875em; color: var(--dim); }
@@ -188,7 +188,7 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 #foehp > u > i { width: 0.5em; height: 0.5em; transform: rotate(45deg); background: #05080e; box-shadow: 0 0 0 1px #6a4420; }
 #foehp > u > i.on { background: #ffd08a; box-shadow: 0 0 0 1px #05080e, 0 0 0.45em #d0a060; }
 /* 강공격을 모으는 띠 */
-#charge { position: absolute; left: 50%; bottom: 17.5%; width: 15em; height: 0.7em; margin-left: -7.5em; display: none; background: #05080e; border: 1px solid var(--edge); border-radius: 0.2em; box-shadow: 0 0 0 1px #05080e, 0 0.3em 1em #00000070; }
+#charge { position: absolute; left: 50%; bottom: 13%; width: 12em; height: 0.7em; margin-left: -6em; display: none; background: #05080e; border: 1px solid var(--edge); border-radius: 0.2em; box-shadow: 0 0 0 1px #05080e, 0 0.3em 1em #00000070; }
 #charge.on { display: block; }
 #charge i { position: absolute; top: 0; bottom: 0; }
 #charge .zone { left: calc(var(--a, 0) * 1%); width: calc(var(--z, 0) * 1%); background: #ffd08a66; box-shadow: inset 0 0 0 1px #ffd08a; }
@@ -417,3 +417,14 @@ body.touch .sheet { grid-template-columns: 1fr; height: 92dvh; overflow: auto; }
 body.touch .sheet aside { display: none; }
 
 #g-slots li.memo { display: block; padding: 0.5em 0.8em; font-size: 0.875em; color: var(--dim); border: 1px dashed var(--line); border-radius: 0.375em; background: none; }
+
+/* 연계 스킬의 띠: 화면을 비스듬히 가로지르는 어두운 띠 위에 얼굴과 스킬의 이름이 뜬다. 띠의 위아래 금은 그 사람의 속성의 색이다 */
+#cutin { position: absolute; left: 0; right: 0; top: 24%; height: 8em; display: none; pointer-events: none; --c: #d0a060; --hot: #fff0d0; --w: 100; }
+#cutin.on { display: block; }
+#cutin .band { position: absolute; left: -2%; right: -2%; top: 0; bottom: 0; transform: skewY(-2.2deg); background: linear-gradient(90deg, #05080ef4 0%, #0b101bf0 46%, #0b101bb0 72%, #0b101b00 100%); border-top: 0.2em solid var(--c); border-bottom: 0.2em solid var(--c); box-shadow: 0 -0.5em 0 -0.38em var(--hot), 0 0.5em 0 -0.38em var(--hot), 0 0 2.4em #000000a0; clip-path: inset(-1em calc((100 - var(--w)) * 1%) -1em 0); }
+#cutin canvas { position: absolute; left: 7%; bottom: 0.1em; width: 13.5em; height: 13.5em; filter: drop-shadow(0 0 0.7em #000000c0); }
+#cutin .say { position: absolute; left: calc(7% + 14.8em); top: 46%; white-space: nowrap; text-shadow: var(--ol); }
+#cutin .say small { display: block; font-size: 1em; font-weight: 700; letter-spacing: 0.3em; color: var(--c); }
+#cutin .say b { display: block; font-size: 3.6em; font-weight: 800; line-height: 1.15; letter-spacing: 0.06em; color: #f4f6fa; }
+#cutin .say span { display: block; font-size: 1.05em; font-weight: 600; letter-spacing: 0.2em; color: var(--dim); }
+#hud.peace #cutin { display: none !important; }

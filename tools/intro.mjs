@@ -99,11 +99,47 @@ const SHOTS = [
     text: [label("스킬 2", "바야르", "창처럼 끼고 돌진해 꿰뚫는다", [0.3, 3.0])],
   },
   {
+    name: "rush", hud: true,
+    setup: `${foeAt(-0.6, 0.5)} ${FOE} ${place(-5.4, 0.5, -Math.PI / 2)}`,
+    beats: [[8, {}, 1], [1, { dodge: true, mx: 1 }, 1], [5, { mx: 1 }, 1], [1, { attack: true, mx: 1 }, 1], [3, {}, 1], [10, {}, 0.5], [36, {}, 1]],
+    // 대시부터 어깨로 받고 칼자루로 치는 데까지, 옆에서 가까이 따라간다
+    cam: ({ h }) => ({ p: [h.x + 0.5, 0.85, h.z + 3.3], t: [h.x + 0.7, 0.7, h.z], fov: 40 }),
+    text: [label("대시 스킬", "에폴레", "어깨로 받고, 칼자루로 친다", [0.3, 2.9])],
+  },
+  {
+    name: "counter", hud: true, foe: true,
+    // 기계를 깨워 휘두르게 한다. 닿기 직전에 받아치고, 곧바로 반격한다
+    setup: `${foeAt(-1.2, 0.5)} Object.assign(w.foes[0], { mode: 'idle', t: 0, rest: 0, hold: 0, hp: 14220, poise: 100, crack: 0, melt: 0, flinch: 0 }); ${place(-2.9, 0.5, -Math.PI / 2)}`,
+    beats: (left) => [[Math.max(1, left - 5), {}, 1], [1, { parry: true }, 1], [5, {}, 1], [5, {}, 0.5], [6, {}, 1], [1, HIT, 1], [6, {}, 1], [4, {}, 0.5], [44, {}, 1]],
+    cam: ({ u, h, f }) => ({ p: [(h.x + f.x) / 2 + lerp(0.5, -0.2, u), 1.0, h.z + lerp(3.5, 3.9, u)], t: [(h.x + f.x) / 2, 0.85, h.z], fov: 38 }),
+    text: [label("반격 스킬", "리포스트", "받아 낸 칼로 그대로 밀어 올려 친다", [0.3, 4.6])],
+  },
+  {
     name: "swap", hud: true,
-    setup: `${foeAt(-1.2, 0.5)} ${FOE} Object.assign(w.foes[0], { poise: 5, crack: 3, crackT: 9999 }); w.swapCool = 0; g.step(1, { swap: 1 }); w.swapCool = 0; ${place(-2.9, 0.5, -Math.PI / 2)} g.step(8, {});`,
-    beats: [[16, {}, 1], [1, HIT, 1], [12, {}, 1], [1, { swap: 2 }, 1], [10, {}, 0.5], [44, {}, 1]],
-    cam: ({ u, h, f }) => ({ p: [(h.x + f.x) / 2 + lerp(-0.5, 0.3, u), 1.1, h.z + lerp(4.3, 3.9, u)], t: [(h.x + f.x) / 2, 0.95, h.z], fov: 38 }),
-    text: [label("연계 스킬", "를레", "흐트러뜨린 직후에 교대해 들어온다", [1.2, 3.7])],
+    setup: `${foeAt(-1.2, 0.5)} ${FOE} Object.assign(w.foes[0], { poise: 5, crack: 3, crackT: 9999 }); w.swapCool = 0; g.step(1, { swap: 1 }); w.swapCool = 0; ${place(-2.9, 0.5, -Math.PI / 2)} g.step(30, {});`,
+    beats: [[16, {}, 1], [1, HIT, 1], [12, {}, 1], [1, { swap: 2 }, 1], [22, {}, 1], [4, {}, 0.5], [10, {}, 1], [5, {}, 0.5], [50, {}, 1]],
+    cam: ({ time, h, f, mem }) => {
+      mem.cut ||= h.who === "rene" ? 1 : 0;
+      // 프리마가 흐트러뜨리는 것을 옆에서 → 르네가 옆에서 달려드는 것을 뒤로 물러나 넓게 (물러난 프리마의 허물, 달려드는 르네, 기계가 한 화면에 든다)
+      if (!mem.cut) return { p: [(h.x + f.x) / 2 - 0.3, 1.1, h.z + 4.2], t: [(h.x + f.x) / 2, 0.95, h.z], fov: 38 };
+      mem.t0 ??= time;
+      const u = ease((time - mem.t0) / 2.6);
+      return { p: [f.x + lerp(1.4, 0.7, u), lerp(1.55, 1.15, u), f.z + lerp(5.8, 4.4, u)], t: [f.x - lerp(1.1, 0.5, u), 0.8, f.z + lerp(0.9, 0.1, u)], fov: 40 };
+    },
+    text: [label("교대", "프리마 → 르네", "흐트러뜨린 직후에 바꾸면 연계 스킬로 들어온다", [0.3, 1.9])],
+  },
+  {
+    name: "fatal", hud: true,
+    // 흐트러진 기계를 그대로 끝낸다
+    setup: `${foeAt(-1.2, 0.5)} Object.assign(w.foes[0], { mode: 'broken', t: 0, hold: 300, hp: 14220, poise: 0, crack: 0, melt: 0, flinch: 0 }); ${place(-3.6, 0.5, -Math.PI / 2)}`,
+    beats: [[8, {}, 1], [1, { fatal: true }, 1], [50, {}, 1], [6, {}, 0.5], [30, {}, 1]],
+    cam: ({ h, f, mem }) => {
+      mem.cut = Math.max(mem.cut ?? 0, h.move === "fatal" && h.mode === "attack" && h.t >= 34 ? 1 : 0);
+      // 두 번의 내리치기는 옆에서, 뛰어올라 내리찍는 것은 기계의 뒤 낮은 곳에서 올려다본다
+      if (!mem.cut) return { p: [(h.x + f.x) / 2 - 0.2, 1.0, h.z + 3.9], t: [(h.x + f.x) / 2, 0.85, h.z], fov: 38 };
+      return { p: [f.x + 1.7, 0.45, f.z + 1.7], t: [h.x + 0.3, 1.0 + h.y * 0.5, h.z], fov: 40 };
+    },
+    text: [label("치명 스킬", "쿠 드 그라스", "흐트러진 상대를 세 번 내리친다", [0.3, 4.6])],
   },
   {
     name: "burst",
@@ -131,7 +167,7 @@ const SHOTS = [
 // ---- 화면에 얹는 것: 검은 띠, 어둠, 글. 한 장마다 밖에서 정해 준 대로만 그린다 (시간이 흐르지 않으므로 CSS의 움직임은 쓰지 않는다)
 const CSS = `
 #start, #veil, #grow, #help { display: none !important; }
-#hud > *:not(#foehp):not(#pops) { display: none !important; }
+#hud > *:not(#foehp):not(#pops):not(#cutin) { display: none !important; }
 body.bare #hud { display: none !important; }
 #pops span { animation: none !important; }
 #foehp.stun { box-shadow: 0 0 0 1px #8a6a3a !important; }
@@ -191,7 +227,8 @@ function overlay({ black, items, frame, fps, bare }) {
   }
 }
 
-const server = await createServer({ server: { port: Number(process.env.SHOT_PORT ?? 4196), strictPort: false }, logLevel: "error" });
+// 찍는 동안 소스가 바뀌어도 페이지를 새로 읽지 않게 한다 (새로 읽으면 얹어 둔 띠와 글이 사라지고 게임이 처음으로 돌아간 채로 계속 찍힌다. 한 번 그렇게 망쳤다)
+const server = await createServer({ server: { port: Number(process.env.SHOT_PORT ?? 4196), strictPort: false, hmr: false, watch: null }, logLevel: "error" });
 await server.listen();
 const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 rmSync(TMP, { recursive: true, force: true });
@@ -209,6 +246,7 @@ try {
   await page.evaluate(() => {
     const g = window.__game, w = g.world;
     g.pick("lifir");
+    g.jumpless = true;
     g.step(1, { swap: 2 });
     w.emitters.length = 0;
     for (const el of Object.keys(w.traceGap)) w.traceGap[el] = 1e9;
@@ -218,7 +256,6 @@ try {
   });
   for (const s of SHOTS) {
     if (only && !only.split(",").includes(s.name)) continue;
-    const fpt = (speed) => Math.max(1, Math.round(FPS / 30 / speed)), frames = s.beats.reduce((a, [n, , speed]) => a + n * fpt(speed), 0), dur = frames / FPS;
     let st = await page.evaluate((code) => {
       const g = window.__game, w = g.world, h = w.hero;
       // 르네가 나와 있어야 하는 컷이면 불러 낸다 (연계의 컷은 제가 프리마로 바꾼다)
@@ -228,6 +265,10 @@ try {
       document.querySelectorAll("#pops span").forEach((p) => p.remove());
       return g.film({ input: null, dt: 0, alpha: 1, snap: true });
     }, s.setup);
+    // 기계가 휘두르는 컷: 휘두르기 시작할 때까지 돌리고, 닿기까지 남은 틱으로 차례를 짠다 (그동안은 찍지 않는다)
+    if (s.foe) s.beats = s.beats(await page.evaluate(() => window.__game.untilFoe()));
+    const fpt = (speed) => Math.max(1, Math.round(FPS / 30 / speed)), frames = s.beats.reduce((a, [n, , speed]) => a + n * fpt(speed), 0), dur = frames / FPS;
+    if (s.foe) st = await page.evaluate(() => window.__game.film({ input: null, dt: 0, alpha: 1, snap: true }));
     const mem = {};
     const sheet = [];
     let k = 0;
@@ -243,6 +284,7 @@ try {
             return { id: it.id, html: it.html, o: Math.min(a, b), x: (1 - a) * -1.6 - (1 - b) * 0.8, grow: out((time - it.at[0] - 0.1) / 0.7) };
           });
           await page.evaluate(overlay, { black, items, frame: total, fps: FPS, bare: !s.hud });
+          if (k % 60 === 0 && !(await page.evaluate(() => !!document.getElementById("cine") && !!window.__game.jumpless))) throw new Error("페이지가 새로 읽혔다. 처음부터 다시 찍어야 한다");
           const shot = await page.screenshot({ type: "jpeg", quality: DRAFT ? 82 : 96 });
           writeFileSync(`${TMP}/f${String(total).padStart(5, "0")}.jpg`, shot);
           if (DRAFT && k % Math.max(1, Math.round(frames / 15)) === 0 && sheet.length < 15) sheet.push(shot.toString("base64"));
@@ -251,7 +293,7 @@ try {
         }
       }
       // 초안에서는 차례의 끝마다 어디까지 왔는지 적는다 (느려지는 때와 컷이 바뀌는 때를 맞추는 데 쓴다)
-      if (DRAFT) console.log(`  ${s.name} +${n}틱: ${st.who} ${st.mode} ${st.move}${st.mode === "attack" ? ` ${st.combo} t=${st.t}` : ` t=${st.t}`}`);
+      if (DRAFT) console.log(`  ${s.name} +${n}틱: ${st.who} ${st.mode} ${st.move}${st.mode === "attack" ? ` ${st.combo} t=${st.t}` : ` t=${st.t}`} x=${st.x.toFixed(1)} 기계=${st.fmode}`);
     }
     console.log(`${s.name}: ${dur.toFixed(2)}초 (${frames}장), 지금까지 ${(total / FPS).toFixed(1)}초, ${((Date.now() - began) / 1000).toFixed(0)}초 걸림`);
     if (DRAFT) {

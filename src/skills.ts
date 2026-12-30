@@ -36,7 +36,8 @@ const chainRows = (who: Who): [string, string][] => {
   const b = KITS[who].chain;
   return [
     ["쓰는 때", `상대가 흐트러진 뒤 ${sec(SWAP.chain)} 안에, 그 상대가 ${KITS[who].fatal.range}칸 안에 있을 때 교대해 들어온다. 한 번 흐트러뜨린 데에 한 번이다`],
-    ["피해", `${pct(b.dmg[0])} ${el(KITS[who].el)} 피해 <small>(흐트러진 상대라 ${FOE.weak}배)</small>`],
+    ["피해", `${b.dmg.map(pct).join(" + ")} ${el(KITS[who].el)} 피해 <small>(흐트러진 상대라 ${FOE.weak}배)</small>`],
+    ["들어서는 자리", `나간 사람의 자리가 아니라 상대의 옆 ${SWAP.from}칸 떨어진 데에서 달려든다. 이름이 뜨는 ${sec(SWAP.freeze)} 동안은 모든 것이 멈추고, 첫 타격이 닿을 때까지 맞지 않는다`],
     ["교대", `숫자 글쇠로 그 자리의 사람을 부른다. 한 번 바꾸면 ${sec(SWAP.cool)} 뒤에 다시 바꿀 수 있다. 들어오는 순간 ${sec(SWAP.safe)} 동안은 맞지 않는다`],
     ["받아치며 들어오기", `상대의 신호가 번쩍인 뒤, 닿기 직전에 교대하면 들어오는 사람이 받아치는 자세로 선다`],
     ["간직하는 것", `물러난 사람의 체력과 버스트 게이지는 그대로 남고, 스킬을 다시 쓰기까지의 시간은 물러나 있는 동안에도 흐른다`],
@@ -171,7 +172,7 @@ export const SKILLS: SkillText[] = [
   {
     slot: "chain", ico: "chain", kind: "연계 스킬", name: "코니웅크티오", keys: ["1 ~ 4"], made: true,
     tags: [["ether", "에테르 피해"]],
-    sum: "누군가 상대를 흐트러뜨린 직후에 교대해 들어오면, 들어오면서 곧바로 베어 에테르 피해를 입힌다.",
+    sum: "누군가 상대를 흐트러뜨린 직후에 교대해 들어오면, 옆에서 낮게 달려들어 사선으로 내리긋고 곧바로 가로로 되그어 두 줄을 엇갈리게 잇는다. 에테르 피해를 입힌다.",
     rows: () => chainRows("prima"),
   },
   {
@@ -210,7 +211,7 @@ export const RENE_SKILLS: SkillText[] = [
       ["강인도", `균열 하나에 강인도를 깎는 양 +${Math.round(CRACK.per * 100)}% <small>(다 쌓이면 +${Math.round(CRACK.per * CRACK.max * 100)}%. 누가 때려도 같다)</small>`],
       ["터짐", `상대가 흐트러지는 순간, 균열 하나에 ${pct(CRACK.burst)} ${el("earth")} 피해 <small>(르네의 공격력으로 센다. 누가 흐트러뜨려도 터진다. 이 피해로는 쓰러지지 않는다)</small>`],
       ["흐트러진 시간", `균열 하나에 +${sec(CRACK.stay)} <small>(본래 ${sec(FOE.broken)})</small>`],
-      ["속성흔", `터진 자리에 ${el("earth")}의 속성흔이 남는다 <small>(흡수하는 것은 프리마다)</small>`],
+      ["속성흔", `터진 자리에 ${el("earth")}의 속성흔이 남는다 <small>(속성흔은 프리마의 것이라, 프리마가 나와 있을 때만 보이고 프리마만 흡수한다)</small>`],
     ],
   },
   {
@@ -291,7 +292,7 @@ export const RENE_SKILLS: SkillText[] = [
   {
     slot: "chain", ico: "chain", kind: "연계 스킬", name: "를레", keys: ["1 ~ 4"], made: true,
     tags: [["earth", "흙 피해"]],
-    sum: "누군가 상대를 흐트러뜨린 직후에 교대해 들어오면, 들어오면서 땅을 긁어 올려 쳐 흙 피해를 입힌다.",
+    sum: "누군가 상대를 흐트러뜨린 직후에 교대해 들어오면, 옆에서 검을 끌며 달려들어 땅을 긁어 올려 치고, 그 기세로 떠올라 내리찍는다. 흙 피해를 입힌다.",
     rows: () => chainRows("rene"),
   },
   {

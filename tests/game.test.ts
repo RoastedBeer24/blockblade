@@ -1025,7 +1025,14 @@ describe("교대와 르네", () => {
     const { w, f } = near("prima");
     f.poise = 1;
     expect(run(w, 12, { attack: true }).some((e) => e.kind === "broken")).toBe(true);
-    const hp = f.hp, ev = [...step(w, { ...NO_INPUT, swap: 2 }), ...run(w, 40)];
+    const hp = f.hp, x0 = w.hero.x, z0 = w.hero.z, first = step(w, { ...NO_INPUT, swap: 2 });
+    // 나간 사람의 자리가 아니라 상대의 옆 먼 데에서 들어서고, 이름이 뜨는 동안 모든 것이 멈춘다
+    expect(first.find((e) => e.kind === "swap")).toMatchObject({ x: x0, z: z0 });
+    expect(Math.hypot(w.hero.x - x0, w.hero.z - z0)).toBeGreaterThan(1);
+    expect(Math.hypot(w.hero.x - f.x, w.hero.z - f.z)).toBeCloseTo(SWAP.from + f.r, 3);
+    expect(w.stop).toBe(SWAP.freeze);
+    const ev = [...first, ...run(w, SWAP.freeze + RENE.CHAIN.len)];
+    expect(ev.filter((e) => e.kind === "hit" && e.move === "chain")).toHaveLength(2);
     expect(ev.find((e) => e.kind === "swap")).toMatchObject({ who: "rene", chain: true });
     expect(ev.find((e) => e.kind === "swing")).toMatchObject({ move: "chain" });
     expect(ev.find((e) => e.kind === "hit")).toMatchObject({ move: "chain", el: "earth" });

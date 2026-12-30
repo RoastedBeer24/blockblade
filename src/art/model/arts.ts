@@ -12,7 +12,7 @@
 //   그래서 검을 든 자세는 모두 설정화처럼 칼끝을 앞·아래 바깥으로 둔다.
 //   검이 가리키는 쪽 = 팔 x + 팔꿈치 x + 90 + 검 x (0은 아래, 90은 앞, 180은 위, 270은 뒤).
 
-import { BURST, COAGULA, COMBO, COUNTER, DASH, DISMISS, FATAL, HEAVY, HERO, PARRY, PLUNGE, RUSH, SKILL, SOLVE, TRANS } from "../../sim/rules";
+import { BURST, CHAIN, COAGULA, COMBO, COUNTER, DASH, DISMISS, FATAL, HEAVY, HERO, PARRY, PLUNGE, RUSH, SKILL, SOLVE, TRANS } from "../../sim/rules";
 import { TICK_HZ } from "../../sim/types";
 import type { AnimDef, BoneDef, Key } from "./types";
 
@@ -478,7 +478,25 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
   };
   const walk = A("walk", 24, "loop", [...stroll(1, 0), ...stroll(-1, 12), ...stroll(1, 24).slice(0, 1)]);
 
-  return drape(bones, [guard, cut1, cut2, spin, rise, slam, plunge, jump, fall, land, dismiss, run, runArmed, walkArmed, dash, backstep, rush, heavy, skill, parry, counter, fatal, trans, burst, solve, coagula, hurt, down, deflect, walk]);
+  // 연계 스킬 (코니웅크티오, "결합"): 검을 어깨 위로 든 채 낮게 달려들어 왼쪽 아래로 사선으로 내리긋고, 멈추지 않고 가로로 되그어 두 줄을 엇갈리게 잇는다
+  const J1 = CHAIN.hits[0], J2 = CHAIN.hits[1];
+  const join = A("chain", CHAIN.len, "hold", [
+    { at: 0, pose: { tumble: [-14, -10, 0], body: [-18, -24, -5], head: [16, 30, 0], armR: [150, -12, 6], foreR: [50, 0, 0], blade: [-78, 0, 0], armL: [-10, 0, -24], foreL: [40, 0, 0], legL: [54, 0, -4], shinL: [-46, 0, 0], legR: [-40, 0, 5], shinR: [-40, 0, 0], cloakA: [-50, 0, 0], cloakB: [-10, 0, 0] } },
+    { at: J1 - 3, pose: { tumble: [-12, -14, 0], body: [-10, -30, -7], head: [10, 40, 0], armR: [160, -16, 8], foreR: [58, 0, 0], blade: [-74, 0, 0], armL: [20, 20, -12], foreL: [50, 0, 0], legL: [-30, 0, -5], shinL: [-50, 0, 0], legR: [50, 0, 4], shinR: [-40, 0, 0], cloakA: [-54, 0, 0], cloakB: [-6, 0, 0] }, ease: "lin" },
+    { at: J1 - 1, pose: { tumble: [-4, -6, 0], body: [-4, -12, 0], head: [2, 14, 0], armR: [116, -14, 0], foreR: [12, 0, 0], blade: [-74, 0, 0], armL: [10, 0, -22], foreL: [30, 0, 0], legR: [20, 0, 4], shinR: [-40, 0, 0], legL: [4, 0, -5], shinL: [-22, 0, 0] }, ease: "in" },
+    { at: J1, pose: { tumble: [0, 2, 0], body: [-12, 6, 3], head: [6, -6, 0], armR: [80, -6, 0], foreR: [4, 0, 0], blade: [-82, 0, 0], armL: [-22, 0, -30], legR: [42, 0, 3], shinR: [-48, 0, 0], legL: [-30, 0, -5], shinL: [-8, 0, 0], cloakA: [-34, 0, -6], cloakB: [-14, 0, 0] }, ease: "lin" },
+    { at: J1 + 1.5, pose: { tumble: [0, 18, 0], body: [-17, 40, 6], head: [8, -34, 0], armR: [44, 60, 0], foreR: [10, 0, 0], blade: [-84, 0, 0], armL: [-36, 0, -36], foreL: [20, 0, 0], cloakA: [-46, 0, -8], cloakB: [-26, 0, 0] }, ease: "lin" },
+    // 내리그은 검이 왼쪽 허리에 닿자마자 되돌린다
+    { at: J2 - 3, pose: { tumble: [0, 26, 0], body: [-16, 58, 6], head: [8, -56, 0], armR: [56, 96, 0], foreR: [46, 0, 0], blade: [-70, 0, 0], armL: [-10, -20, -26], foreL: [30, 0, 0], legR: [40, 0, 3], shinR: [-52, 0, 0], legL: [-28, 0, -5], shinL: [-14, 0, 0], cloakA: [-12, 0, 0], cloakB: [-20, 0, 0] } },
+    { at: J2 - 1, pose: { tumble: [0, 12, 0], body: [-9, 22, 2], head: [4, -20, 0], armR: [80, 42, 0], foreR: [8, 0, 0], blade: [-84, 0, 0], armL: [0, 0, -34], legL: [14, 0, -5], shinL: [-36, 0, 0], legR: [12, 0, 3], shinR: [-24, 0, 0] }, ease: "in" },
+    { at: J2, pose: { tumble: [0, -4, 0], body: [-6, -6, 0], head: [2, 4, 0], armR: [88, -4, 0], foreR: [2, 0, 0], blade: [-86, 0, 0], armL: [-16, 0, -44], legL: [40, 0, -4], shinL: [-46, 0, 0], legR: [-30, 0, 5], shinR: [-8, 0, 0], cloakA: [-30, 0, 10], cloakB: [-10, 0, 0] }, ease: "lin" },
+    { at: J2 + 2, pose: { ...ZAN, armL: [-24, 0, -50], foreL: [24, 0, 0] }, ease: "lin" },
+    { at: J2 + 6, pose: { ...ZAN, tumble: [-4, -28, 0], body: [-8, -56, -5], head: [6, 52, 0], armR: [98, -106, 0], foreR: [6, 0, 0], armL: [-28, 0, -52], foreL: [24, 0, 0], cloakA: [-20, 0, 8], cloakB: [-36, 0, 0] } },
+    { at: CHAIN.chain, pose: { tumble: [0, -10, 0], body: [-4, -24, -1], head: [3, 22, 0], armR: [40, -44, 12], foreR: [12, 0, 0], blade: [-72, 0, 0], armL: [10, 8, -12], foreL: [48, 0, 0], legL: [34, 0, -4], shinL: [-38, 0, 0], legR: [-24, 0, 5], shinR: [-12, 0, 0], cloakA: [-4, 0, 0], cloakB: [-10, 0, 0] }, ease: "io" },
+    { at: CHAIN.len, pose: GUARD, ease: "io" },
+  ]);
+
+  return drape(bones, [guard, cut1, cut2, spin, rise, slam, plunge, jump, fall, land, dismiss, run, runArmed, walkArmed, dash, backstep, rush, heavy, skill, parry, counter, fatal, trans, burst, solve, coagula, hurt, down, deflect, walk, join]);
 }
 
 /** 동작에 적은 망토의 값을 모델의 뼈에 맞춘다. 옷자락이 따로 달린 모델(리프의 코트 자락)은 망토를 따라 움직인다. */

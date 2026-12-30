@@ -333,6 +333,9 @@ function fly(from: THREE.Vector3, to: () => THREE.Vector3, sec: number, el: Elem
   f.stop = fx.spawn("shardfly", from, { seed: world.tick, scale: 0.8, hold: true, with: { tilt, hot: c.hot, mid: c.mid, deep: c.deep }, follow: () => from.clone().lerp(to(), Math.min(1, f.t / sec)) });
   flights.push(f);
 }
+/** 교대해 물러난 사람이 선 자리에 남는 빛의 허물들 (남은 초), 연계 스킬로 들어올 때 화면을 가로지르는 띠 (지난 초). */
+const shells: { g: THREE.Group; life: number }[] = [], SHELL = 0.55, CUT = 0.85;
+let cut: { who: Who; t: number } | null = null;
 /** 르네가 강공격을 모으는 동안 검에 붙어 있는 이펙트를 거두는 손잡이. */
 let coil: (() => void) | null = null;
 /** 검이 나타나고 빛이 모일 때의 빛깔: 프리마는 본디의 하늘빛, 르네는 호박빛. */
@@ -352,6 +355,9 @@ function onEvents(events: Event[]): void {
       // (르네의 스킬은 불꽃이 흙의 색이다)
       const hot = e.move === "skill", big = e.move === "heavy" || hot || e.move === "trans" || e.move === "chain" || ((e.move === "fatal" || e.move === "burst") && e.last);
       fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7, with: !prima && e.el ? { palette: palOf(e.el) } : hot ? { palette: PAL.fire } : undefined });
+      // 연계 스킬: 프리마는 두 줄이 엇갈린 벤 자국이 남고, 르네는 올려 칠 때와 내리찍을 때 상대의 발밑에서 흙빛 기둥이 솟는다
+      if (e.move === "chain" && prima && e.last) fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 5, scale: 1.45, with: { palette: ETHER } });
+      if (e.move === "chain" && !prima) fx.spawn("erupt", new THREE.Vector3(e.x, 0.02, e.z), { seed: hits * 5 + 1, scale: e.last ? 1.15 : 0.8, with: { big: e.last ? 1 : 0, ...tones("earth") } });
       // 픽사티오: 지나간 자리에 벤 자국이 겹쳐 그어진다
       if (e.move === "counter" && prima) fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 2, scale: 1.25, with: { palette: ETHER } });
       chase.jolt(big ? 0.2 : e.move === "counter" ? 0.14 : e.heavy ? 0.07 : 0.03, e.heavy);
@@ -463,10 +469,18 @@ function onEvents(events: Event[]): void {
       fx.spawn("summon", feet(), { with: aura(), seed: world.tick + 9, scale: 1.3, follow: () => a.bladeAt()?.mid ?? feet() });
       toast(cast.fatal, "skill");
     } else if (e.kind === "swing" && e.move === "counter") toast(cast.counter, "skill");
-    else if (e.kind === "swing" && e.move === "chain") toast(cast.chain, "skill");
+    else if (e.kind === "swing" && e.move === "chain") fx.spawn("dust-puff", feet(), { seed: world.tick + 4, scale: 1.0, with: { power: 1.6 } });
     else if (e.kind === "swap") {
-      // 교대: 들어온 사람의 모델로 바꾸고, 선 자리에 그 사람의 속성의 빛이 인다
+      // 교대: 물러나는 사람은 선 자리에 제 속성의 빛으로 된 허물을 남기고, 들어온 사람의 모델로 바꾼다. 선 자리에 그 사람의 속성의 빛이 인다
+      if (hero) {
+        const g = hero.shell(ELEMENTS[KITS[e.from].el].mid);
+        scene.add(g);
+        shells.push({ g, life: SHELL });
+        fx.spawn("absorb", new THREE.Vector3(e.x, h.y + 0.02, e.z), { seed: world.tick + 2, scale: 0.9, with: tones(KITS[e.from].el) });
+      }
       show();
+      // 연계 스킬로 들어올 때: 얼굴과 이름의 띠가 화면을 가로지르고, 카메라가 잠깐 다가간다
+      if (e.chain) ((cut = { who: e.who, t: 0 }), chase.focus());
       const a = hero!, el = KITS[e.who].el;
       a.summon();
       fx.spawn("absorb", feet(), { seed: world.tick, scale: 1.1, with: tones(el), follow: () => a.root.position.clone() });
@@ -574,7 +588,7 @@ function paintGrow(): void {
   if (slotsFor !== `${who}${g.stage}`) {
     slotsFor = `${who}${g.stage}`;
     const list = byId("g-slots");
-    list.innerHTML = (prima ? "" : `<li class="memo">르네의 스킬 이름과 수치는 모두 임시다. 연계 스킬의 동작과 스킬의 그림은 프리마의 것을 빌려 쓰고 있다.</li>`) + cast.skills.map((q) => {
+    list.innerHTML = (prima ? "" : `<li class="memo">르네의 스킬 이름과 수치는 모두 임시다. 스킬의 그림은 프리마의 것을 빌려 쓰고 있다.</li>`) + cast.skills.map((q) => {
       const open = q.slot ? unlocked(g.stage, q.slot) : true, state = !q.made ? "아직 만들지 않았다" : open ? "" : `${STAGES[UNLOCK[q.slot!]].name}에서 열린다`;
       return `<li class="${open && q.made ? "" : "off"}"><div class="pic"></div><div class="head"><b>${q.name}</b><em>${q.kind}</em>${tagsOf(q.tags)}<span class="state">${state}</span><span class="how">${q.keys.map((k) => `<kbd>${k}</kbd>`).join("+")}</span></div><div class="desc">${q.sum}</div>${rowsOf(q.rows(g.stage))}</li>`;
     }).join("");
@@ -672,12 +686,23 @@ function draw(dt: number, alpha: number): void {
   // 버스트를 모으다 끊기면(쓰러지거나 해서) 모이던 빛을 거둔다
   if (gather && !(world.hero.mode === "attack" && world.hero.move === "burst")) (gather(), (gather = null));
   // 속성흔: 규칙에 새로 생긴 것은 띄우고, 사라진 것은 거둔다. 끌려오는 흔을 이펙트가 따라간다
+  // 속성흔은 프리마의 패시브다: 프리마가 나와 있을 때만 보인다 (다른 사람이 나와 있는 동안에도 남아는 있고, 프리마로 바꾸면 다시 보인다)
+  const seen = world.hero.who === "prima";
   for (const t of world.traces) {
-    if (marks.has(t)) continue;
+    if (!seen || marks.has(t)) continue;
     const c = ELEMENTS[t.el];
     marks.set(t, fx.spawn("trace", new THREE.Vector3(t.x, 0.5, t.z), { hold: true, scale: 0.85, with: { hot: c.hot, mid: c.mid, deep: c.deep }, follow: () => new THREE.Vector3(t.x, 0.5, t.z) }));
   }
-  for (const [t, stop] of marks) if (!world.traces.includes(t)) (stop(), marks.delete(t));
+  for (const [t, stop] of marks) if (!seen || !world.traces.includes(t)) (stop(), marks.delete(t));
+  // 교대해 물러난 사람의 허물: 떠오르며 옅어진다. 연계의 띠도 제 시간만큼 흐른다
+  for (let k = shells.length - 1; k >= 0; k--) {
+    const q = shells[k];
+    q.life -= dt;
+    q.g.position.y += dt * 0.35;
+    (q.g.userData.mat as THREE.MeshBasicMaterial).opacity = Math.max(0, q.life / SHELL) * 0.7;
+    if (q.life <= 0) (scene.remove(q.g), (q.g.userData.mat as THREE.MeshBasicMaterial).dispose(), shells.splice(k, 1));
+  }
+  if (cut && (cut.t += dt) >= CUT) cut = null;
   pad?.paint({ cool: world.hero.cool * DT, dashes: world.hero.dashes, charges: DASH.charges, fatal: fatalTarget(world) !== null, counter: world.hero.counter > 0, locked: world.lock >= 0, cool2: has2 ? world.hero.cool2 * DT : -1, burst: hasB ? world.hero.burst / BURST.max : -1 });
   hero?.draw(world.hero, dt, alpha, world.stop > 0);
   world.foes.forEach((f, k) => foes[k]?.draw(f, dt, alpha, world.stop > 0));
@@ -733,6 +758,7 @@ function draw(dt: number, alpha: number): void {
     swapWait: world.swapCool / SWAP.cool,
     charge: world.hero.mode === "charge" ? { v: world.hero.t / RENE.HEAVY.hold, from: (RENE.HEAVY.flash - RENE.HEAVY.window) / RENE.HEAVY.hold, to: (RENE.HEAVY.flash + RENE.HEAVY.window) / RENE.HEAVY.hold } : null,
     chain: chainTo,
+    cutin: cut ? { id: cut.who, name: CAST[cut.who].chain, who: nameOf(cut.who), el: KITS[cut.who].el, u: cut.t / CUT } : null,
     stage: STAGES[g.stage].name,
     xp: g.level >= STAGES[g.stage].cap ? 1 : g.xp / xpNeed(g.level),
     hp: world.hero.hp,

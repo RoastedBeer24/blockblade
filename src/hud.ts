@@ -39,6 +39,8 @@ export interface HudState {
   swapWait: number;
   /** 강공격을 모으는 중이면: 찬 정도(0..1)와, 떼어야 하는 구간의 처음과 끝 (0..1). */
   charge: null | { v: number; from: number; to: number };
+  /** 연계 스킬로 들어오는 순간에 화면을 가로지르는 띠: 누구(id는 얼굴), 스킬의 이름, 사람의 이름, 속성, 지나간 정도 (0..1). */
+  cutin: null | { id: string; name: string; who: string; el: Element; u: number };
   /** 지금 교대하면 연계 스킬이 나가는가: 누를 글쇠와 스킬의 이름. */
   chain: null | { key: string; name: string };
   counter: boolean;
@@ -80,7 +82,7 @@ export class Hud {
   readonly root = document.getElementById("hud")!;
   private q = <T extends HTMLElement = HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
   private help: HTMLElement;
-  private shown = { buffs: "", prompts: "", chips: "", time: "", toneRing: "", party: "", burstFull: false, hp: -1, thp: -1 };
+  private shown = { buffs: "", prompts: "", chips: "", time: "", toneRing: "", party: "", cutin: "", burstFull: false, hp: -1, thp: -1 };
   private faces = new Map<string, CanvasImageSource>();
   private readyAt = 0;
   private wasCool: Record<string, boolean> = {};
@@ -89,6 +91,7 @@ export class Hud {
     this.root.innerHTML = `
       <div id="pain"></div>
       <div id="foehp"><i></i><b><i></i></b><span></span><em></em><u><i></i><i></i><i></i><i></i><i></i></u></div>
+      <div id="cutin"><div class="band"></div><canvas width="384" height="384"></canvas><div class="say"><small>연계 스킬</small><b></b><span></span></div></div>
       <div id="charge"><i class="zone"></i><i class="fill"></i><span>번쩍일 때 뗀다</span></div>
       <div id="pops"></div>
       <div id="loc" class="plate">
@@ -260,6 +263,27 @@ export class Hud {
       pct(e, "--w", m.on ? 0 : s.swapWait);
       e.classList.toggle("low", m.hp < 0.3);
     });
+    // ---- 연계 스킬의 띠: 왼쪽에서 밀려 들어와 잠깐 머물다 사라진다. 움직임은 넘겨받은 u로만 정한다 (맞는 순간의 멈춤 동안에도 흐르고, 찍을 때도 같은 그림이 나온다)
+    const ci = this.q("#cutin");
+    ci.classList.toggle("on", !!s.cutin);
+    if (s.cutin) {
+      const c = s.cutin, come = 1 - (1 - Math.min(1, c.u / 0.16)) ** 3, go = Math.max(0, (c.u - 0.8) / 0.2), cv = ci.querySelector("canvas")!, say = ci.querySelector<HTMLElement>(".say")!;
+      if (this.shown.cutin !== c.id + c.name) {
+        this.shown.cutin = c.id + c.name;
+        const g = cv.getContext("2d")!, img = this.faces.get(c.id);
+        g.clearRect(0, 0, cv.width, cv.height);
+        // 얼굴을 크게: 초상의 가운데 위쪽을 잘라 쓴다
+        if (img) ((g.imageSmoothingQuality = "high"), g.drawImage(img, 70, 34, 244, 244, 0, 0, cv.width, cv.height));
+        text(say.querySelector("b")!, c.name);
+        text(say.querySelector("span")!, c.who);
+        ci.style.setProperty("--c", ELEMENTS[c.el].mid);
+        ci.style.setProperty("--hot", ELEMENTS[c.el].hot);
+      }
+      ci.style.opacity = (1 - go).toFixed(3);
+      ci.style.setProperty("--w", (come * 100).toFixed(1));
+      cv.style.transform = `translateX(${((1 - come) * -16 + c.u * 1.4 + go * 5).toFixed(2)}em)`;
+      say.style.transform = `translate(${((1 - come) * 12 - c.u * 0.9).toFixed(2)}em, -50%)`;
+    } else this.shown.cutin = "";
     // ---- 강공격을 모으는 띠: 차오르는 띠가 밝은 구간에 들었을 때 뗀다
     const ch = this.q("#charge");
     ch.classList.toggle("on", !!s.charge);

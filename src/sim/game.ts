@@ -283,9 +283,26 @@ function swap(w: World, who: Who | undefined, i: Input, out: Event[]): boolean {
   const prey = w.chainOk > 0 && !w.peace ? fatalTarget(w) : null;
   // 상대의 공격이 닿기 직전(신호가 뜬 뒤): 받아치는 자세로 들어온다
   const guard = !prey && !w.peace && w.foes.some((f) => f.mode === "attack" && f.t >= FOE.attacks[f.kind].cue && f.t <= FOE.attacks[f.kind].wind && Math.hypot(f.x - h.x, f.z - h.z) < FOE.attacks[f.kind].reach + 1.2);
-  out.push({ kind: "swap", who, from, chain: prey !== null, guard });
-  if (prey) ((w.chainOk = 0), (h.yaw = yawOf(prey.x - h.x, prey.z - h.z)), startStrike(w, h, "chain", 0, i, out));
-  else if (guard) (Object.assign(h, { mode: "parry", t: 0 }), out.push({ kind: "parry" }));
+  const fromX = h.x, fromZ = h.z, fromYaw = h.yaw;
+  if (prey) {
+    // 연계로 들어오는 사람은 나간 사람의 자리가 아니라 상대의 옆 먼 데에서 달려든다 (나간 사람의 왼쪽, 막혀 있으면 오른쪽, 그것도 막혀 있으면 그 자리에서).
+    // 잠깐 모든 것이 멈췄다가(이름이 뜬다) 달려든다. 그동안과 달려드는 동안은 맞지 않는다
+    const back = yawOf(h.x - prey.x, h.z - prey.z);
+    for (const side of [SWAP.side, -SWAP.side]) {
+      const [bx, bz] = facing(back + side), x = prey.x + bx * (SWAP.from + prey.r), z = prey.z + bz * (SWAP.from + prey.r);
+      if (!clear(w, h, x, z)) continue;
+      ((h.x = x), (h.z = z));
+      break;
+    }
+    w.chainOk = 0;
+    h.yaw = yawOf(prey.x - h.x, prey.z - h.z);
+  }
+  out.push({ kind: "swap", who, from, chain: prey !== null, guard, x: fromX, z: fromZ, yaw: fromYaw });
+  if (prey) {
+    startStrike(w, h, "chain", 0, { ...i, mx: 0, mz: 0 }, out);
+    w.stop = Math.max(w.stop, SWAP.freeze);
+    h.safe = Math.max(h.safe, SWAP.freeze + blowOf(h).hits[0] + 4);
+  } else if (guard) (Object.assign(h, { mode: "parry", t: 0 }), out.push({ kind: "parry" }));
   return true;
 }
 function startDash(h: Fighter, i: Input, out: Event[]): void {
