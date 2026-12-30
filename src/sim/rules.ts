@@ -69,6 +69,18 @@ export const TRANS: Blow & { cool: number; per: number; far: number; wear: numbe
  *  피해의 속성은 든 사람의 속성이다 (검에 속성이 깃들어 있으면 그 속성). */
 export const SOLVE: Blow & { cool: number; stay: number; copy: [number, number]; aim: number } = { len: 34, hits: [10], chain: 27, lunge: 0, step: [8, 10], stop: 3, reach: 6, arc: 0.5, trail: [0, -1], dmg: [20], poise: [8], cool: 300, stay: 180, copy: [16, 25], aim: 0.6 };
 export const COAGULA: Blow & { width: number; pull: number; keep: number } = { len: 32, hits: [9], chain: 21, lunge: 0, step: [7, 9], stop: 7, reach: 2.2, arc: 1.4, trail: [7, 14], dmg: [35], poise: [30], width: 0.75, pull: 1.5, keep: 1.3 };
+/** 르네의 대검 (플랑베르주). 느리고 무겁다: 한 방마다 프리마의 직검보다 강인도를 크게 깎는다. 숫자는 임시다.
+ *  이어 베기 넷: 오른쪽 위에서 내리긋기, 가로로 휩쓸기, 땅을 긁어 올려 치기, 머리 위로 돌려 내리찍기.
+ *  강공격: 누르고 있는 동안 검을 뒤로 끌어 모은다. flash틱 앞뒤 window틱 안에 떼면 정확한 일격이 되어 강인도를 exact배로 깎는다. hold틱이 넘으면 저절로 나간다. */
+export const RENE = {
+  COMBO: [
+    { len: 24, hits: [9], chain: 15, lunge: 0.7, step: [4, 9], stop: 4, reach: 2.3, arc: 1.3, trail: [5, 13], dmg: [13], poise: [12] },
+    { len: 26, hits: [10], chain: 16, lunge: 0.6, step: [5, 10], stop: 4, reach: 2.4, arc: 1.7, trail: [6, 14], dmg: [14], poise: [13] },
+    { len: 28, hits: [11], chain: 18, lunge: 0.8, step: [6, 11], stop: 5, reach: 2.3, arc: 1.2, trail: [7, 16], dmg: [18], poise: [16] },
+    { len: 46, hits: [19], chain: 34, lunge: 1.2, step: [14, 19], stop: 8, reach: 2.6, arc: 1.3, trail: [15, 22], slam: true, dmg: [30], poise: [28] },
+  ] as Blow[],
+  HEAVY: { len: 44, hits: [12], chain: 30, lunge: 1.1, step: [8, 12], stop: 9, reach: 2.7, arc: 1.9, trail: [8, 18], dmg: [40], poise: [34], hold: 45, flash: 24, window: 4, exact: 1.5 } as Blow & { hold: number; flash: number; window: number; exact: number },
+};
 export const BURST: Blow & { max: number; gain: { hit: number; heavy: number; art: number; parry: number; dodge: number; absorb: number; ether: number } } = {
   len: 82, hits: [28, 32, 36, 48], chain: 68, lunge: 0.9, step: [25, 28], stop: 12, reach: 6.2, arc: 0.75, trail: [24, 31], el: "ether", dmg: [14, 14, 14, 90], poise: [8, 8, 8, 40],
   max: 100, gain: { hit: 2.5, heavy: 5, art: 6, parry: 12, dodge: 8, absorb: 5, ether: 12 },

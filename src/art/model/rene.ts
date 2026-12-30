@@ -7,10 +7,11 @@
 import { arts } from "./arts";
 import { placeFaces } from "./faces";
 import { placeFlamberge } from "./flamberge";
+import { greats } from "./greats";
 import { flex, hash, hex, mat, on, type Paint, pick, ramp, sculpt, silk, steel, strands } from "./kit";
 import { merged } from "./moves";
 import { heroAnims } from "./strides";
-import type { BoneDef, ModelDef, RGBA, V3 } from "./types";
+import type { AnimDef, BoneDef, Key, ModelDef, RGBA, V3 } from "./types";
 
 /** 골반과 턱의 높이. 리프보다 다리가 길다 (172cm). */
 const HIP = 13, N = 23.6;
@@ -289,5 +290,8 @@ const bones: BoneDef[] = [
   { name: "shinL", parent: "legL", pivot: [-1.8, HIP - 6, 0] },
 ];
 
-// 동작은 우선 프리마의 것을 그대로 쓴다 (모델을 보기 위해서다). 대검의 동작은 따로 만든다
-export const rene: ModelDef = { name: "rene", bones, boxes, anims: merged(heroAnims.map(flex(bones)), arts(bones, HIP)), density: 3 };
+// 동작: 주인공과 함께 쓰는 것(걷기, 뛰기, 맞기) 위에 대검의 동작(greats.ts)을 덮는다. 아직 대검의 것으로 바꾸지 않은 동작은 프리마의 것이 남아 있다
+// 긴 머리는 망토보다 무겁고 길다. 망토에 맞춰 적은 값을 그대로 쓰면 벨 때마다 판자처럼 수평으로 뻗으므로 덜 들리게 한다
+const calm = (k: Key[] | undefined, f: number): Key[] | undefined => k?.map(([t, x, y, z]) => [t, x * f, y * f, z * f]);
+const anims = merged(merged(heroAnims.map(flex(bones)), arts(bones, HIP)), greats(bones, HIP)).map((a): AnimDef => ({ ...a, tracks: { ...a.tracks, ...(a.tracks.mantleA ? { mantleA: { rot: calm(a.tracks.mantleA.rot, 0.5) } } : {}), ...(a.tracks.mantleB ? { mantleB: { rot: calm(a.tracks.mantleB.rot, 0.75) } } : {}) } }));
+export const rene: ModelDef = { name: "rene", bones, boxes, anims, density: 3 };

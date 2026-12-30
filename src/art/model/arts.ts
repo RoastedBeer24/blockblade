@@ -478,9 +478,13 @@ export function arts(bones: BoneDef[], hip: number): AnimDef[] {
   };
   const walk = A("walk", 24, "loop", [...stroll(1, 0), ...stroll(-1, 12), ...stroll(1, 24).slice(0, 1)]);
 
-  // 옷자락이 따로 달린 모델(리프의 코트 자락)은 망토를 따라 움직인다
+  return drape(bones, [guard, cut1, cut2, spin, rise, slam, plunge, jump, fall, land, dismiss, run, runArmed, walkArmed, dash, backstep, rush, heavy, skill, parry, counter, fatal, trans, burst, solve, coagula, hurt, down, deflect, walk]);
+}
+
+/** 동작에 적은 망토의 값을 모델의 뼈에 맞춘다. 옷자락이 따로 달린 모델(리프의 코트 자락)은 망토를 따라 움직인다. */
+export function drape(bones: BoneDef[], anims: AnimDef[]): AnimDef[] {
   const known = new Set(bones.map((b) => b.name)), scale = (k: Key[] | undefined, f: number): Key[] | undefined => k?.map(([t, x, y, z]) => [t, x * f, y * f, z * f]);
-  return [guard, cut1, cut2, spin, rise, slam, plunge, jump, fall, land, dismiss, run, runArmed, walkArmed, dash, backstep, rush, heavy, skill, parry, counter, fatal, trans, burst, solve, coagula, hurt, down, deflect, walk].map((a) => {
+  return anims.map((a) => {
     const t = { ...a.tracks };
     // 망토는 어깨에서 통째로 들리므로 크게 돌리면 판자처럼 뻗는다. mantle로 적은 값은 덜 들리게 한다. cloak으로 적은 값은 그대로 쓴다
     if (t.mantleA) t.mantleA = { rot: scale(t.mantleA.rot, 0.4) };
