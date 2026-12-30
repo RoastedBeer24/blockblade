@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ascend, ascendArm, createWorld, doorNear, gainXp, setArmLevel, setFoeLevel, setLevel, step, travel } from "../src/sim/game";
+import { ascend, ascendArm, createWorld, doorNear, foeHp, gainXp, setArmLevel, setFoeLevel, setFoes, setLevel, step, travel } from "../src/sim/game";
 import { ENTER, EXIT } from "../src/sim/arena";
 import { ARRIVE, BENCHES, BUILDINGS, CROWN, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, HX, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, STREET, TERRACE, TREES } from "../src/sim/district";
 import { armAtk, armCap, damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
-import { BODY, BUFF, BURST, COMBO, COUNTER, CRACK, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PARRY, RENE, SKILL, SOLVE, SWAP, TRACE, TRANS } from "../src/sim/rules";
+import { BODY, BUFF, BURST, COMBO, COUNTER, CRACK, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PACK, PARRY, RENE, SKILL, SOLVE, SORTS, SWAP, TRACE, TRANS } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Element, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -1176,6 +1176,59 @@ describe("교대와 르네", () => {
     expect(ev.filter((e) => e.kind === "erupt")).toHaveLength(RENE.BURST.hits.length);
     expect(ev.some((e) => e.kind === "shatter")).toBe(true);
     expect(f.crack).toBeLessThanOrEqual(1);
+  });
+});
+describe("여러 대의 기계", () => {
+  it("기계를 정하면 그만큼이 정해 둔 자리에 서고, 방패 기계는 강인도와 체력이 높다", () => {
+    const w = createWorld();
+    expect(w.foes).toHaveLength(1);
+    setFoes(w, ["sword", "sword", "shield"]);
+    expect(w.foes.map((f) => f.sort)).toEqual(["sword", "sword", "shield"]);
+    expect(w.foes.map((f) => [f.x, f.z])).toEqual(PACK.spots.slice(0, 3));
+    expect(w.foes[2].poise).toBe(SORTS.shield.poise);
+    expect(foeHp(w.foes[2])).toBeGreaterThan(foeHp(w.foes[0]));
+    setFoeLevel(w, 30);
+    expect(w.foes.every((f) => f.level === 30 && f.hp === foeHp(f))).toBe(true);
+  });
+  it("한 번에 한 대만 덤비고, 서로 겹치지 않는다", () => {
+    const w = createWorld();
+    w.dummies = [];
+    setFoes(w, ["sword", "sword", "sword"]);
+    Object.assign(w.hero, { x: 8.5, z: -2, safe: 999999 });
+    let both = 0, swings = 0, near = 9;
+    for (let k = 0; k < 900; k++) {
+      swings += step(w, NO_INPUT).filter((e) => e.kind === "foeSwing").length;
+      if (w.foes.filter((f) => f.mode === "attack").length > 1) both++;
+      for (const a of w.foes) for (const b of w.foes) if (a !== b) near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z));
+    }
+    expect(swings).toBeGreaterThan(5);
+    expect(both).toBe(0);
+    expect(near).toBeGreaterThan(w.foes[0].r * 2);
+  });
+  it("방패 기계는 앞에서 들어온 가벼운 베기를 막고, 묵직한 타격과 뒤에서 벤 것은 막지 못한다", () => {
+    const hit = (behind: boolean, input: Partial<Input>, ticks: number) => {
+      const w = createWorld();
+      w.dummies = [];
+      setFoes(w, ["shield"]);
+      const f = w.foes[0];
+      // 기계는 +x를 보고 선다 (yaw π/2는 -x다. 주인공을 보게 돌려 둔다)
+      Object.assign(f, { mode: "idle", rest: 99999, yaw: -Math.PI / 2 });
+      Object.assign(w.hero, { x: f.x + (behind ? -1.5 : 1.5), z: f.z, yaw: behind ? -Math.PI / 2 : Math.PI / 2, safe: 99999 });
+      const hp = f.hp, ev = [...step(w, { ...NO_INPUT, ...input }), ...run(w, ticks)];
+      return { ev, lost: hp - f.hp, poise: SORTS.shield.poise - Math.min(...[f.poise]), f };
+    };
+    const front = hit(false, { attack: true }, COMBO[0].hits[0] + 2);
+    expect(front.ev.some((e) => e.kind === "blocked")).toBe(true);
+    expect(front.f.mode).not.toBe("hurt");
+    const back = hit(true, { attack: true }, COMBO[0].hits[0] + 2);
+    expect(back.ev.some((e) => e.kind === "blocked")).toBe(false);
+    expect(back.lost).toBeGreaterThan(front.lost * 2);
+    expect(back.poise).toBeCloseTo(COMBO[0].poise[0], 3);
+    expect(front.poise).toBeCloseTo(COMBO[0].poise[0] * SORTS.shield.block.wear, 3);
+    // 강공격은 앞에서도 막지 못한다
+    const heavy = hit(false, { heavy: true }, HEAVY.hits[0] + 2);
+    expect(heavy.ev.some((e) => e.kind === "blocked")).toBe(false);
+    expect(heavy.poise).toBeCloseTo(HEAVY.poise[0], 3);
   });
 });
 describe("아무렇게나 눌러 보기", () => {

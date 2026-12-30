@@ -140,6 +140,26 @@ export const FOE = {
     { wind: 32, cue: 18, len: 64, reach: 2.1, arc: 0.7, dmg: 22, lunge: 0.9 },
   ] as FoeBlow[],
 };
+/** 훈련 기계의 종류. 검 기계는 기준이고, 방패 기계는 느리고 단단하다.
+ *  poise는 강인도, speed는 다가오는 빠르기, hp는 체력의 배수, r은 몸의 반지름.
+ *  guard는 방패가 막는 앞쪽의 반각(라디안, 0이면 막지 않는다): 그 안에서 들어온 가벼운 베기는 피해가 block.dmg배, 강인도를 깎는 양이 block.wear배가 되고 기계는 움찔하지 않는다.
+ *  묵직한 타격과 스킬은 막지 못한다. 옆이나 뒤에서 벤 것도 막지 못한다. */
+export type FoeSort = "sword" | "shield";
+export const SORTS: Record<FoeSort, { name: string; poise: number; speed: number; hp: number; r: number; guard: number; block: { dmg: number; wear: number }; attacks: FoeBlow[] }> = {
+  sword: { name: "훈련 기계", poise: FOE.poise, speed: FOE.speed, hp: 1, r: FOE.r, guard: 0, block: { dmg: 1, wear: 1 }, attacks: FOE.attacks },
+  // 방패로 밀치기(신호가 짧다)와, 방패를 젖히고 곤봉으로 내려치기
+  shield: {
+    name: "방패 기계", poise: 180, speed: 1.5, hp: 1.4, r: 0.5, guard: 1.05, block: { dmg: 0.35, wear: 0.15 },
+    attacks: [
+      { wind: 15, cue: 7, len: 42, reach: 1.7, arc: 1.1, dmg: 9, lunge: 1.1 },
+      { wind: 34, cue: 20, len: 68, reach: 2.0, arc: 0.7, dmg: 24, lunge: 0.6 },
+    ],
+  },
+};
+/** 여러 대가 있을 때: 한 번에 한 대만 덤빈다. 기다리는 기계는 wait칸 더 떨어져서 둘레를 돈다 (1초에 strafe칸). 서로 gap칸보다 가까이 붙지 않는다.
+ *  spots는 훈련장에서 기계가 서는 자리다. */
+export const PACK = { wait: 1.4, strafe: 0.7, gap: 0.2, spots: [[7.5, -2], [9.8, 1.0], [7.0, -5.4], [10.6, -3.4]] as [number, number][] };
+
 /** 검이 손에 남는 틱, 검이 사라지는 연출의 길이(틱), 공격이 가까운 표적을 스스로 향하는 거리, 고정한 표적을 향하는 거리. */
 export const ARMED = 105, DISMISS = 16, AIM = 3.6, LOCK = 9;
 /** 표적에게 파고들 때: 남겨 두는 거리(표적의 겉에서), 내려찍기가 남겨 두는 거리, 제 걸음보다 더 갈 수 있는 거리, 멀리 닿는 공격(버스트)이 남겨 두는 거리. */

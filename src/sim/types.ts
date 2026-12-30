@@ -138,6 +138,8 @@ export interface Dummy {
 /** 훈련 기계: 다가와서 휘두른다. wake는 깨어나기 전, chase는 다가서는 중, attack은 휘두르는 중(준비 포함), hurt는 맞고 휘청, stun은 받아치기에 당해 멈춤, broken은 강인도가 다해 흐트러짐, down은 쓰러짐, rise는 다시 켜지는 중. */
 export type FoeMode = "idle" | "chase" | "attack" | "hurt" | "stun" | "broken" | "down" | "rise";
 export interface Foe {
+  /** 종류 (rules.ts의 SORTS). */
+  sort: "sword" | "shield";
   x: number;
   z: number;
   yaw: number;
@@ -185,6 +187,8 @@ export type Event =
   | { kind: "shatter"; foe: number; n: number; dmg: number; x: number; z: number }
   /** 걷어차여 밀려가던 상대가 벽이나 상자나 다른 상대에 부딪혔다. */
   | { kind: "crash"; foe: number; x: number; z: number }
+  /** 방패 기계가 가벼운 베기를 방패로 막았다. */
+  | { kind: "blocked"; foe: number; x: number; z: number }
   /** move는 어느 공격인가 (내려찍기는 plunge), n은 그 공격의 몇 번째 타격인가, heavy는 묵직한 타격인가, last는 그 공격의 마지막 타격인가. */
   | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number; el: Element | null }
   /** 속성흔이 남았다, 흡수했다. 용해가 걸렸다, 용해의 불 피해가 들어갔다. */

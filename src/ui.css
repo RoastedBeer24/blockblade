@@ -66,15 +66,15 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 .tpoise.broken i { background: var(--ether); }
 
 /* ---- 훈련 기계의 머리 위: 체력과 강인도 (자리를 따라다닌다) */
-#foehp { position: absolute; display: none; width: 6.5em; height: 0.5em; margin: -0.3em 0 0 -3.25em; background: #05080e; border: 1px solid #05080e; box-shadow: 0 0 0 1px #8a6a3a; border-radius: 0.15em; }
-#foehp > i { display: block; height: 100%; background: linear-gradient(#ffc45c, #e8902a); transition: width 0.1s; }
-#foehp > b { position: absolute; left: 0; right: 0; top: 0.75em; height: 0.25em; background: #05080e; box-shadow: 0 0 0 1px #05080e; }
-#foehp > b > i { display: block; height: 100%; background: #e8ecf2; transition: width 0.1s; }
-#foehp.broken > b > i { background: var(--ether); }
-#foehp > span { position: absolute; left: -5em; right: -5em; top: -1.7em; text-align: center; font-size: 0.875em; font-weight: 800; color: var(--ether); white-space: nowrap; text-shadow: var(--ol); }
-#foehp.melt > span { color: #ffa25a; }
-#foehp.stun { box-shadow: 0 0 0 1px var(--ether), 0 0 0.6em var(--ether); }
-#foehp > em { position: absolute; right: 100%; top: -0.45em; margin-right: 0.45em; font-size: 0.75em; font-style: normal; font-weight: 800; color: #ffe0a8; white-space: nowrap; text-shadow: var(--ol); }
+.foehp { position: absolute; display: none; width: 6.5em; height: 0.5em; margin: -0.3em 0 0 -3.25em; background: #05080e; border: 1px solid #05080e; box-shadow: 0 0 0 1px #8a6a3a; border-radius: 0.15em; }
+.foehp > i { display: block; height: 100%; background: linear-gradient(#ffc45c, #e8902a); transition: width 0.1s; }
+.foehp > b { position: absolute; left: 0; right: 0; top: 0.75em; height: 0.25em; background: #05080e; box-shadow: 0 0 0 1px #05080e; }
+.foehp > b > i { display: block; height: 100%; background: #e8ecf2; transition: width 0.1s; }
+.foehp.broken > b > i { background: var(--ether); }
+.foehp > span { position: absolute; left: -5em; right: -5em; top: -1.7em; text-align: center; font-size: 0.875em; font-weight: 800; color: var(--ether); white-space: nowrap; text-shadow: var(--ol); }
+.foehp.melt > span { color: #ffa25a; }
+.foehp.stun { box-shadow: 0 0 0 1px var(--ether), 0 0 0.6em var(--ether); }
+.foehp > em { position: absolute; right: 100%; top: -0.45em; margin-right: 0.45em; font-size: 0.75em; font-style: normal; font-weight: 800; color: #ffe0a8; white-space: nowrap; text-shadow: var(--ol); }
 
 /* ---- 가운데에 뜨는 글: 알림, 곳의 이름, 피해의 숫자 */
 #toast { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 1.75em; font-weight: 800; letter-spacing: 0.08em; color: #ffeeb8; text-shadow: var(--ol); opacity: 0; }
@@ -181,12 +181,19 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 .pips i.on { background: var(--ether); box-shadow: 0 0 0 1px #05080e, 0 0 0.4em var(--ether); }
 .slot[data-slot="dash"]::after { content: ""; position: absolute; left: 0.3em; bottom: 0.3em; height: 0.2em; width: calc((100% - 0.6em) * var(--n, 0) / 100); background: var(--ether); border-radius: 0.1em; }
 #hud.peace .slot:not([data-slot="dash"]), #hud.peace .basics span:not(:nth-child(4)) { display: none; }
-#hud.peace #target, #hud.peace #foehp, #hud.peace #charge, #hud.peace .mate .mhp { display: none !important; }
+#hud.peace #target, #hud.peace #foebars, #hud.peace #edges, #hud.peace #charge, #hud.peace .mate .mhp { display: none !important; }
 /* 균열: 기계의 체력 띠 아래에 쌓인 만큼 호박색 마름모가 켜진다 */
-#foehp > u { position: absolute; left: 0; right: 0; top: 1.35em; display: none; justify-content: center; gap: 0.3em; text-decoration: none; }
-#foehp.cracked > u { display: flex; }
-#foehp > u > i { width: 0.5em; height: 0.5em; transform: rotate(45deg); background: #05080e; box-shadow: 0 0 0 1px #6a4420; }
-#foehp > u > i.on { background: #ffd08a; box-shadow: 0 0 0 1px #05080e, 0 0 0.45em #d0a060; }
+.foehp.far { width: 3.6em; height: 0.34em; margin-left: -1.8em; opacity: 0.85; }
+.foehp.far > em, .foehp.far > b { display: none; }
+.foehp.far.broken > b, .foehp.far.stun > b { display: block; top: 0.5em; }
+/* 화면 밖에서 오는 공격: 가장자리에 그쪽을 가리키는 쐐기가 뜬다. 세게 치는 것은 붉다 */
+#edges > i { position: absolute; display: none; width: 0; height: 0; margin: -0.9em 0 0 -0.7em; border-left: 0.7em solid transparent; border-right: 0.7em solid transparent; border-bottom: 1.8em solid #ffae35; filter: drop-shadow(0 0 0.15em #05080e) drop-shadow(0 0 0.5em #f2701f); animation: edge 0.3s steps(2) infinite; }
+#edges > i.heavy { border-bottom-color: #ff5a4a; filter: drop-shadow(0 0 0.15em #05080e) drop-shadow(0 0 0.6em #ff2a1a); }
+@keyframes edge { 50% { opacity: 0.55; } }
+.foehp > u { position: absolute; left: 0; right: 0; top: 1.35em; display: none; justify-content: center; gap: 0.3em; text-decoration: none; }
+.foehp.cracked > u { display: flex; }
+.foehp > u > i { width: 0.5em; height: 0.5em; transform: rotate(45deg); background: #05080e; box-shadow: 0 0 0 1px #6a4420; }
+.foehp > u > i.on { background: #ffd08a; box-shadow: 0 0 0 1px #05080e, 0 0 0.45em #d0a060; }
 /* 강공격을 모으는 띠 */
 #charge { position: absolute; left: 50%; bottom: 13%; width: 12em; height: 0.7em; margin-left: -6em; display: none; background: #05080e; border: 1px solid var(--edge); border-radius: 0.2em; box-shadow: 0 0 0 1px #05080e, 0 0.3em 1em #00000070; }
 #charge.on { display: block; }

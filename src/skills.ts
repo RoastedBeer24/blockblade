@@ -193,7 +193,7 @@ export const SKILLS: SkillText[] = [
 const R = RENE, last = <T>(a: T[]): T => a[a.length - 1];
 export const RENE_SKILLS: SkillText[] = [
   {
-    slot: null, ico: "weapon", kind: "기본기", name: "베기 · 강공격 · 내려찍기", keys: ["좌클릭"], made: true,
+    slot: null, ico: "r-weapon", kind: "기본기", name: "베기 · 강공격 · 내려찍기", keys: ["좌클릭"], made: true,
     tags: [["phys", "물리 피해"]],
     sum: "대검으로 네 번, 느리고 무겁게 이어 벤다. 강공격은 누르고 있는 동안 힘을 모으고, 칼날이 번쩍이는 순간에 떼면 강인도를 더 깎는다. 모두 물리 피해다.",
     rows: () => [
@@ -208,7 +208,7 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "passive1", ico: "passive1", kind: "패시브", name: "피쉬르", keys: [], made: true,
+    slot: "passive1", ico: "r-passive1", kind: "패시브", name: "피쉬르", keys: [], made: true,
     tags: [["earth", "흙 피해 (균열)"]],
     sum: "르네의 묵직한 타격과 스킬이 상대에게 균열을 쌓는다. 균열이 쌓인 상대는 강인도가 더 잘 깎이고, 흐트러지는 순간 균열이 터져 흙 피해를 주고 흐트러진 시간이 늘어난다.",
     rows: (s) => [
@@ -221,7 +221,7 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "skill1", ico: "skill1", kind: "스킬 1", name: "아플롱", keys: ["E"], made: true,
+    slot: "skill1", ico: "r-skill1", kind: "스킬 1", name: "아플롱", keys: ["E"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "검을 곧게 세워 들었다가 한 점에 정확히 떨어뜨린다. 좁은 정면에 큰 흙 피해를 입히고 균열을 둘 쌓는다.",
     rows: () => [
@@ -233,7 +233,7 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "dash", ico: "rush", kind: "대시 스킬", name: "에폴레", keys: ["Shift", "좌클릭"], made: true,
+    slot: "dash", ico: "r-rush", kind: "대시 스킬", name: "에폴레", keys: ["Shift", "좌클릭"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "대시하는 중이나 직후에 베면, 갑옷을 두른 왼쪽 어깨로 들이받고 몸을 풀며 칼자루로 친다. 흙 피해를 입힌다.",
     rows: () => [
@@ -244,7 +244,7 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "counter", ico: "counter", kind: "반격 스킬", name: "리포스트", keys: ["우클릭", "좌클릭"], made: true,
+    slot: "counter", ico: "r-counter", kind: "반격 스킬", name: "리포스트", keys: ["우클릭", "좌클릭"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "받아치거나 흘려 낸 뒤의 베기가 반격이 된다. 세운 칼의 넓은 면으로 받아 낸 채 그대로 밀어 올려 친다. 흙 피해를 입히고 강인도를 크게 깎는다.",
     rows: () => [
@@ -255,7 +255,7 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "fatal", ico: "fatal", kind: "치명 스킬", name: "쿠 드 그라스", keys: ["F"], made: true,
+    slot: "fatal", ico: "r-fatal", kind: "치명 스킬", name: "쿠 드 그라스", keys: ["F"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "강인도가 다해 흐트러진 상대에게만 쓴다. 오른쪽 위에서, 왼쪽 위에서, 그리고 뛰어올라 한가운데로 세 번 무겁게 내리쳐 큰 흙 피해를 입힌다. 쓰는 동안은 맞지 않는다.",
     rows: (s) => [
@@ -267,7 +267,7 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "burst", ico: "burst", kind: "버스트", name: "몽토방", keys: ["R"], made: true,
+    slot: "burst", ico: "r-burst", kind: "버스트", name: "몽토방", keys: ["R"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "게이지가 다 차면 쓴다. 떠올랐다가 검을 땅에 자루까지 박는다. 둘레로 흙빛 기둥이 세 번 퍼져 솟고, 검을 뽑아 올리며 크게 터져 큰 흙 피해를 입힌다. 마지막에 남아 있는 균열을 모두 터뜨린다.",
     rows: () => [
@@ -279,7 +279,7 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "skill2", ico: "skill2", kind: "스킬 2", name: "샤세", keys: ["G"], made: true,
+    slot: "skill2", ico: "r-skill2", kind: "스킬 2", name: "샤세", keys: ["G"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "검을 뒤로 내려 두고 발바닥으로 곧게 밀어 찬다. 르네의 기술 가운데 가장 빠르다. 피해는 작지만 상대를 멀리 밀어내고, 밀려가던 상대가 벽이나 상자나 다른 상대에 부딪히면 강인도를 더 깎고 굳힌다.",
     rows: (s) => [
@@ -294,7 +294,7 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "passive2", ico: "passive2", kind: "패시브", name: "마송", keys: [], made: true,
+    slot: "passive2", ico: "r-passive2", kind: "패시브", name: "마송", keys: [], made: true,
     tags: [],
     sum: "균열이 다 쌓인 상대를 향한 강공격은 모으지 않아도 된다. 누르는 순간 때를 맞춘 일격으로 나간다.",
     rows: () => [
@@ -303,13 +303,13 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "chain", ico: "chain", kind: "연계 스킬", name: "를레", keys: ["1 ~ 4"], made: true,
+    slot: "chain", ico: "r-chain", kind: "연계 스킬", name: "를레", keys: ["1 ~ 4"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "누군가 상대를 흐트러뜨린 직후에 교대해 들어오면, 옆에서 검을 끌며 달려들어 땅을 긁어 올려 치고, 그 기세로 떠올라 내리찍는다. 흙 피해를 입힌다.",
     rows: () => chainRows("rene"),
   },
   {
-    slot: null, ico: "armskill", kind: "무기 스킬", name: "바야르", keys: ["Alt", "우클릭"], made: true,
+    slot: null, ico: "r-armskill", kind: "무기 스킬", name: "바야르", keys: ["Alt", "우클릭"], made: true,
     tags: [["earth", "흙 피해"]],
     sum: "대검 플랑베르주의 스킬. 검을 창처럼 옆구리에 끼고 멀리서 돌진해 꿰뚫고, 그대로 치켜올린다. 피해는 든 사람의 속성이다 (르네는 흙).",
     rows: () => [...LANCE_STEPS.flatMap((q) => q.rows()), ...LANCE_COMMON()],

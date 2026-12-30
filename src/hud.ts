@@ -34,6 +34,8 @@ export interface HudState {
   weapon: { left: number; of: number; out: number; name: string } | null;
   /** 나와 있는 사람의 스킬 이름들 (버스트의 이름에는 지닌 속성이 붙어 온다). */
   names: { skill1: string; skill2: string; burst: string; fatal: string; counter: string };
+  /** 스킬의 그림 (지금 나와 있는 인물의 것). */
+  icons: { skill1: string; skill2: string; weapon: string };
   /** 팀: 숫자 글쇠, 이름, 체력(0..1), 나와 있는가, 속성. wait는 다시 교대할 수 있기까지 남은 정도 (0..1). */
   party: { id: string; key: string; name: string; hp: number; on: boolean; el: Element }[];
   swapWait: number;
@@ -90,7 +92,8 @@ export class Hud {
   constructor() {
     this.root.innerHTML = `
       <div id="pain"></div>
-      <div id="foehp"><i></i><b><i></i></b><span></span><em></em><u><i></i><i></i><i></i><i></i><i></i></u></div>
+      <div id="foebars"></div>
+      <div id="edges"></div>
       <div id="cutin"><div class="band"></div><canvas width="384" height="384"></canvas><div class="say"><small>연계 스킬</small><b></b><span></span></div></div>
       <div id="charge"><i class="zone"></i><i class="fill"></i><span>번쩍일 때 뗀다</span></div>
       <div id="pops"></div>
@@ -301,6 +304,10 @@ export class Hud {
       this.wasCool[id] = wait;
     };
     cool("skill1", s.skill1.left, s.skill1.of);
+    for (const k of ["skill1", "skill2", "weapon"] as const) {
+      const cv = slot(k).querySelector<HTMLCanvasElement>("canvas.ico")!;
+      if (cv.dataset.ico !== s.icons[k]) this.ico(cv, s.icons[k]);
+    }
     text(slot("skill1").querySelector("label")!, s.names.skill1);
     const s2 = slot("skill2");
     s2.classList.toggle("locked", !!s.skill2.locked);

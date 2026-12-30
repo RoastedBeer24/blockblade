@@ -6,7 +6,7 @@
 import { BLOCKS, BOUNDS, EMITTERS, ENTER, EXIT } from "./arena";
 import { ARRIVE, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, type Door } from "./district";
 import { armCap, BOOST, RBOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, unlocked, xpFor, xpNeed } from "./growth";
-import { CHAIN, AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COAGULA, BURST, COUNTER, CRACK, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FOE, HERO, JUMP, KITS, LOCK, MELT, MOVE, PARRY, PLUNGE, RENE, SOLVE, SWAP, TRACE, TRANS, WALK_OUT, type Blow } from "./rules";
+import { PACK, SORTS, type FoeSort, CHAIN, AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COAGULA, BURST, COUNTER, CRACK, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FOE, HERO, JUMP, KITS, LOCK, MELT, MOVE, PARRY, PLUNGE, RENE, SOLVE, SWAP, TRACE, TRANS, WALK_OUT, type Blow } from "./rules";
 /** 주인공의 키. 이보다 높이 뜬 덩어리 밑으로는 지나간다. */
 const TALL = 1;
 import { DT, TICK_HZ, type Dummy, type Element, type Event, type Fighter, type Foe, type Input, type Kept, type Move, type Who, type World, type Zone } from "./types";
@@ -46,7 +46,7 @@ export function travel(w: World, zone: Zone, out: Event[] = []): Event[] {
   Object.assign(h, { x: at.x, z: at.z, yaw: at.yaw, y: 0, vy: 0, air: false, speed: 0, mode: "free", t: 0, combo: 0, queued: false, armed: 0, counter: 0, rushOk: 0, landed: -1, safe: 30 });
   for (const k of Object.keys(h.buf) as (keyof Fighter["buf"])[]) h.buf[k] = 0;
   // 훈련 기계는 제자리로 돌아가 다시 켜진다
-  for (const f of w.foes) Object.assign(f, { x: f.homeX, z: f.homeZ, mode: "idle", t: 0, hp: foeStats(f.level).hp, poise: FOE.poise, melt: 0, crack: 0, kick: 0, slide: 0, flinch: 0 });
+  for (const f of w.foes) Object.assign(f, { x: f.homeX, z: f.homeZ, mode: "idle", t: 0, hp: foeHp(f), poise: SORTS[f.sort].poise, melt: 0, crack: 0, kick: 0, slide: 0, flinch: 0 });
   out.push({ kind: "enter", zone });
   return out;
 }
@@ -56,7 +56,7 @@ export const standing = (t: Dummy | Foe): boolean => !isFoe(t) || (t.mode !== "d
 
 export function createWorld(): World {
   const dummy = (x: number, z: number): Dummy => ({ x, z, r: 0.24, flinch: 0, pushX: 0, pushZ: 0, power: 1, hits: 0 });
-  const foe = (x: number, z: number): Foe => ({ x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: 0, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
+  const foe = (x: number, z: number): Foe => ({ sort: "sword", x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: 0, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
   return {
     tick: 0,
     zone: "hall",
@@ -108,6 +108,20 @@ export function ascend(w: World, out: Event[] = []): Event[] {
   out.push({ kind: "ascend", stage: g.stage });
   return out;
 }
+/** 기계의 체력의 최대 (종류마다 다르다). */
+export const foeHp = (f: Foe): number => Math.round(foeStats(f.level).hp * SORTS[f.sort].hp);
+/** 훈련장의 기계를 정한다: 종류를 차례로 주면 정해 둔 자리에 그만큼 선다. 레벨은 지금의 것을 잇는다. */
+export function setFoes(w: World, sorts: FoeSort[]): void {
+  const level = w.foes[0]?.level ?? 1;
+  w.foes = sorts.slice(0, PACK.spots.length).map((sort, k) => {
+    const [x, z] = PACK.spots[k], f: Foe = { sort, x, z, yaw: Math.PI / 2, r: SORTS[sort].r, hp: 0, level, poise: SORTS[sort].poise, calm: 0, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 };
+    f.hp = foeHp(f);
+    return f;
+  });
+  w.lock = -1;
+  w.chainOk = 0;
+  if (w.shard) w.shard.on = -1;
+}
 /** 훈련장에서 레벨을 바로 정한다. 그 단계의 최대 레벨을 넘지 못한다. */
 export function setLevel(w: World, level: number): void {
   w.grow.level = Math.max(1, Math.min(STAGES[w.grow.stage].cap, Math.round(level)));
@@ -129,7 +143,7 @@ export function ascendArm(w: World, out: Event[] = [], who: Who = w.hero.who): E
 }
 /** 훈련 기계의 레벨을 정한다. 체력이 그 레벨의 것으로 다 찬다. */
 export function setFoeLevel(w: World, level: number): void {
-  for (const f of w.foes) ((f.level = Math.max(1, Math.min(MAX_LEVEL, Math.round(level)))), (f.hp = foeStats(f.level).hp));
+  for (const f of w.foes) ((f.level = Math.max(1, Math.min(MAX_LEVEL, Math.round(level)))), (f.hp = foeHp(f)));
 }
 
 /** 발밑에서 디딜 수 있는 가장 높은 면: 바닥(0)이거나, 발이 걸친 상자의 윗면. */
@@ -294,7 +308,7 @@ function swap(w: World, who: Who | undefined, i: Input, out: Event[]): boolean {
   // 흐트러뜨린 직후: 흐트러진 상대가 닿을 거리에 있으면 연계 스킬로 들어온다
   const prey = w.chainOk > 0 && !w.peace ? fatalTarget(w) : null;
   // 상대의 공격이 닿기 직전(신호가 뜬 뒤): 받아치는 자세로 들어온다
-  const guard = !prey && !w.peace && w.foes.some((f) => f.mode === "attack" && f.t >= FOE.attacks[f.kind].cue && f.t <= FOE.attacks[f.kind].wind && Math.hypot(f.x - h.x, f.z - h.z) < FOE.attacks[f.kind].reach + 1.2);
+  const guard = !prey && !w.peace && w.foes.some((f) => f.mode === "attack" && f.t >= SORTS[f.sort].attacks[f.kind].cue && f.t <= SORTS[f.sort].attacks[f.kind].wind && Math.hypot(f.x - h.x, f.z - h.z) < SORTS[f.sort].attacks[f.kind].reach + 1.2);
   const fromX = h.x, fromZ = h.z, fromYaw = h.yaw;
   if (prey) {
     // 연계로 들어오는 사람은 나간 사람의 자리가 아니라 상대의 옆 먼 데에서 달려든다 (나간 사람의 왼쪽, 막혀 있으면 오른쪽, 그것도 막혀 있으면 그 자리에서).
@@ -368,25 +382,28 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     if (!isFoe(d)) d.hits++;
     else {
       // 흐트러진 기계는 더 아프게 맞는다
-      const f = k - w.dummies.length, a = FOE.attacks[d.kind];
+      const f = k - w.dummies.length, a = SORTS[d.sort].attacks[d.kind];
       // 피해 = 세기 × 공격력 ÷ 10, 거기서 상대의 방어력만큼 막힌다. 용해는 방어력을 깎는다.
       // 흐트러진 상대는 더 아프게 맞고, 불의 강화는 모든 피해를, 에테르의 강화는 스킬의 피해를 올린다. 검에 깃든 속성은 기본기에 피해를 더한다
       // 프로이엑티오의 마지막 타격은 걸려 있는 상태(용해, 굳음)를 터뜨려 그만큼 더 아프다
       // 프리마의 연계(코니웅크티오)의 둘째 줄: 첫 줄의 속성(나간 동료의 것)과 같으면 더 아프다
       const join = kind === "chain" && prima && last;
+      // 방패 기계: 서 있거나 다가오거나 휘두르는 중에, 앞쪽에서 들어온 가벼운 베기는 방패로 막는다
+      const sort = SORTS[d.sort], blocked = sort.guard > 0 && kind === "combo" && !heavy && (d.mode === "idle" || d.mode === "chase" || d.mode === "attack") && Math.abs(turn(d.yaw, yawOf(h.x - d.x, h.z - d.z))) < sort.guard;
+      if (blocked) (out.push({ kind: "blocked", foe: f, x: d.x, z: d.z }), (d.flinch = 4));
       const states = kind === "burst" && last && prima ? (d.melt > 0 ? 1 : 0) + (d.mode === "stun" ? 1 : 0) : 0;
       if (states > 0) ((d.melt = 0), out.push({ kind: "detonate", foe: f, n: states, x: d.x, z: d.z }));
       // 르네의 버스트는 마지막에 남아 있는 균열을 모두 터뜨려 그만큼 더 아프다
       const cracks = kind === "burst" && last && rene ? d.crack : 0;
       if (cracks > 0) ((d.crack = 0), out.push({ kind: "shatter", foe: f, n: cracks, dmg: 0, x: d.x, z: d.z }));
-      const me = heroStats(w), them = foeStats(d.level), more = (d.mode === "broken" ? FOE.weak : 1) * (h.buffs.fire > 0 ? BUFF.fire : 1) * (art && h.buffs.ether > 0 ? BUFF.ether : 1) * (!art && h.infuse ? 1 + BOOST.infuse(w.grow.stage) : 1) * (1 + BOOST.pop(w.grow.stage) * states) * (1 + CRACK.pop * cracks) * (join && h.tone === el ? 1 + CHAIN.same : 1);
+      const me = heroStats(w), them = foeStats(d.level), more = (d.mode === "broken" ? FOE.weak : 1) * (h.buffs.fire > 0 ? BUFF.fire : 1) * (art && h.buffs.ether > 0 ? BUFF.ether : 1) * (!art && h.infuse ? 1 + BOOST.infuse(w.grow.stage) : 1) * (1 + BOOST.pop(w.grow.stage) * states) * (1 + CRACK.pop * cracks) * (join && h.tone === el ? 1 + CHAIN.same : 1) * (blocked ? sort.block.dmg : 1);
       dmg = damage(base, me.atk, them.def * (d.melt > 0 ? 1 - MELT.shred : 1), more, w.grow.level);
       d.hp = Math.max(0, d.hp - dmg);
-      if (d.hp === 0) (Object.assign(d, { mode: "down", t: 0, slide: 3, poise: FOE.poise, melt: 0 }), out.push({ kind: "foeDown", foe: f }), gainXp(w, xpFor(d.level), out));
+      if (d.hp === 0) (Object.assign(d, { mode: "down", t: 0, slide: 3, poise: SORTS[d.sort].poise, melt: 0 }), out.push({ kind: "foeDown", foe: f }), gainXp(w, xpFor(d.level), out));
       else if (d.mode === "broken") {
         // 치명 스킬의 마지막 타격이 흐트러짐을 끝낸다
         d.slide = heavy ? 1.2 : 0.3;
-        if (kind === "fatal" && last) (Object.assign(d, { mode: "hurt", t: 0, slide: 5, poise: FOE.poise, calm: 0 }), out.push({ kind: "recovered", foe: f }));
+        if (kind === "fatal" && last) (Object.assign(d, { mode: "hurt", t: 0, slide: 5, poise: SORTS[d.sort].poise, calm: 0 }), out.push({ kind: "recovered", foe: f }));
         // 루베도: 르네의 치명 스킬은 마무리한 상대에게 균열을 남긴다 (다시 흐트러뜨리기가 쉬워진다)
         if (kind === "fatal" && last && rene && RBOOST.coup(w.grow.stage) > 0) ((d.crack = RBOOST.coup(w.grow.stage)), (d.crackT = RBOOST.life(w.grow.stage)), out.push({ kind: "crack", foe: f, n: d.crack, x: d.x, z: d.z }));
         // 루베도: 카푸트 모르투움이 마무리한 자리에 속성흔을 남긴다
@@ -394,7 +411,7 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
       } else {
         // 강인도가 다하면 흐트러진다
         // 균열이 쌓인 상대는 강인도가 더 잘 깎인다 (누가 때려도)
-        d.poise = Math.max(0, d.poise - wear * (h.buffs.earth > 0 ? BUFF.earth.wear : 1) * (1 + CRACK.per * d.crack));
+        d.poise = Math.max(0, d.poise - wear * (blocked ? sort.block.wear : 1) * (h.buffs.earth > 0 ? BUFF.earth.wear : 1) * (1 + CRACK.per * d.crack));
         d.calm = 0;
         if (d.poise === 0) (Object.assign(d, { mode: "broken", t: 0, hold: 0, slide: heavy ? 2.4 : 1 }), out.push({ kind: "broken", foe: f }), shatter(w, d, f, out));
         // 픽사티오는 맞은 상대를 잠깐 굳혀 세운다
@@ -405,6 +422,7 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
         else if (kind === "burst" && prima && last && h.tone === "earth") Object.assign(d, { mode: "stun", t: 0, hold: TRANS.hold, slide: 1.2 });
         else if (d.mode === "stun") d.slide = heavy ? 1.6 : 0.5;
         // 신호가 뜬 뒤의 공격은 가벼운 베기로는 끊기지 않는다. 묵직한 타격은 무엇이든 끊는다
+        else if (blocked) d.slide = 0.4;
         else if (heavy || d.mode !== "attack" || d.t < a.cue) Object.assign(d, { mode: "hurt", t: 0, slide: heavy ? 3.4 : 1.3 });
       }
     }
@@ -487,6 +505,12 @@ function shove(w: World, f: Foe, dx: number, dz: number): void {
   const ox = f.x - h.x, oz = f.z - h.z, dist = Math.hypot(ox, oz), min = f.r + BODY;
   // (주인공이 베며 지나가는 동안은 비켜 주지 않는다. 비키면 주인공의 앞에서 함께 밀려간다)
   if (h.y < 1.1 && dist < min && dist > 1e-6 && !(h.pierce && h.mode === "attack")) (f.x = h.x + (ox / dist) * min), (f.z = h.z + (oz / dist) * min);
+  // 기계끼리도 겹치지 않는다 (서 있는 것끼리. 걷어차여 날아가는 것은 부딪히는 판정이 따로 있다)
+  for (const o of w.foes) {
+    if (o === f || !standing(o) || f.kick > 0) continue;
+    const dx = f.x - o.x, dz = f.z - o.z, d = Math.hypot(dx, dz), need = f.r + o.r + PACK.gap;
+    if (d < need && d > 1e-6) ((f.x = o.x + (dx / d) * need), (f.z = o.z + (dz / d) * need));
+  }
 }
 /** 균열이 터진다: 흐트러지는 순간, 쌓인 균열 하나마다 흙 피해를 주고 흐트러진 시간을 늘린다. 피해는 르네의 공격력으로 세고, 이 피해로는 쓰러지지 않는다. 흐트러뜨린 직후에는 교대가 연계 스킬로 나간다. */
 function shatter(w: World, d: Foe, f: number, out: Event[]): void {
@@ -502,7 +526,7 @@ function shatter(w: World, d: Foe, f: number, out: Event[]): void {
 /** 훈련 기계의 공격이 닿는 순간: 받아쳤는가, 흘렸는가, 맞았는가. */
 function foeHit(w: World, f: Foe, k: number, out: Event[]): void {
   // 대시의 처음이면, 대시로 빠져나오기 전의 자리에서 맞았을지를 본다 (맞았을 것을 빠져나왔으면 흘린 것이다)
-  const h = w.hero, a = FOE.attacks[f.kind], slip = h.mode === "dash" && h.t <= DASH.safe, ox = (slip ? h.fromX : h.x) - f.x, oz = (slip ? h.fromZ : h.z) - f.z, dist = Math.hypot(ox, oz) || 1;
+  const h = w.hero, a = SORTS[f.sort].attacks[f.kind], slip = h.mode === "dash" && h.t <= DASH.safe, ox = (slip ? h.fromX : h.x) - f.x, oz = (slip ? h.fromZ : h.z) - f.z, dist = Math.hypot(ox, oz) || 1;
   if (h.mode === "down" || h.y > 1.3 || dist > a.reach + BODY || Math.abs(turn(f.yaw, yawOf(ox, oz))) > a.arc) return;
   if (h.mode === "parry" && h.t <= PARRY.window) {
     // 받아쳤다: 기계는 튕겨 나가 멈추고 강인도가 크게 깎인다. 주인공은 곧바로 움직일 수 있고, 다음 공격이 반격 스킬로 나간다
@@ -549,7 +573,7 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     }
   } else f.melt = 0;
   // 한동안 맞지 않으면 강인도가 되찬다
-  if (f.mode !== "broken" && f.mode !== "down" && ++f.calm > FOE.calm) f.poise = Math.min(FOE.poise, f.poise + FOE.regen);
+  if (f.mode !== "broken" && f.mode !== "down" && ++f.calm > FOE.calm) f.poise = Math.min(SORTS[f.sort].poise, f.poise + FOE.regen * (SORTS[f.sort].poise / FOE.poise));
   // 걷어차여 밀려가는 중: 벽이나 상자나 다른 상대에 부딪히면 거기서 멈추고, 강인도가 더 깎이고 굳는다 (균열도 하나 쌓인다)
   if (f.kick > 0 && f.mode !== "down") {
     const go = Math.min(f.kick, RENE.TRANS.speed * DT), x = f.x + f.pushX * go, z = f.z + f.pushZ * go, m = f.r * 0.6;
@@ -573,17 +597,23 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
   if (f.slide > 0.05) (shove(w, f, f.pushX * f.slide * DT, f.pushZ * f.slide * DT), (f.slide *= 0.8));
   f.t++;
   if (f.mode === "idle") {
-    if (up && dist < FOE.sight) Object.assign(f, { mode: "chase", t: 0, rest: 24 });
+    // (여럿이 한꺼번에 깨어나도 덤비는 때가 겹치지 않게, 차례마다 쉬는 시간을 달리 준다)
+    if (up && dist < FOE.sight) Object.assign(f, { mode: "chase", t: 0, rest: 24 + k * 20 });
   } else if (f.mode === "chase") {
     if (!up || dist > FOE.sight * 1.8) return void Object.assign(f, { mode: "idle", t: 0 });
     face(7);
-    const [fx, fz] = facing(f.yaw);
+    const [fx, fz] = facing(f.yaw), speed = SORTS[f.sort].speed;
+    // 한 번에 한 대만 덤빈다: 차례가 아닌 기계는 조금 떨어져서 둘레를 돌며 기다린다
+    // 차례는 지금 휘두르는 기계에게, 없으면 쉬는 시간이 가장 적게 남은 기계에게 있다. 나머지는 한 걸음 밖에서 기다린다
+    const lead = w.foes.find((o) => o.mode === "attack") ?? w.foes.reduce<Foe | null>((best, o) => (o.mode === "chase" && (!best || o.rest < best.rest) ? o : best), null);
+    const busy = lead !== f, range = FOE.range + (busy ? PACK.wait : 0);
     // 칼이 닿는 거리에서 선다. 너무 붙으면 물러난다
-    if (dist > FOE.range) shove(w, f, fx * FOE.speed * DT, fz * FOE.speed * DT);
-    else if (dist < FOE.range * 0.6) shove(w, f, -fx * FOE.speed * 0.5 * DT, -fz * FOE.speed * 0.5 * DT);
-    if (--f.rest <= 0 && dist < FOE.range + 0.6 && Math.abs(turn(f.yaw, yawOf(ox, oz))) < 0.5) (Object.assign(f, { mode: "attack", t: 0, kind: rand(w) < 0.35 ? 1 : 0 }), out.push({ kind: "foeSwing", foe: k, heavy: f.kind === 1 }));
+    if (dist > range) shove(w, f, fx * speed * DT, fz * speed * DT);
+    else if (dist < range * 0.6) shove(w, f, -fx * speed * 0.5 * DT, -fz * speed * 0.5 * DT);
+    if (busy) shove(w, f, -fz * PACK.strafe * DT * (k % 2 ? 1 : -1), fx * PACK.strafe * DT * (k % 2 ? 1 : -1));
+    if (--f.rest <= 0 && !busy && dist < FOE.range + 0.6 && Math.abs(turn(f.yaw, yawOf(ox, oz))) < 0.5) (Object.assign(f, { mode: "attack", t: 0, kind: rand(w) < 0.35 ? 1 : 0 }), out.push({ kind: "foeSwing", foe: k, heavy: f.kind === 1 }));
   } else if (f.mode === "attack") {
-    const a = FOE.attacks[f.kind], [fx, fz] = facing(f.yaw);
+    const a = SORTS[f.sort].attacks[f.kind], [fx, fz] = facing(f.yaw);
     // 신호가 뜰 때까지는 주인공을 따라 돌고, 그 뒤로는 방향이 굳는다
     if (f.t <= a.cue) face(5);
     if (f.t === a.cue) out.push({ kind: "warn", foe: k, heavy: f.kind === 1 });
@@ -596,10 +626,10 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     if (f.t >= f.hold) Object.assign(f, { mode: "chase", t: 0, rest: 22 });
   } else if (f.mode === "broken") {
     // 흐트러짐이 끝나면 강인도가 다 찬다
-    if (f.t >= FOE.broken + f.hold) (Object.assign(f, { mode: "chase", t: 0, rest: 30, poise: FOE.poise, calm: 0, hold: 0 }), out.push({ kind: "recovered", foe: k }));
+    if (f.t >= FOE.broken + f.hold) (Object.assign(f, { mode: "chase", t: 0, rest: 30, poise: SORTS[f.sort].poise, calm: 0, hold: 0 }), out.push({ kind: "recovered", foe: k }));
   } else if (f.mode === "down") {
     // 쓰러진 기계는 제자리로 돌아가 다시 켜진다
-    if (f.t >= FOE.down) (Object.assign(f, { mode: "rise", t: 0, hp: foeStats(f.level).hp, x: f.homeX, z: f.homeZ, slide: 0 }), out.push({ kind: "foeRise", foe: k }));
+    if (f.t >= FOE.down) (Object.assign(f, { mode: "rise", t: 0, hp: foeHp(f), x: f.homeX, z: f.homeZ, slide: 0 }), out.push({ kind: "foeRise", foe: k }));
   } else if (f.t >= FOE.rise) Object.assign(f, { mode: "idle", t: 0 });
 }
 /** 떠 있는 동안의 높이. 내려서면 참을 돌려준다. */

@@ -2,7 +2,7 @@
 // 휘두르는 칼에는 주황 궤적이 남고, 맞으면 몸이 하얗게 번쩍이며 떨린다.
 
 import * as THREE from "three";
-import { FOE } from "../sim/rules";
+import { SORTS } from "../sim/rules";
 import { DT, type Foe } from "../sim/types";
 import type { Model } from "./models";
 import { Trail } from "./trail";
@@ -50,6 +50,11 @@ export class FoeActor {
   head(): THREE.Vector3 {
     return new THREE.Vector3(this.root.position.x, 0.95, this.root.position.z);
   }
+  /** 화면에서 치운다. */
+  drop(): void {
+    this.root.removeFromParent();
+    this.trail.mesh.removeFromParent();
+  }
   tick(f: Foe, jump = false): void {
     this.prev = jump ? { x: f.x, z: f.z, yaw: f.yaw } : this.now;
     this.now = { x: f.x, z: f.z, yaw: f.yaw };
@@ -81,7 +86,7 @@ export class FoeActor {
       else this.skin.emissive.setRGB(glow * 1.6, glow * 0.5, glow * 0.1);
     }
     // 휘두르는 동안 칼의 궤적을 남긴다
-    const a = FOE.attacks[f.kind], swing = f.mode === "attack" && f.t >= a.wind - 4 && f.t <= a.wind + 3;
+    const a = SORTS[f.sort].attacks[f.kind], swing = f.mode === "attack" && f.t >= a.wind - 4 && f.t <= a.wind + 3;
     if (swing && this.blade && this.ends && !frozen) {
       if (!this.swinging) this.trail.cut();
       this.root.updateMatrixWorld(true);

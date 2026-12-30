@@ -102,6 +102,12 @@ const SCENES = [
   { name: "rene-charge", kind: "lifir", at: [0, 1.6], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; ", run: [[1, { heavy: true, heavyHeld: true }], [23, { heavyHeld: true }, true]] },
   { name: "rene-skill", kind: "lifir", look: [0.25, 0.2, 5.4], at: [5.6, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 })", run: [[1, { skill: true }], ...every(4, 5), ...every(2, 4), ...every(5, 3)] },
   // 스킬 2 밀어차기: 트인 데서 밀어내기, 벽 앞에서 차서 부딪히게 하기. 무기 스킬 바야르 (돌진)
+  // 여러 대의 기계: 한 대만 치고 나머지는 둘레에서 기다린다. 방패 기계는 가벼운 베기를 앞에서 막는다
+  { name: "pack", kind: "lifir", hud: true, pack: ["sword", "sword", "shield"], look: [-0.9, 0.42, 7.5], at: [4.6, -2, -Math.PI / 2], js: "g.world.dummies.length = 0; g.world.hero.safe = 99999", run: [[30, {}], ...every(22, 7)] },
+  { name: "pack-four", kind: "lifir", hud: true, pack: ["sword", "sword", "sword", "shield"], look: [-0.5, 0.55, 8.5], at: [4.6, -2, -Math.PI / 2], js: "g.world.dummies.length = 0; g.world.hero.safe = 99999", run: [[60, {}], ...every(30, 5)] },
+  { name: "pack-edge", kind: "lifir", hud: true, pack: ["sword", "sword", "shield"], look: [Math.PI / 2, 0.3, 1.7], at: [4.6, -2, Math.PI / 2], js: "g.world.dummies.length = 0; g.world.hero.safe = 99999", foe: true, run: (left) => [[Math.max(1, left - 10), {}, true], ...every(3, 5)] },
+  { name: "shield-block", kind: "lifir", hud: true, pack: ["shield"], look: [0.5, 0.24, 5.2], at: [6.0, -2, -Math.PI / 2], js: "g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'chase', rest: 9999, yaw: Math.PI / 2 })", run: [[1, { attack: true }], ...every(3, 3), [1, { attack: true }], ...every(3, 3)] },
+  { name: "shield-attack", kind: "lifir", pack: ["shield"], look: [0.9, 0.24, 5.2], at: [6.0, -2, -Math.PI / 2], foe: true, hud: true, js: "g.world.dummies.length = 0; g.world.hero.safe = 99999", run: (left) => [[Math.max(1, left - 14), {}, true], ...every(4, 8)] },
   { name: "rene-kick", kind: "lifir", look: [0.1, 0.2, 6.2], at: [5.9, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 }); Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999 })", run: [[1, { skill2: true }], ...every(2, 9), ...every(4, 3)] },
   { name: "rene-kick-side", kind: "lifir", look: [1.3, 0.14, 4.4], at: [5.9, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 }); Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999 })", run: [[1, { skill2: true }], ...every(1, 9), ...every(3, 3)] },
   { name: "rene-kick-wall", kind: "lifir", look: [0.1, 0.22, 6.4], at: [10.4, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 }); Object.assign(g.world.foes[0], { x: 12.0, z: -2, mode: 'idle', rest: 9999 })", run: [[1, { skill2: true }], ...every(2, 9), ...every(4, 3)] },
@@ -111,6 +117,8 @@ const SCENES = [
   { name: "rene-rush", kind: "lifir", look: [0.3, 0.2, 5.4], at: [4.2, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 })", run: [[1, { dodge: true, mx: 1 }], [3, { mx: 1 }], [1, { ...HIT, mx: 1 }, true], ...every(2, 11)] },
   // 균열을 넷 쌓아 둔 기계의 강인도를 다 깎는다: 흐트러지며 균열이 터지고, 치명 스킬로 잇는다
   { name: "rene-fatal", kind: "lifir", look: [0.25, 0.22, 5.6], at: [5.8, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999, poise: 5, crack: 4, crackT: 9999 })", run: [[1, HIT], [9, HIT, true], [2, {}, true], [3, {}, true], [1, { fatal: true }], ...every(7, 12)] },
+  // 균열의 표식과 터지는 순간: 몸에 금이 쌓인 것(셋, 가득)과, 흐트러지며 바위와 돌 조각으로 터지는 것
+  { name: "rene-crackmark", kind: "lifir", hud: true, pack: ["sword", "shield"], look: [-0.9, 0.3, 4.2], at: [6.2, -2.4, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; g.world.foes.forEach((f, k) => Object.assign(f, { x: 7.6 + k * 1.3, z: -2.2 - k * 0.9, mode: 'chase', rest: 9999, yaw: Math.PI / 2, crack: k ? 5 : 3, crackT: 9999 }))", run: [[2, {}, true], [8, {}, true], [1, { skill: true }], ...every(4, 7)] },
   { name: "rene-cracks", kind: "lifir", at: [5.6, -2, -Math.PI / 2], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'stun', hold: 9999 }); Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999 }); g.lock(0)", run: [[1, { skill: true }], [22, {}], [1, { heavy: true }], [30, {}, true]] },
   // 프리마가 흐트러뜨린 직후에 르네를 부른다: 연계 스킬로 들어온다
   { name: "swap-chain", kind: "lifir", look: [0.25, 0.22, 5.6], at: [6.0, -2, -Math.PI / 2], js: "g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999, poise: 5 })", run: [[1, HIT], [8, HIT, true], [1, { swap: 2 }, true], [8, {}, true], [7, {}, true], ...every(3, 10), ...every(5, 3)] },
@@ -121,6 +129,8 @@ const SCENES = [
   { name: "swap-chain-hud", kind: "lifir", at: [6.0, -2, -Math.PI / 2], js: "g.world.dummies.length = 0; g.world.hero.safe = 99999; Object.assign(g.world.foes[0], { mode: 'idle', rest: 9999, poise: 5 })", run: [[1, HIT], [14, {}, true]] },
   // 기계의 공격이 닿기 직전에 르네를 부른다: 받아치며 들어온다
   { name: "swap-guard", kind: "lifir", look: [0, 0.18, 4.8], at: [6.1, -2, -Math.PI / 2], foe: true, run: (left) => [[left - 6, {}, true], [3, {}, true], [1, { swap: 2 }, true], [1, {}, true], [1, {}, true], [2, {}, true], [4, {}, true], [1, HIT], [8, {}, true], [8, {}, true]] },
+  // 르네의 스킬 그림을 크게 늘어놓고 본다 (위는 네 배, 아래는 화면에서 쓰는 크기)
+  { name: "rene-icons", kind: "lifir", js: "const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99;background:#141a28;display:flex;flex-wrap:wrap;gap:22px;padding:40px;align-content:flex-start'; d.innerHTML = ['weapon','passive1','skill1','skill2','rush','counter','fatal','burst','passive2','chain','armskill'].map((n) => `<canvas class=\"ico\" data-ico=\"r-${n}\" data-em=\"9\" style=\"background:#0c1220;outline:1px solid #2a3550\"></canvas>`).join('') + ['weapon','passive1','skill1','skill2','rush','counter','fatal','burst','passive2','chain','armskill'].map((n) => `<canvas class=\"ico\" data-ico=\"r-${n}\" data-em=\"3\" style=\"background:#0c1220\"></canvas>`).join(''); document.body.append(d); dispatchEvent(new Event('resize'))", run: [[2, {}, true]] },
   { name: "rene-sheet", kind: "lifir", js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; g.panel()", run: [[2, {}, true]] },
   { name: "rene-run", kind: "lifir", look: [1.3, 0.16, 4], at: [3, 4], js: "g.step(1, { swap: 2 }); g.world.swapCool = 0; ", run: [[16, { ...FWD, run: true }], ...every(2, 6, { ...FWD, run: true })] },
 ];
@@ -140,10 +150,11 @@ try {
     await page.waitForFunction(() => window.__game);
     await page.evaluate(() => window.__game.ready);
     await page.evaluate(({ kind, at }) => { const g = window.__game; if (at) Object.assign(g.world.hero, { x: at[0], z: at[1], yaw: at[2] ?? 0 }); g.pick(kind); }, { kind: s.kind, at: s.at });
+    if (s.pack) await page.evaluate((sorts) => window.__game.foes(sorts), s.pack);
     if (s.foe) s.run = s.run(await page.evaluate(() => window.__game.untilFoe()));
     if (s.js) await page.evaluate((code) => { const g = window.__game; eval(code); }, s.js);
     if (s.lock !== undefined) await page.evaluate((k) => window.__game.lock(k), s.lock);
-    if (shots > 1) await page.addStyleTag({ content: "#hud { display: none }" });
+    if (shots > 1) await page.addStyleTag({ content: s.hud ? "#hud > *:not(#foebars):not(#edges):not(#pops) { display: none !important }" : "#hud { display: none }" });
     const frames = [];
     for (const [n, input, snap] of s.run) {
       await page.evaluate(([n, input]) => window.__game.step(n, input), [n, input]);

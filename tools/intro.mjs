@@ -319,11 +319,11 @@ const SHOTS = WHO === "prima" ? PRIMA : RENE;
 // ---- 화면에 얹는 것: 검은 띠, 어둠, 글. 한 장마다 밖에서 정해 준 대로만 그린다 (시간이 흐르지 않으므로 CSS의 움직임은 쓰지 않는다)
 const CSS = `
 #start, #veil, #grow, #help { display: none !important; }
-#hud > *:not(#foehp):not(#pops):not(#cutin) { display: none !important; }
+#hud > *:not(#foebars):not(#pops):not(#cutin) { display: none !important; }
 body.bare #hud { display: none !important; }
 #pops span { animation: none !important; }
-#foehp.stun { box-shadow: 0 0 0 1px #8a6a3a !important; }
-#foehp > span { display: none !important; }
+.foehp.stun { box-shadow: 0 0 0 1px #8a6a3a !important; }
+.foehp > span { display: none !important; }
 #cine { position: fixed; inset: 0; z-index: 50; pointer-events: none; font-size: ${H / 54}px; color: #f4f6fa; }
 #cine .bar { position: absolute; left: 0; right: 0; height: 11%; background: #05070c; }
 #cine .bar.b { bottom: 0; }

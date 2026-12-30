@@ -39,7 +39,7 @@
 - 표시는 `src/hud.ts`가 만든다 (`index.html`의 `#hud`는 비어 있다). `main.ts`는 장마다 지금의 상태(`HudState`)를 모아 `hud.paint`에 넘기기만 한다. 새 표시를 넣으려면 상태에 값을 더하고 `paint`에서 그린다.
 - 모양은 `src/ui.css`. 크기는 모두 em이고 바탕 글자 크기가 `16px × --s`다. `--s`는 화면의 높이를 따라 0.9에서 1.5까지 `hud.layout()`이 정한다. 색은 맨 위의 변수(`--ink`, `--plate`, `--ether`, `--gold` …)를 쓴다.
 - 글은 `.plate`(어두운 판) 위에 놓는다. 판 없이 놓는 글에는 `text-shadow: var(--ol)`(어두운 테두리)를 준다. 글쇠는 `<kbd>`로 적는다.
-- 그림(스킬, 속성, 해와 달, 마우스, 자물쇠)은 `src/art/ui/icons.ts`에 있다. 큰 것(24×24)은 pixelfx의 도구로 그리는 함수, 작은 것(12×12)은 글자로 찍은 무늬다. 화면에는 `<canvas class="ico" data-ico="이름" data-em="크기">`로 놓으면 `layout`이 그 크기에 들어가는 정수 배로 그린다.
+- 그림(스킬, 속성, 해와 달, 마우스, 자물쇠)은 `src/art/ui/icons.ts`에 있다. 르네의 스킬 그림은 이름 앞에 `r-`가 붙고(`r-skill1`), `node tools/play.mjs rene-icons`로 크게 늘어놓고 본다. 큰 것(24×24)은 pixelfx의 도구로 그리는 함수, 작은 것(12×12)은 글자로 찍은 무늬다. 화면에는 `<canvas class="ico" data-ico="이름" data-em="크기">`로 놓으면 `layout`이 그 크기에 들어가는 정수 배로 그린다.
 - 가운데에 뜨는 글은 `toast(글, 갈래)`: gold(큰 알림), skill(스킬의 이름), good, bad, info(설명). 다른 곳으로 넘어갈 때는 `hud.banner(이름, 딸린 글)`.
 - 초상은 `portrait(actor)`가 모델만 남기고 따로 찍는다 (`main.ts`). 시작할 때 두 사람을 찍어 두고, 왼쪽 아래와 캐릭터의 창과 시작 화면이 나눠 쓴다.
 - 캐릭터의 창(Tab)의 스킬 목록은 `main.ts`의 `SLOTS`다 (그림, 갈래, 이름, 글쇠, 설명). 스킬을 더하거나 글쇠를 바꾸면 여기와 `src/hud.ts`의 `SLOTS`, `HELP`를 함께 고친다.
@@ -62,11 +62,15 @@
 - 스킬의 설명은 `src/skills.ts`에 있다 (요약 `sum`, 세부 `rows`, 피해의 갈래 `tags`). 세부의 숫자는 규칙의 값을 읽어 적으므로 규칙을 고치면 따라 바뀐다. 새 스킬을 넣으면 여기에 줄을 더한다. 화면은 `node tools/hud.mjs sheet-skills`, `sheet-skills-detail`로 본다 (`__game.detail(true)`가 세부를 켠다).
 - 공격의 길이와 닿는 순간(`src/sim/rules.ts`)을 바꾸면 동작 길이도 따라 바뀌므로 `npm run model`로 리피르와 리프를 다시 뽑는다.
 - 이펙트는 pixelfx다. `src/render/fx.ts`의 `REGISTRY`에 넣고 `fx.spawn("impacts/hit-spark", 자리)`로 띄운다. 카메라를 마주 보는 판에 그려진다. `follow`를 주면 움직이는 자리를 따라간다.
-- 직접 그린 이펙트는 `src/art/fx/`에 있다: 검이 나타날 때(`summon`), 흩어질 때(`shards`), 칼의 궤적 무늬(`slash-trail`), 발밑 먼지(`dust-puff`, alles의 것).
+- 직접 그린 이펙트는 `src/art/fx/`에 있다: 검이 나타날 때(`summon`), 흩어질 때(`shards`), 칼의 궤적 무늬(`slash-trail`), 발밑 먼지(`dust-puff`, alles의 것), 르네의 솟는 바위(`rock-spike`), 균열이 터지는 돌 조각(`rubble`), 몸에 남는 금(`crack-mark`).
+  게임에 넣기 전에 `npx tsx tools/fx.ts rock-spike '{"big":1}' 10`으로 프레임을 한 장에 늘어놓고 본다 (`records/fx/`). 몸에 붙어 있는 표식(`crack-mark`)은 `main.ts`의 `cracks`가 기계마다 쥐고 있다가 수가 바뀌면 다시 띄운다.
 - 칼의 궤적은 `src/render/trail.ts`다. 공격마다 궤적이 남는 틱은 `rules.ts`의 `trail`에 적는다.
 - 훈련장에 물건을 놓거나 옮길 때는 `src/sim/arena.ts`를 고친다. 화면(`stage.ts`)과 부딪힘(`BLOCKS`)이 그 값을 함께 쓴다.
 - 한 팔에만 덮어씌우는 동작(검을 거두기 `dismiss`)은 `actor.ts`의 `LAYERS`에 이름을 넣는다. 걷고 달리는 동작에는 쓰지 않는다 (몸과 따로 논다). 검을 든 걷기와 달리기는 `walkArmed`, `runArmed`로 따로 있다.
 - 속성의 이름과 색은 `src/render/elements.ts`, 강화의 숫자는 `rules.ts`의 `BUFF`, 속성흔은 `TRACE`, 용해는 `MELT`에 있다. 공격의 속성은 `Blow`의 `el`이다 (없으면 물리).
+- 기계의 종류는 `rules.ts`의 `SORTS`(검 `sword`, 방패 `shield`: 강인도, 빠르기, 체력의 배수, 막는 정도, 공격 둘)이고, 여럿이 설 자리와 기다리는 거리는 `PACK`이다. `setFoes(world, ["sword", "sword", "shield"])`로 짠다 (`createWorld()`는 검 한 대다. 시험과 찍는 장면이 그 기준이다).
+  화면은 `main.ts`의 `raiseFoes()`가 규칙의 기계에 맞춰 몸과 체력 띠를 다시 세운다. 찍을 때는 장면에 `pack: ["sword", "shield"]`를 적거나 `__game.foes([...])`를 부른다. `node tools/play.mjs pack`(여럿), `shield-`(방패 기계), 장면에 `hud: true`를 적으면 이어 찍는 장면에도 체력 띠와 쐐기가 남는다.
+  방패 기계의 동작(`shieldbot.ts`)도 `SORTS.shield`의 값을 읽는다. 바꾸면 `npm run model -- shieldbot`.
 - 훈련 기계의 숫자(체력, 공격의 준비와 신호와 닿는 틱)는 `rules.ts`의 `FOE`에 있다. 동작(`sparbot.ts`)이 그 값을 읽으므로 바꾸면 `npm run model -- sparbot`으로 다시 뽑는다.
 - 스킬2와 버스트의 숫자는 `rules.ts`의 `TRANS`, `BURST`다. 참격의 파동은 `src/render/wave.ts`(세계에 놓이는 띠), 솟구치는 빛기둥은 `src/art/fx/erupt.ts`다. `npm run play -- trans`, `burst`, `down`, `camera`로 찍는다.
 - 받아친 직후의 동작(`deflect`)처럼 규칙에는 없고 화면에만 있는 동작은 `actor.ts`가 제 시계로 튼다 (`deflect()`를 부른 뒤 14틱).

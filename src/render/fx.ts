@@ -21,8 +21,11 @@ import * as shardfly from "../art/fx/shardfly";
 import * as stuck from "../art/fx/stuck";
 import * as spellCharge from "pixelfx/fx/arcane/spell-charge";
 import * as bluntHit from "pixelfx/fx/impacts/blunt-hit";
+import * as rockSpike from "../art/fx/rock-spike";
+import * as rubble from "../art/fx/rubble";
+import * as crackMark from "../art/fx/crack-mark";
 
-const REGISTRY: Record<string, FxModule> = { shardfly: shardfly as FxModule, stuck: stuck as FxModule, "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry, "impacts/ground-slam": groundSlam, "dust-puff": dustPuff as FxModule, summon: summon as FxModule, shards: shards as FxModule, "lock-mark": lockMark as FxModule, trace: trace as FxModule, absorb: absorb as FxModule, warn: warn as FxModule, "impacts/blunt-hit": bluntHit, "melee/double-slash": doubleSlash, "explosions/plasma-explosion": plasma, erupt: erupt as FxModule, "arcane/spell-charge": spellCharge };
+const REGISTRY: Record<string, FxModule> = { "rock-spike": rockSpike as FxModule, rubble: rubble as FxModule, "crack-mark": crackMark as FxModule, shardfly: shardfly as FxModule, stuck: stuck as FxModule, "impacts/hit-spark": hitSpark, "impacts/crit-hit": critHit, "impacts/parry": parry, "impacts/ground-slam": groundSlam, "dust-puff": dustPuff as FxModule, summon: summon as FxModule, shards: shards as FxModule, "lock-mark": lockMark as FxModule, trace: trace as FxModule, absorb: absorb as FxModule, warn: warn as FxModule, "impacts/blunt-hit": bluntHit, "melee/double-slash": doubleSlash, "explosions/plasma-explosion": plasma, erupt: erupt as FxModule, "arcane/spell-charge": spellCharge };
 /** 이펙트의 한 픽셀 (칸). 인물의 텍스처보다 조금 굵다. */
 export const PX = 1 / 56;
 
