@@ -611,6 +611,6 @@ try {
   await server.close();
 }
 const file = `${OUT}/${WHO}${only ? `-${only}` : "-intro"}${DRAFT ? "-draft" : ""}.mp4`;
-execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", `${TMP}/f%05d.jpg`, "-c:v", "libx264", "-preset", DRAFT ? "veryfast" : "slow", "-crf", DRAFT ? "24" : "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file]);
+execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", `${TMP}/f%05d.jpg`, "-c:v", "libx264", "-preset", DRAFT ? "veryfast" : "slow", "-crf", DRAFT ? "24" : "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file]);
 rmSync(TMP, { recursive: true, force: true });
 console.log(`${file}  ${(total / FPS).toFixed(1)}초`);
