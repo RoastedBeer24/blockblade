@@ -1577,6 +1577,86 @@ describe("기계의 버팀", () => {
   });
 });
 
+describe("르네의 조정", () => {
+  /** 르네가 나와 있고, 최대 단계이며, 기계 한 대(sort)가 코앞에 가만히 서 있는 세계. */
+  const face = (sort: "sword" | "shield" = "sword") => {
+    const w = createWorld();
+    w.dummies = [];
+    w.grow.stage = STAGES.length - 1;
+    setLevel(w, 60);
+    setFoes(w, [sort]);
+    setFoeLevel(w, 60);
+    step(w, { ...NO_INPUT, swap: 2 });
+    w.swapCool = 0;
+    const f = w.foes[0];
+    Object.assign(f, { mode: "idle", rest: 99999, yaw: Math.PI / 2 });
+    Object.assign(w.hero, { x: f.x - 1.6, z: f.z, yaw: -Math.PI / 2, safe: 999999, mode: "free", burst: 0 });
+    return { w, f };
+  };
+  it("때를 맞춘 강공격은 피해도 더 준다", () => {
+    const swing = (hold: number) => {
+      const { w, f } = face();
+      const hp = f.hp;
+      step(w, { ...NO_INPUT, heavy: true, heavyHeld: true });
+      run(w, hold, { heavyHeld: true });
+      run(w, RENE.HEAVY.hits[0] + 2);
+      return hp - f.hp;
+    };
+    const exact = swing(RENE.HEAVY.flash - 1), early = swing(4);
+    expect(early).toBeGreaterThan(0);
+    expect(exact / early).toBeGreaterThan(RENE.HEAVY.exactDmg - 0.1);
+  });
+  it("균열이 쌓이고 터질 때 버스트의 게이지가 찬다", () => {
+    const { w, f } = face();
+    step(w, { ...NO_INPUT, skill: true });
+    run(w, RENE.SKILL.hits[0] + 1);
+    expect(f.crack).toBe(2);
+    // 스킬이 채우는 몫(art) 위에 균열의 몫이 더해진다
+    expect(w.hero.burst).toBeCloseTo(BURST.gain.art + CRACK.gain.stack, 5);
+    const before = w.hero.burst;
+    f.poise = 1;
+    run(w, RENE.SKILL.len);
+    step(w, { ...NO_INPUT, attack: true });
+    const ev = run(w, RENE.COMBO[0].hits[0] + 2);
+    expect(ev.some((e) => e.kind === "shatter")).toBe(true);
+    expect(w.hero.burst).toBeGreaterThanOrEqual(before + CRACK.gain.pop * 2);
+  });
+  it("밀어차기에 맞은 방패 기계는 한동안 막지 못한다", () => {
+    const { w, f } = face("shield");
+    // 앞에서의 가벼운 베기는 막힌다
+    const first = [...step(w, { ...NO_INPUT, attack: true }), ...run(w, RENE.COMBO[0].hits[0] + 1)];
+    expect(first.some((e) => e.kind === "blocked")).toBe(true);
+    run(w, RENE.COMBO[0].len);
+    step(w, { ...NO_INPUT, skill2: true });
+    run(w, RENE.TRANS.len + 30);
+    expect(f.open).toBeGreaterThan(0);
+    // 다시 다가서서 벤다: 막히지 않는다
+    Object.assign(f, { mode: "idle", rest: 99999, yaw: Math.PI / 2, kick: 0, slide: 0 });
+    Object.assign(w.hero, { x: f.x - 1.6, z: f.z, yaw: -Math.PI / 2, mode: "free" });
+    const second = [...step(w, { ...NO_INPUT, attack: true }), ...run(w, RENE.COMBO[0].hits[0] + 1)];
+    expect(second.some((e) => e.kind === "hit")).toBe(true);
+    expect(second.some((e) => e.kind === "blocked")).toBe(false);
+  });
+  it("무거운 수를 휘두르는 동안에는 가벼운 공격에 밀리지 않는다. 가벼운 베기를 하는 중에는 밀린다", () => {
+    const struck = (move: "skill" | "combo") => {
+      const { w, f } = face();
+      w.hero.safe = 0;
+      step(w, { ...NO_INPUT, [move === "skill" ? "skill" : "attack"]: true });
+      // 기계의 가로베기가 곧 닿는다
+      Object.assign(f, { mode: "attack", t: FOE.attacks[0].wind - 3, kind: 0, yaw: Math.PI / 2, steady: 999 });
+      const hp = w.hero.hp, ev = run(w, 4);
+      return { ev, lost: hp - w.hero.hp, mode: w.hero.mode, move: w.hero.move };
+    };
+    const heavy = struck("skill");
+    expect(heavy.lost).toBeGreaterThan(0);
+    expect(heavy.ev.some((e) => e.kind === "braced")).toBe(true);
+    expect(heavy.mode).toBe("attack");
+    const light = struck("combo");
+    expect(light.lost).toBeGreaterThan(0);
+    expect(light.mode).toBe("hurt");
+  });
+});
+
 describe("섞어서 아무렇게나 눌러 보기", () => {
   // 기계 여럿, 사격 기계, 훈련 과제를 섞어도 벽을 뚫지 않고 숫자가 어긋나지 않는다
   const rng = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);

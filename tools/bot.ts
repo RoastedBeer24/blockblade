@@ -134,6 +134,8 @@ export function makeBot(skill: Skill, team: Team, seed: number) {
         return { ...i, run: gap > 2.6 };
       }
       const front = Math.abs(turn(t.yaw, yawOf(-ox, -oz))) < SORTS[t.sort].guard, shielded = SORTS[t.sort].guard > 0 && front && (t.mode === "chase" || t.mode === "attack" || t.mode === "idle");
+      // 르네는 방패를 밀어차기로 연다 (차인 방패 기계는 한동안 막지 못한다)
+      if (h.who === "rene" && shielded && t.open === 0 && h.cool2 === 0 && h.mode === "free") return { ...i, skill2: true };
       if (h.burst >= BURST.max) return { ...i, burst: true };
       if (h.cool === 0 && room(kit.skill.chain)) return { ...i, skill: true };
       if (h.who === "prima" && h.cool2 === 0 && room(kit.trans.chain)) return { ...i, skill2: true };

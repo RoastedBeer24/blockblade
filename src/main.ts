@@ -974,7 +974,7 @@ function draw(dt: number, alpha: number): void {
       [...b.crack.children].forEach((c, n) => c.classList.toggle("on", n < f.crack));
       b.el.classList.toggle("stun", f.mode === "stun");
       b.el.classList.toggle("broken", broken);
-      b.tag.textContent = broken ? (fatal === f ? `흐트러짐 · F ${CAST[world.hero.who].fatal}` : "흐트러짐") : f.melt > 0 ? `용해 ${(f.melt * DT).toFixed(0)}초` : "";
+      b.tag.textContent = broken ? (fatal === f ? `흐트러짐 · F ${CAST[world.hero.who].fatal}` : "흐트러짐") : f.open > 0 ? `방패 열림 ${Math.ceil(f.open * DT)}초` : f.melt > 0 ? `용해 ${(f.melt * DT).toFixed(0)}초` : "";
       b.el.classList.toggle("melt", !broken && f.melt > 0);
     }
     // 균열의 표식: 쌓인 만큼 몸에 금이 간다. 수가 바뀌면 새로 그린다

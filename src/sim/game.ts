@@ -58,7 +58,7 @@ export const standing = (t: Dummy | Foe): boolean => !isFoe(t) || (t.mode !== "d
 
 export function createWorld(): World {
   const dummy = (x: number, z: number): Dummy => ({ x, z, r: 0.24, flinch: 0, pushX: 0, pushZ: 0, power: 1, hits: 0 });
-  const foe = (x: number, z: number): Foe => ({ sort: "sword", x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, steady: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
+  const foe = (x: number, z: number): Foe => ({ sort: "sword", x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, steady: 0, open: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
   return {
     tick: 0,
     zone: "hall",
@@ -118,7 +118,7 @@ export const foeHp = (f: Foe): number => Math.round(foeStats(f.level).hp * SORTS
 export function setFoes(w: World, sorts: FoeSort[]): void {
   const level = w.foes[0]?.level ?? 1;
   w.foes = sorts.slice(0, PACK.spots.length).map((sort, k) => {
-    const [x, z] = PACK.spots[k], f: Foe = { sort, x, z, yaw: Math.PI / 2, r: SORTS[sort].r, hp: 0, level, poise: SORTS[sort].poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, steady: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 };
+    const [x, z] = PACK.spots[k], f: Foe = { sort, x, z, yaw: Math.PI / 2, r: SORTS[sort].r, hp: 0, level, poise: SORTS[sort].poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, steady: 0, open: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 };
     f.hp = foeHp(f);
     return f;
   });
@@ -380,7 +380,7 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     if (only >= 0 ? k !== only || !standing(d) : !standing(d) || dist > reach + d.r || Math.abs(turn(h.yaw, yawOf(ox, oz))) > arc) return;
     Object.assign(d, { flinch: Math.round(14 + (power - 1) * 8), pushX: ox / (dist || 1), pushZ: oz / (dist || 1), power });
     // 르네의 밀어차기: 맞은 상대가 찬 쪽으로 곧게 밀려간다
-    if (rene && kind === "trans" && isFoe(d)) (([d.pushX, d.pushZ] = facing(h.yaw)), (d.kick = RENE.TRANS.push));
+    if (rene && kind === "trans" && isFoe(d)) (([d.pushX, d.pushZ] = facing(h.yaw)), (d.kick = RENE.TRANS.push), (d.open = RENE.TRANS.open));
     w.stop = Math.max(w.stop, stop);
     any = true;
     let dmg = 0;
@@ -394,7 +394,7 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
       // 프리마의 연계(코니웅크티오)의 둘째 줄: 첫 줄의 속성(나간 동료의 것)과 같으면 더 아프다
       const join = kind === "chain" && prima && last;
       // 방패 기계: 서 있거나 다가오거나 휘두르는 중에, 앞쪽에서 들어온 가벼운 베기는 방패로 막는다
-      const sort = SORTS[d.sort], blocked = sort.guard > 0 && kind === "combo" && !heavy && (d.mode === "idle" || d.mode === "chase" || d.mode === "attack") && Math.abs(turn(d.yaw, yawOf(h.x - d.x, h.z - d.z))) < sort.guard;
+      const sort = SORTS[d.sort], blocked = sort.guard > 0 && d.open === 0 && kind === "combo" && !heavy && (d.mode === "idle" || d.mode === "chase" || d.mode === "attack") && Math.abs(turn(d.yaw, yawOf(h.x - d.x, h.z - d.z))) < sort.guard;
       if (blocked) (out.push({ kind: "blocked", foe: f, x: d.x, z: d.z }), (d.flinch = 4));
       const states = kind === "burst" && last && prima ? (d.melt > 0 ? 1 : 0) + (d.mode === "stun" ? 1 : 0) : 0;
       if (states > 0) ((d.melt = 0), out.push({ kind: "detonate", foe: f, n: states, x: d.x, z: d.z }));
@@ -438,6 +438,7 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
     if (rene && isFoe(d) && d.hp > 0 && d.mode !== "broken" && (art || heavy) && kind !== "lance" && kind !== "fatal") {
       d.crack = Math.min(CRACK.max, d.crack + (kind === "skill" || (kind === "heavy" && h.exact) ? 2 : 1));
       d.crackT = RBOOST.life(w.grow.stage);
+      charge(w, CRACK.gain.stack);
       out.push({ kind: "crack", foe: k - w.dummies.length, n: d.crack, x: d.x, z: d.z });
     }
     if (prima && (kind === "skill" || (kind === "trans" && h.spent.includes("fire")) || (kind === "burst" && last && h.tone === "fire")) && isFoe(d) && d.hp > 0) ((d.melt = Math.round(MELT.ticks * BOOST.melt(w.grow.stage))), (d.burn = heroStats(w).atk), out.push({ kind: "melt", foe: k - w.dummies.length }));
@@ -526,6 +527,8 @@ function shatter(w: World, d: Foe, f: number, out: Event[]): void {
   d.hp -= dmg;
   d.hold = CRACK.stay * n;
   d.crack = 0;
+  // 터진 균열은 르네의 버스트를 채운다 (르네가 나와 있을 때)
+  if (w.hero.who === "rene") charge(w, CRACK.gain.pop * n);
   out.push({ kind: "shatter", foe: f, n, dmg, x: d.x, z: d.z });
   leave(w, "earth", d.x, d.z, out, true);
 }
@@ -561,7 +564,8 @@ function wound(w: World, power: number, level: number, kx: number, kz: number, l
   const dmg = damage(power, foeStats(level).atk, heroStats(w).def, h.buffs.earth > 0 ? BUFF.earth.guard : 1, level);
   h.hp = Math.max(0, h.hp - dmg);
   out.push({ kind: "hurt", dmg, x: h.x, z: h.z });
-  if (light && h.mode === "charge" && h.hp > 0) {
+  const braced = h.mode === "charge" || (h.who === "rene" && h.mode === "attack" && ((h.move === "combo" && h.combo >= RENE.BRACE.from) || RENE.BRACE.moves.includes(h.move)));
+  if (light && braced && h.hp > 0) {
     w.stop = Math.max(w.stop, 2);
     out.push({ kind: "braced", x: h.x, z: h.z });
     return;
@@ -591,6 +595,7 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
   } else f.melt = 0;
   // 맞은 틱(calm이 0으로 돌아간 틱)부터 한동안은 주인공을 놓지 않는다
   if (f.steady > 0) f.steady--;
+  if (f.open > 0) f.open--;
   const struck = f.calm === 0 && f.mode !== "idle";
   if (struck) f.keen = DEN.keen;
   else if (f.keen > 0) f.keen--;
@@ -1050,7 +1055,7 @@ function advance(w: World, i: Input): Event[] {
         } else if (h.move === "solve") solve(w, h, out);
         else if (h.move === "coagula") coagula(w, h, true, out);
         else
-        strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach + far, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" || burst ? 2 : 1, b.dmg[k], b.poise[k] * (h.move === "heavy" && h.exact ? RENE.HEAVY.exact : 1), h.move === "chain" && prima ? (k === 0 ? h.tone : (h.spent[0] ?? "ether")) : tone ?? b.el ?? (h.move === "lance" ? KITS[h.who].el : null), out);
+        strike(w, h, h.move, h.move === "combo" ? h.combo : k, heavy, last, b.reach + far, b.arc, last ? b.stop : h.move === "skill" || h.move === "fatal" || burst ? 2 : 1, b.dmg[k] * (h.move === "heavy" && h.exact ? RENE.HEAVY.exactDmg : 1), b.poise[k] * (h.move === "heavy" && h.exact ? RENE.HEAVY.exact : 1), h.move === "chain" && prima ? (k === 0 ? h.tone : (h.spent[0] ?? "ether")) : tone ?? b.el ?? (h.move === "lance" ? KITS[h.who].el : null), out);
       }
     }
     const open = h.t >= b.chain;

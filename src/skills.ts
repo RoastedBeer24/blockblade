@@ -199,8 +199,8 @@ export const RENE_SKILLS: SkillText[] = [
     rows: () => [
       ["이어 베기", `${R.COMBO.map((b, k) => `${k + 1}타 ${b.dmg.map(pct).join(" + ")}`).join(" · ")} <small>(%는 공격력에 대한 비율)</small>`],
       ["강공격", `${key("Alt", "좌클릭")}을 누르고 있는 동안 모은다 (길어야 ${sec(R.HEAVY.hold)}). 떼면 크게 휩쓸어 ${pct(R.HEAVY.dmg[0])} · 강인도 −${R.HEAVY.poise[0]}`],
-      ["때를 맞추면", `모으기 시작하고 ${sec(R.HEAVY.flash)} 뒤에 칼날이 번쩍인다. 그 앞뒤 ${sec(R.HEAVY.window)} 안에 떼면 강인도를 ${R.HEAVY.exact}배로 깎고 균열을 둘 쌓는다`],
-      ["모으는 동안", `가벼운 공격에는 밀리지 않는다 (피해는 받는다). 대시로 그만둘 수 있다`],
+      ["때를 맞추면", `모으기 시작하고 ${sec(R.HEAVY.flash)} 뒤에 칼날이 번쩍인다. 그 앞뒤 ${sec(R.HEAVY.window)} 안에 떼면 피해가 ${R.HEAVY.exactDmg}배, 강인도를 깎는 양이 ${R.HEAVY.exact}배가 되고 균열을 둘 쌓는다`],
+      ["버팀", `모으는 동안과, 무거운 수(이어 베기의 ${R.BRACE.from + 1}타부터, 강공격, 스킬 1, 무기 스킬, 연계 스킬)를 휘두르는 동안에는 가벼운 공격에 밀리지 않는다 (피해는 받는다). 내려치기에는 끊긴다`],
       ["내려찍기", `공중에서 ${key("좌클릭")} 둘레 ${PLUNGE.radius}칸에 ${pct(PLUNGE.dmg)} · 강인도 −${PLUNGE.poise}`],
       ["강인도", `이어 베기 ${R.COMBO.map((b) => b.poise.map((p) => `−${p}`).join(" ")).join(" · ")} <small>(훈련 기계의 강인도는 ${FOE.poise})</small>`],
       ["균열", `묵직한 타격(3타, 4타, 강공격, 내려찍기)이 균열을 하나 쌓는다`],
@@ -213,6 +213,7 @@ export const RENE_SKILLS: SkillText[] = [
     sum: "르네의 묵직한 타격과 스킬이 상대에게 균열을 쌓는다. 균열이 쌓인 상대는 강인도가 더 잘 깎이고, 흐트러지는 순간 균열이 터져 흙 피해를 주고 흐트러진 시간이 늘어난다.",
     rows: (s) => [
       ["쌓이는 것", `묵직한 타격과 스킬이 닿을 때마다 하나. 스킬 1과 때를 맞춘 강공격은 둘. 모두 ${CRACK.max}개까지`],
+      ["버스트", `균열이 하나 쌓일 때마다 버스트의 게이지가 ${CRACK.gain.stack}, 하나 터질 때마다 ${CRACK.gain.pop} 찬다`],
       ["사라지는 때", `${by(s, 1, sec(RBOOST.life(0)), sec(RBOOST.life(1)))} 동안 더 쌓지 않으면 사라진다. 흐트러진 상대에게는 쌓이지 않는다`],
       ["강인도", `균열 하나에 강인도를 깎는 양 +${Math.round(CRACK.per * 100)}% <small>(다 쌓이면 +${Math.round(CRACK.per * CRACK.max * 100)}%. 누가 때려도 같다)</small>`],
       ["터짐", `상대가 흐트러지는 순간, 균열 하나에 ${pct(CRACK.burst)} ${el("earth")} 피해 <small>(르네의 공격력으로 센다. 누가 흐트러뜨려도 터진다. 이 피해로는 쓰러지지 않는다)</small>`],
@@ -286,6 +287,7 @@ export const RENE_SKILLS: SkillText[] = [
       ["피해", `${pct(R.TRANS.dmg[0])} ${el("earth")} 피해 · 강인도 −${R.TRANS.poise[0]}`],
       ["빠르기", `누르고 ${sec(R.TRANS.hits[0])} 뒤에 닿는다. 신호가 뜬 뒤의 공격도 끊는다`],
       ["밀어내기", `찬 쪽으로 ${R.TRANS.push}칸 밀려간다`],
+      ["방패", `차인 방패 기계는 ${sec(R.TRANS.open)} 동안 막지 못한다`],
       ["부딪히면", `밀려가다 벽, 상자, 다른 상대에 닿으면 강인도 −${R.TRANS.crash}, ${by(s, 2, sec(R.TRANS.hold), sec(R.TRANS.hold * RBOOST.crash(2)))} 굳음`],
       ["균열", `닿으면 하나, 부딪히면 하나 더`],
       ["다시 쓰기", sec(R.TRANS.cool)],

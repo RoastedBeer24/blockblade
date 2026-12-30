@@ -71,20 +71,23 @@ export const SOLVE: Blow & { cool: number; stay: number; copy: [number, number];
 export const COAGULA: Blow & { width: number; pull: number; keep: number } = { len: 32, hits: [9], chain: 21, lunge: 0, step: [7, 9], stop: 7, reach: 2.2, arc: 1.4, trail: [7, 14], dmg: [35], poise: [30], width: 0.75, pull: 1.5, keep: 1.3 };
 /** 르네의 대검 (플랑베르주). 느리고 무겁다: 한 방마다 프리마의 직검보다 강인도를 크게 깎는다. 숫자는 임시다.
  *  이어 베기 넷: 오른쪽 위에서 내리긋기, 가로로 휩쓸기, 땅을 긁어 올려 치기, 머리 위로 돌려 내리찍기.
- *  강공격: 누르고 있는 동안 검을 뒤로 끌어 모은다. flash틱 앞뒤 window틱 안에 떼면 정확한 일격이 되어 강인도를 exact배로 깎는다. hold틱이 넘으면 저절로 나간다. */
+ *  강공격: 누르고 있는 동안 검을 뒤로 끌어 모은다. flash틱 앞뒤 window틱 안에 떼면 정확한 일격이 되어 강인도를 exact배로 깎고 피해가 exactDmg배가 된다. hold틱이 넘으면 저절로 나간다.
+ *  밀어차기(TRANS)에 맞은 방패 기계는 open틱 동안 막지 못한다. */
 export const RENE = {
+  /** 무거운 동작의 버팀: 이어 베기의 from번째(0부터)부터와 moves의 수를 휘두르는 동안에는 가벼운 공격에 밀리지 않는다 (피해는 받는다). 모으는 중에는 늘 그렇다. */
+  BRACE: { from: 2, moves: ["skill", "heavy", "lance", "chain"] as string[] },
   COMBO: [
     { len: 24, hits: [9], chain: 15, lunge: 0.7, step: [4, 9], stop: 4, reach: 2.3, arc: 1.3, trail: [5, 13], dmg: [13], poise: [12] },
     { len: 26, hits: [10], chain: 16, lunge: 0.6, step: [5, 10], stop: 4, reach: 2.4, arc: 1.7, trail: [6, 14], dmg: [14], poise: [13] },
     { len: 28, hits: [11], chain: 18, lunge: 0.8, step: [6, 11], stop: 5, reach: 2.3, arc: 1.2, trail: [7, 16], dmg: [18], poise: [16] },
     { len: 46, hits: [19], chain: 34, lunge: 1.2, step: [14, 19], stop: 8, reach: 2.6, arc: 1.3, trail: [15, 22], slam: true, dmg: [30], poise: [28] },
   ] as Blow[],
-  HEAVY: { len: 44, hits: [12], chain: 30, lunge: 1.1, step: [8, 12], stop: 9, reach: 2.7, arc: 1.9, trail: [8, 18], dmg: [40], poise: [34], hold: 45, flash: 24, window: 4, exact: 1.5 } as Blow & { hold: number; flash: number; window: number; exact: number },
+  HEAVY: { len: 44, hits: [12], chain: 30, lunge: 1.1, step: [8, 12], stop: 9, reach: 2.7, arc: 1.9, trail: [8, 18], dmg: [40], poise: [34], hold: 45, flash: 24, window: 4, exact: 1.5, exactDmg: 1.5 } as Blow & { hold: number; flash: number; window: number; exact: number; exactDmg: number },
   /** 스킬1: 검을 곧게 세워 들었다가 한 점에 정확히 떨어뜨린다. */
   SKILL: { len: 40, hits: [16], chain: 28, lunge: 0.5, step: [13, 16], stop: 9, reach: 2.4, arc: 0.7, trail: [13, 19], slam: true, el: "earth", dmg: [46], poise: [30], cool: 240 } as Blow & { cool: number },
   /** 스킬2 (밀어차기): 검을 뒤로 내려 두고 발바닥으로 곧게 밀어 찬다. 르네의 기술 가운데 가장 빠르다. 피해는 작고, 맞은 상대를 push칸 밀어낸다 (1초에 speed칸).
    *  밀려가다 벽이나 상자나 다른 상대에 부딪히면 강인도를 crash만큼 더 깎고 hold틱 굳힌다. */
-  TRANS: { len: 30, hits: [6], chain: 19, lunge: 0.5, step: [2, 6], stop: 5, reach: 1.9, arc: 1.0, trail: [0, -1], el: "earth", dmg: [8], poise: [10], cool: 240, push: 3.5, speed: 13, crash: 24, hold: 34 } as Blow & { cool: number; push: number; speed: number; crash: number; hold: number },
+  TRANS: { len: 30, hits: [6], chain: 19, lunge: 0.5, step: [2, 6], stop: 5, reach: 1.9, arc: 1.0, trail: [0, -1], el: "earth", dmg: [8], poise: [10], cool: 240, push: 3.5, speed: 13, crash: 24, hold: 34, open: 150 } as Blow & { cool: number; push: number; speed: number; crash: number; hold: number; open: number },
   /** 무기 스킬 (대검 플랑베르주의 것): 검을 창처럼 옆구리에 끼고 돌진해 꿰뚫고, 그대로 치켜올린다. 속성은 든 사람의 것이다. 무기의 것이라 균열을 쌓지 않는다. */
   LANCE: { len: 48, hits: [18, 26], chain: 36, lunge: 4.2, step: [10, 18], stop: 6, reach: 2.6, arc: 0.8, trail: [16, 31], dmg: [24, 30], poise: [18, 22], cool: 360 } as Blow & { cool: number },
   /** 버스트: 떠올라 검을 아래로 돌려 쥐고 떨어져 땅에 자루까지 박는다. 바위가 세 번 솟고, 검을 뽑아 올리며 크게 터진다. */
@@ -187,7 +190,8 @@ export const BODY = 0.2, BUFFER = 8, WALK_OUT = 3;
 /** 균열 (르네): 르네의 묵직한 타격과 스킬이 상대에게 쌓는다. max까지 쌓이고 life틱 동안 더 쌓이지 않으면 사라진다.
  *  쌓인 하나마다 강인도가 per만큼 더 깎인다 (누가 때려도). 흐트러지는 순간 모두 터져 하나에 세기 burst의 흙 피해를 주고, 흐트러진 시간이 stay틱씩 는다.
  *  르네의 버스트는 마지막에 남은 균열을 모두 터뜨려 하나에 pop만큼 더 아프다. */
-export const CRACK = { max: 5, per: 0.12, burst: 12, stay: 24, life: 360, pop: 0.15 };
+/** gain: 균열이 버스트의 게이지를 채운다. 하나 쌓일 때 stack, 하나 터질 때 pop. */
+export const CRACK = { max: 5, per: 0.12, burst: 56, stay: 24, life: 360, pop: 0.15, gain: { stack: 4, pop: 5 } };
 /** 교대: 다시 교대하기까지의 틱, 흐트러뜨린 뒤 교대하면 연계 스킬이 나가는 틱, 들어온 직후 맞지 않는 틱. */
 /** 프리마의 연계 스킬 (코니웅크티오): 낮게 달려들어 사선으로 내리긋고, 곧바로 가로로 되그어 두 줄을 엇갈리게 잇는다. */
 /** 첫 줄은 나간 동료의 속성으로, 둘째 줄은 프리마의 검에 깃든 속성(없으면 에테르)으로 벤다. 두 속성이 다르면 맞은 자리에 두 속성의 속성흔이 반드시 하나씩 남고,
