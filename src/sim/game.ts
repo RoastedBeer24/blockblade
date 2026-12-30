@@ -3,10 +3,10 @@
 // 화면과 떼어 둔 순수 로직이다. 한 틱씩 돌리고, 그 틱에 일어난 일을 돌려준다.
 // 답답하지 않게: 지금 할 수 없는 조작은 잠깐 기억했다가 할 수 있게 되면 하고, 대시는 거의 모든 동작을 끊고 나간다.
 
-import { BLOCKS, BOUNDS, EMITTERS, ENTER, EXIT } from "./arena";
+import { BLOCKS, BOUNDS, EMITTERS, ENTER, EXIT, TERMINAL_STAND } from "./arena";
 import { ARRIVE, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, type Door } from "./district";
 import { armCap, BOOST, RBOOST, damage, foeStats, heroStats, MAX_LEVEL, STAGES, unlocked, xpFor, xpNeed } from "./growth";
-import { PACK, SORTS, type FoeSort, CHAIN, AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COAGULA, BURST, COUNTER, CRACK, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FOE, HERO, JUMP, KITS, LOCK, MELT, MOVE, PARRY, PLUNGE, RENE, SOLVE, SWAP, TRACE, TRANS, WALK_OUT, type Blow } from "./rules";
+import { PACK, SORTS, type FoeSort, CHAIN, AIM, ARMED, BODY, BUFF, BUFFER, CLOSE, COAGULA, BURST, COUNTER, CRACK, DASH, DAWN, DAY_MINUTES, EMIT, STEP_UP, TURNBACK, FOE, HERO, JUMP, KITS, LOCK, MELT, MOVE, PARRY, PLUNGE, RENE, SOLVE, SWAP, TRACE, TRANS, WALK_OUT, type Blow, TRIAL } from "./rules";
 /** 주인공의 키. 이보다 높이 뜬 덩어리 밑으로는 지나간다. */
 const TALL = 1;
 import { DT, TICK_HZ, type Dummy, type Element, type Event, type Fighter, type Foe, type Input, type Kept, type Move, type Who, type World, type Zone } from "./types";
@@ -27,7 +27,7 @@ export const blowOf = (h: Fighter): Blow => {
 export const targets = (w: World): (Dummy | Foe)[] => (w.zone === "hall" ? [...w.dummies, ...w.foes] : NONE);
 const NONE: (Dummy | Foe)[] = [];
 /** 훈련장의 문 (나가는 문 하나). */
-const HALL_DOORS: Door[] = [{ id: "exit", name: "본부 지구", x: EXIT.x, z: EXIT.z, r: 1.6, to: "district" }];
+const HALL_DOORS: Door[] = [{ id: "exit", name: "본부 지구", x: EXIT.x, z: EXIT.z, r: 1.6, to: "district" }, { id: "trial", name: "훈련 과제", x: TERMINAL_STAND.x, z: TERMINAL_STAND.z, r: 1.3, to: null, act: "trial" }];
 /** 가까이 선 문. 없으면 null. */
 export function doorNear(w: World): Door | null {
   const h = w.hero;
@@ -41,7 +41,7 @@ export function doorNear(w: World): Door | null {
 /** 다른 곳으로 넘어간다. 벽과 덩어리와 문이 그곳의 것으로 바뀌고, 싸우던 것은 모두 걷힌다. */
 export function travel(w: World, zone: Zone, out: Event[] = []): Event[] {
   const h = w.hero, at = zone === "hall" ? ENTER : ARRIVE;
-  Object.assign(w, { zone, bounds: { ...(zone === "hall" ? BOUNDS : DISTRICT_BOUNDS) }, blocks: zone === "hall" ? BLOCKS : DISTRICT_BLOCKS, doors: zone === "hall" ? HALL_DOORS : DISTRICT_DOORS, peace: zone !== "hall", lock: -1, stop: 0, shard: null, traces: [], bolts: [], warned: 0 });
+  Object.assign(w, { zone, bounds: { ...(zone === "hall" ? BOUNDS : DISTRICT_BOUNDS) }, blocks: zone === "hall" ? BLOCKS : DISTRICT_BLOCKS, doors: zone === "hall" ? HALL_DOORS : DISTRICT_DOORS, peace: zone !== "hall", lock: -1, stop: 0, shard: null, traces: [], bolts: [], trial: null, warned: 0 });
   if (h.armed > 0) out.push({ kind: "sheathe" });
   Object.assign(h, { x: at.x, z: at.z, yaw: at.yaw, y: 0, vy: 0, air: false, speed: 0, mode: "free", t: 0, combo: 0, queued: false, armed: 0, counter: 0, rushOk: 0, landed: -1, safe: 30 });
   for (const k of Object.keys(h.buf) as (keyof Fighter["buf"])[]) h.buf[k] = 0;
@@ -79,6 +79,7 @@ export function createWorld(): World {
     shard: null,
     traces: [],
     bolts: [],
+    trial: null,
     emitters: EMITTERS.map((e, k) => ({ ...e, t: 40 + k * 50 })),
     traceGap: { fire: 0, water: 0, air: 0, earth: 0, ether: 0 },
     seed: 20260101,
@@ -600,9 +601,10 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
   f.t++;
   if (f.mode === "idle") {
     // (여럿이 한꺼번에 깨어나도 덤비는 때가 겹치지 않게, 차례마다 쉬는 시간을 달리 준다)
-    if (up && dist < FOE.sight) Object.assign(f, { mode: "chase", t: 0, rest: 24 + k * 20 });
+    // 훈련 과제에서는 멀리 있어도 깨어난다 (진 뒤에는 가만히 있는다)
+    if (up && (w.trial ? w.trial.state === "run" : dist < FOE.sight)) Object.assign(f, { mode: "chase", t: 0, rest: 24 + k * 20 });
   } else if (f.mode === "chase") {
-    if (!up || dist > FOE.sight * 1.8) return void Object.assign(f, { mode: "idle", t: 0 });
+    if (!up || (w.trial ? w.trial.state === "lost" : dist > FOE.sight * 1.8)) return void Object.assign(f, { mode: "idle", t: 0 });
     face(7);
     const [fx, fz] = facing(f.yaw), speed = SORTS[f.sort].speed;
     // 한 번에 한 대만 덤빈다: 차례가 아닌 기계는 조금 떨어져서 둘레를 돌며 기다린다
@@ -659,7 +661,8 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     if (f.t >= FOE.broken + f.hold) (Object.assign(f, { mode: "chase", t: 0, rest: 30, poise: SORTS[f.sort].poise, calm: 0, hold: 0 }), out.push({ kind: "recovered", foe: k }));
   } else if (f.mode === "down") {
     // 쓰러진 기계는 제자리로 돌아가 다시 켜진다
-    if (f.t >= FOE.down) (Object.assign(f, { mode: "rise", t: 0, hp: foeHp(f), x: f.homeX, z: f.homeZ, slide: 0 }), out.push({ kind: "foeRise", foe: k }));
+    // (훈련 과제에서는 다시 켜지지 않는다)
+    if (f.t >= FOE.down && !w.trial) (Object.assign(f, { mode: "rise", t: 0, hp: foeHp(f), x: f.homeX, z: f.homeZ, slide: 0 }), out.push({ kind: "foeRise", foe: k }));
   } else if (f.t >= FOE.rise) Object.assign(f, { mode: "idle", t: 0 });
 }
 /** 두 자리 사이를 상자나 기둥이 가리지 않는가 (탄이 지나갈 수 있는가). */
@@ -744,7 +747,59 @@ function fall(w: World, h: Fighter, held: boolean): boolean {
   return true;
 }
 
+/** 훈련 과제를 시작한다: 팀의 체력을 채우고, 첫 차례의 기계를 세운다. */
+export function startTrial(w: World, out: Event[] = []): Event[] {
+  if (w.zone !== "hall") return out;
+  w.hero.hp = heroStats(w).hp;
+  for (const who of Object.keys(w.bench) as Who[]) w.bench[who]!.hp = heroStats(w, who).hp;
+  w.trial = { wave: 0, state: "run", t: 0, gap: 0, taken: 0, parries: 0, dodges: 0, chains: 0, best: 0, downs: 0 };
+  wave(w, out);
+  out.push({ kind: "trial", state: "start", wave: 0 });
+  return out;
+}
+/** 훈련 과제를 그만둔다 (끝난 뒤에 닫는 것도 이것이다). 기계를 다시 세우는 것은 부른 쪽이 한다. */
+export function stopTrial(w: World, out: Event[] = []): Event[] {
+  if (!w.trial) return out;
+  out.push({ kind: "trial", state: "stop", wave: w.trial.wave });
+  w.trial = null;
+  return out;
+}
+/** 지금 차례의 기계를 세운다. 켜지는 동작부터 시작한다. */
+function wave(w: World, out: Event[]): void {
+  setFoes(w, TRIAL.waves[w.trial!.wave]);
+  for (const f of w.foes) Object.assign(f, { mode: "rise", t: 0 });
+  out.push({ kind: "foes" });
+}
+/** 훈련 과제의 한 틱: 이번 틱에 일어난 일로 기록을 세고, 차례가 끝났는지 본다. */
+function stepTrial(w: World, out: Event[]): void {
+  const t = w.trial!;
+  if (t.state === "won" || t.state === "lost") return;
+  t.t++;
+  for (const e of out) {
+    if (e.kind === "hurt") t.taken += e.dmg;
+    else if (e.kind === "parried") t.parries++;
+    else if (e.kind === "dodged") t.dodges++;
+    else if (e.kind === "swap" && e.chain) t.chains++;
+    else if (e.kind === "foeDown") t.downs++;
+    else if ((e.kind === "hit" && e.foe) || e.kind === "shatter" || e.kind === "boltHit") t.best = Math.max(t.best, e.dmg);
+  }
+  if (out.some((e) => e.kind === "down")) return void ((t.state = "lost"), out.push({ kind: "trial", state: "lost", wave: t.wave }));
+  if (t.state === "run" && w.foes.every((f) => f.hp === 0)) {
+    if (t.wave === TRIAL.waves.length - 1) ((t.state = "won"), out.push({ kind: "trial", state: "won", wave: t.wave }));
+    else ((t.state = "gap"), (t.gap = TRIAL.gap), out.push({ kind: "trial", state: "clear", wave: t.wave }));
+  } else if (t.state === "gap" && --t.gap <= 0) {
+    t.wave++;
+    t.state = "run";
+    wave(w, out);
+    out.push({ kind: "trial", state: "wave", wave: t.wave });
+  }
+}
 export function step(w: World, i: Input): Event[] {
+  const out = advance(w, i);
+  if (w.trial) stepTrial(w, out);
+  return out;
+}
+function advance(w: World, i: Input): Event[] {
   const out: Event[] = [], h = w.hero, buf = h.buf;
   w.tick++;
   w.clock = (w.clock + 24 / (DAY_MINUTES * 60 * TICK_HZ)) % 24;
@@ -755,6 +810,8 @@ export function step(w: World, i: Input): Event[] {
   if (i.use && h.mode === "free" && !h.air && w.stop === 0) {
     const q = doorNear(w);
     if (q?.to) return travel(w, q.to, out);
+    // 훈련 과제의 단말: 쓰면 시작하고, 하는 중에 쓰면 그만둔다
+    if (q?.act === "trial") return w.trial ? stopTrial(w, out) : startTrial(w, out);
     if (q) out.push({ kind: "closed", name: q.name, note: q.note ?? "아직 들어갈 수 없다" });
   }
   for (const d of w.dummies) if (d.flinch > 0) d.flinch--;

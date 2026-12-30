@@ -37,6 +37,32 @@ canvas.ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 #tally span { font-size: 0.8125em; color: var(--dim); }
 #tally b { font-size: 1.125em; color: var(--gold); }
 #hud:not(.peace) #mapbox, #hud.peace #tally { display: none; }
+/* 훈련 과제의 진행: 명중의 수 아래에 뜬다 */
+#trial { display: none; padding: 0.5em 0.85em 0.55em; min-width: 9.5em; border-color: var(--gold); }
+#trial.on { display: block; }
+#trial header { font-size: 0.75em; letter-spacing: 0.2em; color: var(--gold); margin-bottom: 0.25em; }
+#trial div { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; }
+#trial b { font-size: 1.125em; }
+#trial .time { font-size: 1.125em; font-variant-numeric: tabular-nums; color: var(--gold); }
+#trial footer { font-size: 0.8125em; color: var(--dim); margin-top: 0.15em; }
+#hud.peace #trial { display: none; }
+/* 훈련 과제의 결과 */
+#result { position: fixed; inset: 0; z-index: 6; display: none; align-items: center; justify-content: center; background: #05080e9c; font-size: calc(16px * var(--s, 1)); }
+#result.on { display: flex; }
+#result .card { width: 25em; padding: 1.6em 1.8em 1.4em; background: var(--plate); border: 1px solid var(--line); border-top: 0.2em solid var(--gold); border-radius: 0.375em; box-shadow: 0 0 0 1px #05080e, 0 0.6em 2em #000000a0; }
+#result.lost .card { border-top-color: #e0566a; }
+#result small { display: block; font-size: 0.75em; letter-spacing: 0.3em; color: var(--gold); }
+#result.lost small { color: #e0566a; }
+#result h2 { margin: 0.15em 0 0.1em; font-size: 1.75em; font-weight: 800; letter-spacing: 0.06em; }
+#result p { margin: 0 0 1em; font-size: 0.875em; color: var(--dim); }
+#result dl { display: grid; grid-template-columns: 1fr auto; gap: 0.5em 1em; margin: 0 0 1.3em; padding: 0.9em 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+#result dt { color: var(--dim); }
+#result dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+#result dd.big { font-size: 1.25em; color: var(--gold); }
+#result .row { display: flex; gap: 0.6em; justify-content: flex-end; }
+#result button { font: inherit; font-weight: 700; padding: 0.5em 1.1em; color: #e8ecf2; background: #1a2233; border: 1px solid var(--line); border-radius: 0.3em; cursor: pointer; }
+#result button.main { color: #05080e; background: var(--gold); border-color: var(--gold); }
+#result button kbd { margin-left: 0.5em; font: inherit; font-size: 0.8125em; font-weight: 400; opacity: 0.7; }
 
 /* ---- 위 가운데: 고정한 표적 */
 #target { position: absolute; top: 1.25em; left: 50%; width: 27em; margin-left: -13.5em; padding: 0.55em 0.8em 0.6em; box-sizing: border-box; display: none; }

@@ -12,7 +12,7 @@ import { addLights, buildStage, emblem } from "./render/stage";
 import { ELEMENTS } from "./render/elements";
 import { FoeActor } from "./render/foe";
 import { AimLines, BoltTrails } from "./render/shots";
-import { ascend, ascendArm, createWorld, facing, fatalTarget, setArmLevel, setFoeLevel, setFoes, setLevel, standing, step, targets, turn, yawOf, doorNear, travel } from "./sim/game";
+import { ascend, ascendArm, createWorld, facing, fatalTarget, setArmLevel, setFoeLevel, setFoes, setLevel, standing, startTrial, step, stopTrial, targets, turn, yawOf, doorNear, travel } from "./sim/game";
 import { mountTouch, type Pad } from "./touch";
 import { Hud, icon, type Tone } from "./hud";
 import { CAST, rowsOf, tagsOf } from "./skills";
@@ -21,7 +21,7 @@ import { buildDistrict, type District } from "./render/district";
 import { Sky } from "./render/sky";
 import { BUILDINGS, COVERS, DD, DW, GATE, HX, HZ, LOTS, PAVED, placeAt, PLAZA } from "./sim/district";
 import { ARM_STAGES, armAtk, armCap, BOOST, foeStats, heroStats, MAX_LEVEL, STAGES, UNLOCK, unlocked, xpNeed } from "./sim/growth";
-import { BURST, COAGULA, CRACK, DASH, FOE, KITS, LOCK, RENE, SOLVE, SORTS, SWAP, TRACE, type FoeSort } from "./sim/rules";
+import { BURST, COAGULA, CRACK, DASH, FOE, KITS, LOCK, RENE, SOLVE, SORTS, SWAP, TRACE, TRIAL, type FoeSort } from "./sim/rules";
 import { DT, NO_INPUT, type Element, type Event, type Input, type Trace, type Who } from "./sim/types";
 
 /** 모델의 이름. 프리마는 두 모습(리피르, 리프) 가운데 고른 것으로 나온다. */
@@ -281,6 +281,7 @@ if (!shot) {
     if (e.code === "Tab") (e.preventDefault(), hud.toggleHelp(false), toggleGrow());
     if (e.code === "KeyH" || e.code === "F1") (e.preventDefault(), hud.toggleHelp());
     if (e.code === "Escape") hud.toggleHelp(false);
+    if (e.code === "Enter") closeResult(false);
     if (e.code === "KeyC" && hero) pick(kind === "lifir" ? "lif" : "lifir");
     // 교대: 숫자 글쇠 1~4가 팀의 그 자리를 부른다
     const digit = /^(Digit|Numpad)([1-4])$/.exec(e.code);
@@ -343,7 +344,35 @@ async function raiseFoes(): Promise<void> {
     foes.push(a);
   });
 }
-const repack = (): void => { setFoes(world, packSorts()); void raiseFoes(); paintGrow(); };
+/** 자유 연습의 기계를 다시 세운다. 훈련 과제를 하는 중이었으면 그만둔다 (그만두면서 이것이 다시 불린다). */
+const repack = (): void => {
+  if (world.trial) return void onEvents(stopTrial(world));
+  setFoes(world, packSorts());
+  void raiseFoes();
+  paintGrow();
+};
+const resultEl = document.getElementById("result")!;
+/** 훈련 과제가 끝났다: 기록을 적어 보인다. */
+function showResult(won: boolean): void {
+  const t = world.trial!, sec = t.t * DT, n = (v: number) => Math.round(v).toLocaleString("en-US"), all = TRIAL.waves.flat().length;
+  resultEl.classList.toggle("lost", !won);
+  resultEl.querySelector("h2")!.textContent = won ? "과제 완료" : "과제 실패";
+  resultEl.querySelector("p")!.textContent = won ? `세 차례의 기계 ${all}대를 모두 쓰러뜨렸다.` : `차례 ${t.wave + 1} / ${TRIAL.waves.length}에서 쓰러졌다.`;
+  resultEl.querySelector("dl")!.innerHTML = ([["걸린 시간", `${Math.floor(sec / 60)}:${(sec % 60).toFixed(1).padStart(4, "0")}`, true], ["쓰러뜨린 기계", `${t.downs} / ${all}`], ["받은 피해", n(t.taken)], ["받아치기", `${t.parries}번`], ["대시로 흘리기", `${t.dodges}번`], ["연계 스킬", `${t.chains}번`], ["가장 큰 한 방", n(t.best)]] as [string, string, boolean?][]).map(([k, v, big]) => `<dt>${k}</dt><dd${big ? ' class="big"' : ""}>${v}</dd>`).join("");
+  resultEl.classList.add("on");
+  document.exitPointerLock?.();
+}
+/** 결과를 닫는다. again이면 곧바로 다시 시작한다. */
+function closeResult(again: boolean): void {
+  if (!resultEl.classList.contains("on")) return;
+  resultEl.classList.remove("on");
+  onEvents(stopTrial(world));
+  if (again) onEvents(startTrial(world));
+}
+resultEl.addEventListener("click", (e) => {
+  const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+  if (act) closeResult(act === "again");
+});
 const feet = () => new THREE.Vector3(world.hero.x, world.hero.y + 0.02, world.hero.z);
 /** 버스트를 모으는 동안 검에 붙어 있는 이펙트를 거두는 손잡이, 에테르의 색. */
 let gather: (() => void) | null = null;
@@ -585,6 +614,15 @@ function onEvents(events: Event[]): void {
     } else if (e.kind === "closed") toast(`${e.name} · ${e.note}`, "info");
     else if (e.kind === "turnback") toast("허가 없이 지구를 벗어날 수 없다", "info");
     else if (e.kind === "foeDown") toast(`${FOE_NAME[world.foes[e.foe]?.sort ?? "sword"]} 정지`);
+    else if (e.kind === "foes") void raiseFoes();
+    else if (e.kind === "trial") {
+      const of = TRIAL.waves.length, names = (n: number) => TRIAL.waves[n].map((q) => FOE_NAME[q]).join(" · ");
+      if (e.state === "start" || e.state === "wave") hud.banner(`차례 ${e.wave + 1} / ${of}`, names(e.wave));
+      else if (e.state === "clear") toast(`차례 ${e.wave + 1} 완료`, "good");
+      else if (e.state === "won" || e.state === "lost") showResult(e.state === "won");
+      // 그만뒀다 (결과를 닫은 것도): 자유 연습의 기계로 돌아간다
+      else (resultEl.classList.remove("on"), repack());
+    }
     else if (e.kind === "shot") {
       // 쐈다: 포구에서 불똥이 튄다
       fx.spawn("impacts/hit-spark", new THREE.Vector3(e.x, BOLT_Y, e.z), { seed: world.tick, scale: 0.6 });
@@ -844,8 +882,8 @@ function draw(dt: number, alpha: number): void {
   }
   renderer.render(scene, chase.camera);
   // 문 앞에 서면 들어가는 법을 알린다
-  const door = world.hero.mode === "free" && !world.hero.air ? doorNear(world) : null, hint = !door ? "" : door.to ? `${door.name}${door.to === "hall" ? "의 훈련장으로 들어간다" : "로 나간다"}` : `${door.name} · ${door.note ?? "들어갈 수 없다"}`;
-  pad?.door(hint ? (door!.to ? "들어가기" : "살펴보기") : "");
+  const door = world.hero.mode === "free" && !world.hero.air ? doorNear(world) : null, hint = !door ? "" : door.act === "trial" ? (world.trial ? "훈련 과제를 그만둔다" : "훈련 과제를 시작한다") : door.to ? `${door.name}${door.to === "hall" ? "의 훈련장으로 들어간다" : "로 나간다"}` : `${door.name} · ${door.note ?? "들어갈 수 없다"}`;
+  pad?.door(hint ? (door!.act ? (world.trial ? "그만두기" : "시작하기") : door!.to ? "들어가기" : "살펴보기") : "");
   if (outdoor) paintMap();
   // 화면 위의 표시에 지금의 상태를 넘긴다
   const me = heroStats(world), g = world.grow, hb = world.hero.buffs, on = (Object.keys(hb) as Element[]).filter((el) => hb[el] > 0), who = world.hero.who, kit = KITS[who], cast = CAST[who];
@@ -881,7 +919,8 @@ function draw(dt: number, alpha: number): void {
     weapon: who === "prima" ? { left: world.hero.cool3 * DT, of: SOLVE.cool * DT, out: world.shard ? world.shard.life / SOLVE.stay : -1, name: world.shard ? "코아굴라" : "솔베" } : { left: world.hero.cool3 * DT, of: RENE.LANCE.cool * DT, out: -1, name: cast.armSkill },
     counter: world.hero.counter > 0,
     fatal: fatal !== null,
-    door: hint ? { text: hint, open: !!door!.to } : null,
+    door: hint ? { text: hint, open: !!door!.to || !!door!.act } : null,
+    trial: world.trial && world.trial.state !== "won" && world.trial.state !== "lost" ? { wave: world.trial.wave + 1, of: TRIAL.waves.length, time: world.trial.t * DT, left: world.foes.filter((f) => f.hp > 0).length, gap: world.trial.state === "gap" } : null,
     target: !aimed ? null : aimFoe ? { name: FOE_NAME[aimFoe.sort], level: aimFoe.level, hp: aimFoe.hp, hpMax: foeStats(aimFoe.level).hp * SORTS[aimFoe.sort].hp, poise: aimFoe.mode === "broken" ? 1 - aimFoe.t / (FOE.broken + aimFoe.hold) : aimFoe.poise / SORTS[aimFoe.sort].poise, broken: aimFoe.mode === "broken", stun: aimFoe.mode === "stun", melt: aimFoe.melt * DT, crack: aimFoe.crack, note: "" } : { name: "허수아비", level: 0, hp: 0, hpMax: 0, poise: 0, broken: false, stun: false, melt: 0, crack: 0, note: `맞은 횟수 ${(aimed as { hits?: number }).hits ?? 0}` },
     hits,
   }, performance.now() / 1000);
@@ -1009,6 +1048,8 @@ if (shot) {
       panel: toggleGrow,
       // 기계의 짜임을 바꾼다 (장면마다 필요한 만큼)
       foes: async (sorts: FoeSort[]) => { setFoes(world, sorts); await raiseFoes(); },
+      // 훈련 과제를 시작한다 (몸이 다 설 때까지 기다린다)
+      trial: async () => { onEvents(startTrial(world)); await raiseFoes(); },
       help: () => hud.toggleHelp(),
       detail: (on: boolean) => ((detail.kept = on), paintDetail()),
       tab: (name: string) => growEl.querySelector<HTMLElement>(`[data-tab="${name}"]`)?.click(),

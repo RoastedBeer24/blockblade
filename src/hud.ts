@@ -48,6 +48,8 @@ export interface HudState {
   counter: boolean;
   fatal: boolean;
   door: { text: string; open: boolean } | null;
+  /** 훈련 과제를 하는 중이면: 몇 번째 차례인가(1부터)와 모두 몇 차례인가, 흐른 시간(초), 남은 기계의 수, 다음 차례를 기다리는 중인가. */
+  trial: null | { wave: number; of: number; time: number; left: number; gap: boolean };
   target: null | { name: string; level: number; hp: number; hpMax: number; poise: number; broken: boolean; stun: boolean; melt: number; crack: number; note: string };
   hits: number;
 }
@@ -105,6 +107,7 @@ export class Hud {
       <div id="side">
         <div id="mapbox" class="plate"><header><span>본부 지구</span><em>N ▲</em></header><canvas id="map"></canvas><footer><i class="me"></i>나 <i class="go"></i>들어갈 수 있는 곳</footer></div>
         <div id="tally" class="plate"><span>명중</span><b>0</b></div>
+        <div id="trial" class="plate"><header>훈련 과제</header><div><b></b><span class="time"></span></div><footer></footer></div>
       </div>
       <div id="target" class="plate">
         <div class="row"><b class="tname"></b><span class="tlv"></span><span class="chips"></span></div>
@@ -339,6 +342,16 @@ export class Hud {
       this.shown.prompts = html;
       pr.innerHTML = html;
       for (const cv of pr.querySelectorAll<HTMLCanvasElement>("canvas")) this.ico(cv, cv.dataset.ico!);
+    }
+
+    // ---- 훈련 과제의 진행
+    const tr = this.q("#trial");
+    tr.classList.toggle("on", !!s.trial);
+    if (s.trial) {
+      const m = Math.floor(s.trial.time / 60), sec = Math.floor(s.trial.time % 60);
+      text(tr.querySelector("b")!, `차례 ${s.trial.wave} / ${s.trial.of}`);
+      text(tr.querySelector(".time")!, `${m}:${String(sec).padStart(2, "0")}`);
+      text(tr.querySelector("footer")!, s.trial.gap ? "다음 차례가 온다" : `남은 기계 ${s.trial.left}`);
     }
 
     // ---- 고정한 표적

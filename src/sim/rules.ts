@@ -165,6 +165,8 @@ export const SORTS: Record<FoeSort, { name: string; poise: number; speed: number
     shot: { keep: [5.2, 7.6], lock: 6, speed: 13, life: 60, r: 0.3, back: 2.5, wear: 60, rest: [56, 86] },
   },
 };
+/** 훈련 과제: 차례마다 나오는 기계의 짜임, 차례 사이에 쉬는 틱. 기계는 다시 켜지지 않고, 차례 사이에 체력은 차지 않는다. 쓰러지면 진다. */
+export const TRIAL = { waves: [["sword", "sword"], ["sword", "shield", "gun"], ["sword", "sword", "shield", "gun"]] as FoeSort[][], gap: 75 };
 /** 여러 대가 있을 때: 한 번에 한 대만 덤빈다. 기다리는 기계는 wait칸 더 떨어져서 둘레를 돈다 (1초에 strafe칸). 서로 gap칸보다 가까이 붙지 않는다.
  *  spots는 훈련장에서 기계가 서는 자리다. */
 export const PACK = { wait: 1.4, strafe: 0.7, gap: 0.2, spots: [[7.5, -2], [9.8, 1.0], [7.0, -5.4], [10.6, -3.4]] as [number, number][] };

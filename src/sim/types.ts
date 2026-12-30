@@ -137,6 +137,9 @@ export interface Dummy {
 }
 /** 훈련 기계: 다가와서 휘두른다. wake는 깨어나기 전, chase는 다가서는 중, attack은 휘두르는 중(준비 포함), hurt는 맞고 휘청, stun은 받아치기에 당해 멈춤, broken은 강인도가 다해 흐트러짐, down은 쓰러짐, rise는 다시 켜지는 중. */
 export type FoeMode = "idle" | "chase" | "attack" | "hurt" | "stun" | "broken" | "down" | "rise";
+/** 훈련 과제의 진행과 기록: 몇 번째 차례인가(0부터), 지금의 상태(run 싸우는 중, gap 다음 차례를 기다리는 중, won 다 쓰러뜨렸다, lost 쓰러졌다),
+ *  흐른 틱, 다음 차례까지 남은 틱, 받은 피해, 받아친 수, 흘린 수, 연계 스킬의 수, 가장 큰 한 방, 쓰러뜨린 기계의 수. */
+export interface Trial { wave: number; state: "run" | "gap" | "won" | "lost"; t: number; gap: number; taken: number; parries: number; dodges: number; chains: number; best: number; downs: number }
 /** 사격 기계가 쏜 탄: 자리, 날아가는 방향(길이 1), 빠르기, 남은 틱, 쏜 기계의 차례와 레벨, 세기.
  *  back이면 받아쳐져 되돌아가는 중이다 (기계가 맞는다). past면 주인공이 이미 흘려 보냈다. */
 export interface Bolt { x: number; z: number; dx: number; dz: number; speed: number; left: number; foe: number; level: number; dmg: number; back: boolean; past: boolean }
@@ -196,6 +199,9 @@ export type Event =
   | { kind: "shot"; foe: number; x: number; z: number; yaw: number }
   | { kind: "boltEnd"; x: number; z: number; hit: boolean; back: boolean }
   | { kind: "boltHit"; foe: number; dmg: number; x: number; z: number }
+  /** 훈련 과제: 시작했다, 한 차례를 끝냈다, 다음 차례가 나왔다, 이겼다, 졌다, 그만뒀다. foes는 기계의 짜임이 바뀌었다는 알림이다 (화면이 몸을 다시 세운다). */
+  | { kind: "trial"; state: "start" | "clear" | "wave" | "won" | "lost" | "stop"; wave: number }
+  | { kind: "foes" }
   /** move는 어느 공격인가 (내려찍기는 plunge), n은 그 공격의 몇 번째 타격인가, heavy는 묵직한 타격인가, last는 그 공격의 마지막 타격인가. */
   | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number; el: Element | null }
   /** 속성흔이 남았다, 흡수했다. 용해가 걸렸다, 용해의 불 피해가 들어갔다. */
@@ -268,6 +274,8 @@ export interface World {
   foes: Foe[];
   /** 날아가고 있는 탄. */
   bolts: Bolt[];
+  /** 하고 있는 훈련 과제. 없으면 null (자유 연습). */
+  trial: Trial | null;
   /** 주인공의 성장: 레벨, 다음 레벨까지 쌓은 경험치, 승급의 단계 (0이 니그레도). */
   grow: { level: number; xp: number; stage: number };
   /** 든 무기의 성장: 레벨과 승급의 단계. 승급은 최대 레벨만 올린다. */

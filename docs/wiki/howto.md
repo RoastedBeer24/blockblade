@@ -72,6 +72,8 @@
 - 기계의 종류는 `rules.ts`의 `SORTS`(검 `sword`, 방패 `shield`: 강인도, 빠르기, 체력의 배수, 막는 정도, 공격 둘)이고, 여럿이 설 자리와 기다리는 거리는 `PACK`이다. `setFoes(world, ["sword", "sword", "shield"])`로 짠다 (`createWorld()`는 검 한 대다. 시험과 찍는 장면이 그 기준이다).
   화면은 `main.ts`의 `raiseFoes()`가 규칙의 기계에 맞춰 몸과 체력 띠를 다시 세운다. 찍을 때는 장면에 `pack: ["sword", "shield"]`를 적거나 `__game.foes([...])`를 부른다. `node tools/play.mjs pack`(여럿), `shield-`(방패 기계), 장면에 `hud: true`를 적으면 이어 찍는 장면에도 체력 띠와 쐐기가 남는다.
   방패 기계의 동작(`shieldbot.ts`)도 `SORTS.shield`의 값을 읽는다. 바꾸면 `npm run model -- shieldbot`.
+- 훈련 과제의 차례는 `rules.ts`의 `TRIAL.waves`다. 규칙은 `game.ts`의 `startTrial`, `stopTrial`, `stepTrial`(기록을 세고 차례를 넘긴다)이고, 진행은 `world.trial`에 있다. 단말의 자리는 `arena.ts`의 `TERMINAL`이고 문처럼 `HALL_DOORS`에 들어 있다 (`act: "trial"`).
+  화면은 `main.ts`의 `showResult`, `closeResult`와 `hud.ts`의 `#trial`이다. 찍을 때는 `__game.trial()`로 시작한다 (`node tools/play.mjs trial-`).
 - 사격 기계는 `SORTS.gun`이다 (`shot`: 지키는 거리, 방향이 굳는 때, 탄의 빠르기와 수명, 되돌아간 탄의 피해와 강인도). 탄은 `world.bolts`에 있고 `game.ts`의 `stepBolts`가 옮긴다. 화면은 `src/render/shots.ts`(조준선의 띠와 탄의 궤적), 탄의 알은 `src/art/fx/bolt.ts`, 조준선의 무늬는 `aim-line.ts`다. `node tools/play.mjs gun-`으로 찍는다. 동작(`gunbot.ts`)을 바꾸면 `npm run model -- gunbot`.
 - 훈련 기계의 숫자(체력, 공격의 준비와 신호와 닿는 틱)는 `rules.ts`의 `FOE`에 있다. 동작(`sparbot.ts`)이 그 값을 읽으므로 바꾸면 `npm run model -- sparbot`으로 다시 뽑는다.
 - 스킬2와 버스트의 숫자는 `rules.ts`의 `TRANS`, `BURST`다. 참격의 파동은 `src/render/wave.ts`(세계에 놓이는 띠), 솟구치는 빛기둥은 `src/art/fx/erupt.ts`다. `npm run play -- trans`, `burst`, `down`, `camera`로 찍는다.

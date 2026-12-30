@@ -2,7 +2,7 @@
 // 실내 28×22칸, 벽 높이 4.6칸. 뒷벽에 기구의 깃발, 벽을 따라 하늘색 표시등, 구석에 훈련용 물건.
 
 import * as THREE from "three";
-import { CRATES, D, EMITTERS, EXIT, RACK, W } from "../sim/arena";
+import { CRATES, D, EMITTERS, EXIT, RACK, TERMINAL, W } from "../sim/arena";
 import { ELEMENTS } from "./elements";
 
 const PPU = 32;
@@ -224,6 +224,32 @@ export function buildStage(): THREE.Group {
     const gem = box(0.2, 0.2, 0.2, tone, e.x, 1.36, e.z, false);
     gem.rotation.set(Math.PI / 4, 0, Math.PI / 4);
   }
+  // 훈련 과제의 단말: 쇠 기둥 위에 비스듬히 누운 조작판. 화면이 금빛으로 빛나고, 앞쪽 바닥에 설 자리가 그려져 있다
+  const term = new THREE.Group(), screen = new THREE.MeshBasicMaterial({ color: "#f2cf7a" }), lamp = new THREE.MeshBasicMaterial({ color: "#7fe7f7" });
+  term.position.set(TERMINAL.x, 0, TERMINAL.z);
+  // (규칙의 yaw 0은 -z를 본다. 화면이 그쪽을 보게 돌린다)
+  term.rotation.y = TERMINAL.yaw;
+  const part = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, tilt = 0, shadow = true) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.rotation.x = tilt;
+    m.castShadow = shadow;
+    m.receiveShadow = true;
+    term.add(m);
+  };
+  part(0.9, 0.14, 0.7, cap, 0, 0.07, 0);
+  part(0.5, 0.86, 0.36, pillar, 0, 0.57, 0.06);
+  part(0.2, 0.5, 0.1, cap, 0, 0.5, -0.14);
+  part(0.96, 0.1, 0.62, cap, 0, 1.06, -0.08, -0.5);
+  part(0.8, 0.03, 0.46, pillar, 0, 1.115, -0.1, -0.5, false);
+  part(0.7, 0.02, 0.36, screen, 0, 1.135, -0.105, -0.5, false);
+  for (const x of [-0.4, 0.4]) part(0.06, 0.34, 0.06, cap, x, 1.36, 0.2);
+  part(0.86, 0.06, 0.06, lamp, 0, 1.54, 0.2, 0, false);
+  const pad = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 4), new THREE.MeshBasicMaterial({ color: "#f2cf7a", transparent: true, opacity: 0.55 }));
+  pad.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+  pad.position.set(0, 0.02, -0.9);
+  term.add(pad);
+  stage.add(term);
   return stage;
 }
 

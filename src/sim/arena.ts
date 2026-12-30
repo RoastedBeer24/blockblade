@@ -29,12 +29,17 @@ export const EMITTERS: { x: number; z: number; el: "water" | "air" | "earth" }[]
 export const EXIT = { x: 0, z: D / 2 - 0.9 };
 export const ENTER = { x: 0, z: D / 2 - 3.2, yaw: 0 };
 
+/** 훈련 과제의 단말: 들어와서 오른쪽 앞에 선다. 화면이 훈련장 가운데를 본다. STAND는 그 앞에 서는 자리다. */
+export const TERMINAL = { x: 4.6, z: 8.9, yaw: 0.5 };
+export const TERMINAL_STAND = { x: TERMINAL.x - Math.sin(TERMINAL.yaw) * 0.9, z: TERMINAL.z - Math.cos(TERMINAL.yaw) * 0.9 };
+
 /** 지나갈 수 없는 덩어리: 가운데와 반쪽 크기, 윗면과 밑면의 높이. 윗면에는 올라설 수 있다. */
 export interface Block { x: number; z: number; hw: number; hd: number; top: number; base: number }
 export const BLOCKS: Block[] = [
   // 상자: 조금 돌아가 있으므로 반쪽 크기를 그만큼 넉넉히 잡는다. 쌓인 상자는 밑면이 떠 있다
   ...CRATES.map((c) => ({ x: c.x, z: c.z, hw: (c.size / 2) * (1 + Math.abs(Math.sin(c.turn)) * 0.35), hd: (c.size / 2) * (1 + Math.abs(Math.sin(c.turn)) * 0.35), top: c.y + c.size / 2, base: c.y - c.size / 2 })),
   { x: RACK.x, z: RACK.z, hw: 1.35, hd: 0.25, top: 1.5, base: 0 },
+  { x: TERMINAL.x, z: TERMINAL.z, hw: 0.45, hd: 0.4, top: 1.25, base: 0 },
   ...EMITTERS.map((e) => ({ x: e.x, z: e.z, hw: 0.3, hd: 0.3, top: 1.3, base: 0 })),
   // 긴 벽의 사이사이에 선 기둥. 덩어리를 벽 너머까지 길게 잡는다: 벽과 기둥 사이에 끼어 기둥 안으로 밀려 들어가지 않는다
   ...[-W / 6, W / 6].flatMap((x) => [-1, 1].map((s) => ({ x, z: s * (D / 2 + 1.7), hw: 0.37, hd: 2.37, top: 9, base: 0 }))),

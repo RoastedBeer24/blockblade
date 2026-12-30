@@ -261,7 +261,8 @@ for (let z = -HZ + 7; z <= HZ - 7; z += 8) for (const x of [-HX + 0.6, HX - 0.6]
 export const YARD_DUMMIES: Spot[] = [-35, -31.5, -28].map((x) => ({ x, z: YARD.z0 + 1.1, yaw: Math.PI, s: 1.15 }));
 
 /** 문: 다가가서 쓰면 다른 곳으로 넘어간다. to가 없으면 아직 들어갈 수 없는 문이다. */
-export interface Door { id: string; name: string; x: number; z: number; r: number; to: "hall" | "district" | null; note?: string }
+/** act가 있으면 넘어가는 문이 아니라 쓰는 물건이다 (훈련 과제의 단말). */
+export interface Door { id: string; name: string; x: number; z: number; r: number; to: "hall" | "district" | null; note?: string; act?: "trial" }
 export const DISTRICT_DOORS: Door[] = [
   ...BUILDINGS.map((b) => ({ id: b.id, name: b.name, ...doorSpot(b, 1.1), r: 1.6, to: b.id === "training" ? ("hall" as const) : null, note: b.style === "dorm" ? "배정받은 방이 없다" : b.style === "shop" ? "아직 문을 열지 않았다" : "출입 허가가 없다" })),
   { id: "gate", name: "관문", x: GATE.x, z: GATE.z - 2.6, r: 3.4, to: null, note: "허가 없이 지구를 벗어날 수 없다" },

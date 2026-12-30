@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ascend, ascendArm, createWorld, doorNear, foeHp, gainXp, setArmLevel, setFoeLevel, setFoes, setLevel, step, travel } from "../src/sim/game";
-import { ENTER, EXIT } from "../src/sim/arena";
+import { ascend, ascendArm, createWorld, doorNear, foeHp, gainXp, setArmLevel, setFoeLevel, setFoes, setLevel, startTrial, step, stopTrial, travel } from "../src/sim/game";
+import { ENTER, EXIT, TERMINAL_STAND } from "../src/sim/arena";
 import { ARRIVE, BENCHES, BUILDINGS, CROWN, CURB, DISTRICT_BLOCKS, DISTRICT_BOUNDS, DISTRICT_DOORS, doorSpot, HEDGES, HX, LAMPS, LOTS, PAVED, PLANTERS, PLAZA, SIGNS, STREET, TERRACE, TREES } from "../src/sim/district";
 import { armAtk, armCap, damage, foeStats, grown, heroStats, PRIMA, STAGES, unlocked, xpNeed } from "../src/sim/growth";
-import { BODY, BUFF, BURST, COMBO, COUNTER, CRACK, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PACK, PARRY, RENE, SKILL, SOLVE, SORTS, SWAP, TRACE, TRANS } from "../src/sim/rules";
+import { BODY, BUFF, BURST, COMBO, COUNTER, CRACK, DASH, FATAL, FOE, DAY_MINUTES, HEAVY, HERO, JUMP, MELT, MOVE, PACK, PARRY, RENE, SKILL, SOLVE, SORTS, SWAP, TRACE, TRANS, TRIAL } from "../src/sim/rules";
 import { NO_INPUT, TICK_HZ, type Element, type Event, type Input } from "../src/sim/types";
 
 const run = (w: ReturnType<typeof createWorld>, n: number, i: Partial<Input> = {}): Event[] => Array.from({ length: n }, () => step(w, { ...NO_INPUT, ...i })).flat();
@@ -1372,5 +1372,79 @@ describe("사격 기계", () => {
     const ev = run(w, 600);
     expect(ev.filter((e) => e.kind === "foeSwing" && w.foes[e.foe].sort === "sword").length).toBeGreaterThan(3);
     expect(ev.filter((e) => e.kind === "shot").length).toBeGreaterThan(1);
+  });
+});
+
+describe("훈련 과제", () => {
+  /** 서 있는 기계를 모두 쓰러뜨린 것으로 만든다. */
+  const fell = (w: ReturnType<typeof createWorld>) => w.foes.forEach((f) => Object.assign(f, { hp: 0, mode: "down", t: 0 }));
+  it("단말 앞에서 쓰면 시작한다: 체력이 차고, 첫 차례의 기계가 멀리서도 깨어난다. 다시 쓰면 그만둔다", () => {
+    const w = createWorld();
+    Object.assign(w.hero, { x: TERMINAL_STAND.x, z: TERMINAL_STAND.z, hp: 10 });
+    expect(doorNear(w)?.act).toBe("trial");
+    const ev = step(w, { ...NO_INPUT, use: true });
+    expect(ev.some((e) => e.kind === "trial" && e.state === "start")).toBe(true);
+    expect(ev.some((e) => e.kind === "foes")).toBe(true);
+    expect(w.trial?.state).toBe("run");
+    expect(w.hero.hp).toBe(heroStats(w).hp);
+    expect(w.foes.map((f) => f.sort)).toEqual(TRIAL.waves[0]);
+    // 단말은 기계가 알아채는 거리보다 멀다. 그래도 깨어나 다가온다
+    expect(Math.min(...w.foes.map((f) => Math.hypot(f.x - w.hero.x, f.z - w.hero.z)))).toBeGreaterThan(FOE.sight);
+    run(w, FOE.rise + 40);
+    expect(w.foes.every((f) => f.mode === "chase" || f.mode === "attack")).toBe(true);
+    const stop = step(w, { ...NO_INPUT, use: true });
+    expect(stop.some((e) => e.kind === "trial" && e.state === "stop")).toBe(true);
+    expect(w.trial).toBeNull();
+  });
+  it("차례의 기계를 다 쓰러뜨리면 잠깐 뒤에 다음 차례가 나오고, 마지막 차례까지 끝내면 이긴다. 쓰러진 기계는 다시 켜지지 않는다", () => {
+    const w = createWorld();
+    w.dummies = [];
+    w.hero.safe = 999999;
+    startTrial(w);
+    const seen: string[] = [];
+    for (let n = 0; n < TRIAL.waves.length; n++) {
+      expect(w.trial?.wave).toBe(n);
+      expect(w.foes.map((f) => f.sort)).toEqual(TRIAL.waves[n]);
+      fell(w);
+      // 쓰러진 채로 오래 두어도 일어나지 않는다
+      const ev = run(w, n === 0 ? FOE.down + 60 : TRIAL.gap + 2);
+      seen.push(...ev.filter((e) => e.kind === "trial").map((e) => (e as { state: string }).state));
+      if (n === 0) expect(ev.some((e) => e.kind === "foeRise")).toBe(false);
+    }
+    expect(seen).toEqual(["clear", "wave", "clear", "wave", "won"]);
+    expect(w.trial?.state).toBe("won");
+    // 끝난 뒤에는 시간이 더 흐르지 않는다
+    const t = w.trial!.t;
+    run(w, 30);
+    expect(w.trial!.t).toBe(t);
+  });
+  it("기록을 센다: 받은 피해, 받아친 수. 쓰러지면 진다", () => {
+    const w = createWorld();
+    w.dummies = [];
+    startTrial(w);
+    Object.assign(w.hero, { x: 6.0, z: -2 });
+    const hp = w.hero.hp;
+    for (let k = 0; k < 900 && w.hero.hp === hp; k++) step(w, NO_INPUT);
+    expect(w.trial!.taken).toBe(hp - w.hero.hp);
+    expect(w.trial!.taken).toBeGreaterThan(0);
+    w.hero.hp = 1;
+    w.hero.safe = 0;
+    let lost = false;
+    for (let k = 0; k < 900 && !lost; k++) lost = step(w, NO_INPUT).some((e) => e.kind === "trial" && e.state === "lost");
+    expect(lost).toBe(true);
+    expect(w.trial?.state).toBe("lost");
+    // 진 뒤에는 기계가 가만히 있는다
+    run(w, HERO.down + 120);
+    expect(w.foes.every((f) => f.mode === "idle")).toBe(true);
+    expect(w.hero.hp).toBeGreaterThan(1);
+  });
+  it("훈련장을 나가면 과제도 끝난다", () => {
+    const w = createWorld();
+    startTrial(w);
+    travel(w, "district");
+    expect(w.trial).toBeNull();
+    expect(startTrial(w)).toEqual([]);
+    expect(w.trial).toBeNull();
+    stopTrial(w);
   });
 });
