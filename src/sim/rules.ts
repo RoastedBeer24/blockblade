@@ -82,8 +82,11 @@ export const RENE = {
   HEAVY: { len: 44, hits: [12], chain: 30, lunge: 1.1, step: [8, 12], stop: 9, reach: 2.7, arc: 1.9, trail: [8, 18], dmg: [40], poise: [34], hold: 45, flash: 24, window: 4, exact: 1.5 } as Blow & { hold: number; flash: number; window: number; exact: number },
   /** 스킬1: 검을 곧게 세워 들었다가 한 점에 정확히 떨어뜨린다. */
   SKILL: { len: 40, hits: [16], chain: 28, lunge: 0.5, step: [13, 16], stop: 9, reach: 2.4, arc: 0.7, trail: [13, 19], slam: true, el: "earth", dmg: [46], poise: [30], cool: 240 } as Blow & { cool: number },
-  /** 스킬2: 검을 창처럼 옆구리에 끼고 돌진해 꿰뚫고, 그대로 치켜올린다. */
-  TRANS: { len: 48, hits: [18, 26], chain: 36, lunge: 4.2, step: [10, 18], stop: 6, reach: 2.6, arc: 0.8, trail: [16, 31], el: "earth", dmg: [24, 30], poise: [18, 22], cool: 360 } as Blow & { cool: number },
+  /** 스킬2 (밀어차기): 검을 뒤로 내려 두고 발바닥으로 곧게 밀어 찬다. 르네의 기술 가운데 가장 빠르다. 피해는 작고, 맞은 상대를 push칸 밀어낸다 (1초에 speed칸).
+   *  밀려가다 벽이나 상자나 다른 상대에 부딪히면 강인도를 crash만큼 더 깎고 hold틱 굳힌다. */
+  TRANS: { len: 30, hits: [6], chain: 19, lunge: 0.5, step: [2, 6], stop: 5, reach: 1.9, arc: 1.0, trail: [0, -1], el: "earth", dmg: [8], poise: [10], cool: 240, push: 3.5, speed: 13, crash: 24, hold: 34 } as Blow & { cool: number; push: number; speed: number; crash: number; hold: number },
+  /** 무기 스킬 (대검 플랑베르주의 것): 검을 창처럼 옆구리에 끼고 돌진해 꿰뚫고, 그대로 치켜올린다. 속성은 든 사람의 것이다. 무기의 것이라 균열을 쌓지 않는다. */
+  LANCE: { len: 48, hits: [18, 26], chain: 36, lunge: 4.2, step: [10, 18], stop: 6, reach: 2.6, arc: 0.8, trail: [16, 31], dmg: [24, 30], poise: [18, 22], cool: 360 } as Blow & { cool: number },
   /** 버스트: 떠올라 검을 아래로 돌려 쥐고 떨어져 땅에 자루까지 박는다. 바위가 세 번 솟고, 검을 뽑아 올리며 크게 터진다. */
   BURST: { len: 92, hits: [40, 46, 52, 64], chain: 78, lunge: 0, step: [0, 0], stop: 12, reach: 5, arc: Math.PI, trail: [36, 41], slam: true, el: "earth", dmg: [24, 12, 12, 84], poise: [20, 10, 10, 50] } as Blow,
   /** 대시 스킬: 갑옷을 두른 왼쪽 어깨로 받고, 몸을 풀며 칼자루로 친다. */

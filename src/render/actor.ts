@@ -18,7 +18,7 @@ export const openModel = async (name: string): Promise<Model> => loadModel(await
 /** 한 걸음 한 바퀴가 제 속도로 도는 이동 속도. 이보다 빠르면 동작도 그만큼 빨라진다. */
 const PACE = { walk: 2.2, run: 4.4 };
 /** 규칙의 진행에 맞춰 트는 동작들. 나머지는 되풀이해 튼다. */
-const TIMED = /^(attack|heavy$|chain|skill|rush|counter|fatal|trans|burst|solve|coagula|deflect|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
+const TIMED = /^(attack|heavy$|chain|lance|skill|rush|counter|fatal|trans|burst|solve|coagula|deflect|dash|backstep|parry|plunge|jump|fall|land|hurt|down)/;
 /** 한 팔에만 덮어씌우는 동작들. 온몸의 동작과 섞지 않고 따로 돌린다. */
 const LAYERS = ["dismiss"];
 const ARM = ["armR", "foreR", "blade"];

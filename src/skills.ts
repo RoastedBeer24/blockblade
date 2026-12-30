@@ -272,15 +272,18 @@ export const RENE_SKILLS: SkillText[] = [
     ],
   },
   {
-    slot: "skill2", ico: "skill2", kind: "스킬 2", name: "바야르", keys: ["G"], made: true,
+    slot: "skill2", ico: "skill2", kind: "스킬 2", name: "샤세", keys: ["G"], made: true,
     tags: [["earth", "흙 피해"]],
-    sum: "검을 창처럼 옆구리에 끼고 멀리서 돌진해 꿰뚫고, 그대로 치켜올린다. 두 번 흙 피해를 입힌다.",
+    sum: "검을 뒤로 내려 두고 발바닥으로 곧게 밀어 찬다. 르네의 기술 가운데 가장 빠르다. 피해는 작지만 상대를 멀리 밀어내고, 밀려가던 상대가 벽이나 상자나 다른 상대에 부딪히면 강인도를 더 깎고 굳힌다.",
     rows: () => [
-      ["피해", `${R.TRANS.dmg.map(pct).join(" + ")} ${el("earth")} 피해 · 강인도 ${R.TRANS.poise.map((p) => `−${p}`).join(" ")}`],
-      ["돌진", `${R.TRANS.lunge}칸까지 내달린다`],
-      ["균열", `닿을 때마다 하나 (둘)`],
+      ["피해", `${pct(R.TRANS.dmg[0])} ${el("earth")} 피해 · 강인도 −${R.TRANS.poise[0]}`],
+      ["빠르기", `누르고 ${sec(R.TRANS.hits[0])} 뒤에 닿는다. 신호가 뜬 뒤의 공격도 끊는다`],
+      ["밀어내기", `찬 쪽으로 ${R.TRANS.push}칸 밀려간다`],
+      ["부딪히면", `밀려가다 벽, 상자, 다른 상대에 닿으면 강인도 −${R.TRANS.crash}, ${sec(R.TRANS.hold)} 굳음`],
+      ["균열", `닿으면 하나, 부딪히면 하나 더`],
       ["다시 쓰기", sec(R.TRANS.cool)],
-      ["버스트 게이지", `타격마다 +${GAIN.art}`],
+      ["이어 가기", `밀어낸 사이에 강공격을 모으거나(번쩍이기까지 ${sec(R.HEAVY.flash)}), 무기 스킬로 돌진한다 (${R.LANCE.lunge}칸)`],
+      ["버스트 게이지", `+${GAIN.art}`],
     ],
   },
   {
@@ -296,18 +299,50 @@ export const RENE_SKILLS: SkillText[] = [
     rows: () => chainRows("rene"),
   },
   {
-    slot: null, ico: "armskill", kind: "무기 스킬", name: "(정하지 않음)", keys: [], made: false,
-    tags: [],
-    sum: "대검 플랑베르주의 무기 스킬은 아직 정하지 않았다.",
-    rows: () => [],
+    slot: null, ico: "armskill", kind: "무기 스킬", name: "바야르", keys: ["Alt", "우클릭"], made: true,
+    tags: [["earth", "흙 피해"]],
+    sum: "대검 플랑베르주의 스킬. 검을 창처럼 옆구리에 끼고 멀리서 돌진해 꿰뚫고, 그대로 치켜올린다. 피해는 든 사람의 속성이다 (르네는 흙).",
+    rows: () => [...LANCE_STEPS.flatMap((q) => q.rows()), ...LANCE_COMMON()],
   },
 ];
 
+/** 대검 플랑베르주의 무기 스킬 (캐릭터 창의 무기 갈피). */
+export const LANCE_STEPS: { name: string; sum: string; rows: () => [string, string][] }[] = [
+  {
+    name: "바야르",
+    sum: "검을 창처럼 오른쪽 옆구리에 끼고 낮게 돌진해 꿰뚫고, 두 손으로 치켜올린다.",
+    rows: () => [
+      ["피해", `${R.LANCE.dmg.map(pct).join(" + ")} · 강인도 ${R.LANCE.poise.map((p) => `−${p}`).join(" ")}`],
+      ["돌진", `${R.LANCE.lunge}칸까지 내달린다`],
+      ["다시 쓰기", sec(R.LANCE.cool)],
+    ],
+  },
+];
+export const LANCE_COMMON = (): [string, string][] => [
+  ["속성", `든 사람의 속성 (르네는 ${el("earth")})`],
+  ["균열", `무기의 스킬이라 균열을 쌓지 않는다 <small>(균열은 르네의 것이다)</small>`],
+  ["버스트 게이지", `타격마다 +${GAIN.art}`],
+];
+
 /** 화면에 적는 이름들 (캐릭터마다). 프리마의 이름은 고른 모습에 따라 리피르나 리프다. */
-export interface Cast { name: string; role: string; skill1: string; skill2: string; burst: string; fatal: string; counter: string; rush: string; chain: string; arm: string; armKind: string; skills: SkillText[] }
+export interface Cast {
+  name: string; role: string; skill1: string; skill2: string; burst: string; fatal: string; counter: string; rush: string; chain: string; skills: SkillText[];
+  /** 무기: 이름, 갈래, 무기 스킬의 이름과 딱지와 설명 (캐릭터 창의 무기 갈피에 적는다). */
+  arm: string; armKind: string; armSkill: string; armTags: [Tone, string][]; armNotes: [string, string]; armSteps: () => { name: string; sum: string; rows: () => [string, string][] }[]; armCommon: () => [string, string][];
+}
 export const CAST: Record<Who, Cast> = {
-  prima: { name: "프리마", role: "프리마 · 에테르 · 롱소드 마테리아", skill1: "디솔루티오", skill2: "트란스무타티오", burst: "프로이엑티오", fatal: "카푸트 모르투움", counter: "픽사티오", rush: "수블리마티오", chain: "코니웅크티오", arm: "마테리아", armKind: "롱소드 · 직검 · 프리마의 전용 무기", skills: SKILLS },
-  rene: { name: "르네", role: "르네 드 몽토방 · 흙 · 대검 플랑베르주", skill1: "아플롱", skill2: "바야르", burst: "몽토방", fatal: "쿠 드 그라스", counter: "리포스트", rush: "에폴레", chain: "를레", arm: "플랑베르주", armKind: "대검 · 르네의 전용 무기", skills: RENE_SKILLS },
+  prima: {
+    name: "프리마", role: "프리마 · 에테르 · 롱소드 마테리아", skill1: "디솔루티오", skill2: "트란스무타티오", burst: "프로이엑티오", fatal: "카푸트 모르투움", counter: "픽사티오", rush: "수블리마티오", chain: "코니웅크티오", skills: SKILLS,
+    arm: "마테리아", armKind: "롱소드 · 직검 · 프리마의 전용 무기", armSkill: "솔베 에트 코아굴라", armTags: [["ether", "에테르 피해"], ["held", "깃든 속성으로 바뀜"]],
+    armNotes: ["무기 스킬은 무기에 달려 있다. 직검을 쓰는 누구든 이 무기를 들면 같은 스킬을 쓴다.", "피해의 속성은 든 사람의 속성이다 (프리마는 에테르). 검에 속성이 깃들어 있으면 그 속성이 된다."],
+    armSteps: () => ARM_STEPS, armCommon: () => ARM_COMMON(),
+  },
+  rene: {
+    name: "르네", role: "르네 드 몽토방 · 흙 · 대검 플랑베르주", skill1: "아플롱", skill2: "샤세", burst: "몽토방", fatal: "쿠 드 그라스", counter: "리포스트", rush: "에폴레", chain: "를레", skills: RENE_SKILLS,
+    arm: "플랑베르주", armKind: "대검 · 르네의 전용 무기", armSkill: "바야르", armTags: [["earth", "흙 피해"]],
+    armNotes: ["무기 스킬은 무기에 달려 있다. 대검을 쓰는 누구든 이 무기를 들면 같은 스킬을 쓴다.", "피해의 속성은 든 사람의 속성이다 (르네는 흙)."],
+    armSteps: () => LANCE_STEPS, armCommon: () => LANCE_COMMON(),
+  },
 };
 
 /** 무기 스킬의 세 단계 (캐릭터 창의 무기 갈피). */

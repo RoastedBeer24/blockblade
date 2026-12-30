@@ -148,10 +148,10 @@ export function greats(bones: BoneDef[], hip: number): AnimDef[] {
   ]);
 
   // 스킬2: 검을 창처럼 오른쪽 옆구리에 끼고(왼손이 칼의 뿌리를 받친다) 낮게 돌진해 꿰뚫는다. 꿰뚫은 검을 두 손으로 치켜올려 상대를 들어 던진다
-  const TR = RENE.TRANS, [T1, T2] = TR.hits, TS = TR.step[0];
+  const TR = RENE.LANCE, [T1, T2] = TR.hits, TS = TR.step[0];
   const COUCH: Pose = { tumble: [-6, -16, 0], body: [-18, -34, -3], head: [12, 46, 0], armR: [-30, -10, 16], foreR: [110, 0, 0], blade: [-54, 0, 0], armL: [46, -44, 0], foreL: [50, 0, 0], legL: [52, 0, -6], shinL: [-70, 0, 0], legR: [-30, 0, 7], shinR: [-40, 0, 0], cloakA: [4, 0, 0], cloakB: [8, 0, 0] };
   const PIERCE: Pose = { tumble: [-10, 4, 0], body: [-18, 10, 0], head: [10, -12, 0], armR: [106, 6, 0], foreR: [6, 0, 0], blade: [-88, 0, 0], armL: [94, -30, 0], foreL: [20, 0, 0], legL: [64, 0, -5], shinL: [-58, 0, 0], legR: [-52, 0, 6], shinR: [-12, 0, 0], cloakA: [-56, 0, 0], cloakB: [-20, 0, 0] };
-  const trans = A("trans", TR.len, "hold", [
+  const lance = A("lance", TR.len, "hold", [
     { at: 0, pose: AIM },
     { at: TS - 3, pose: COUCH, ease: "io" },
     { at: TS, pose: { ...COUCH, tumble: [-10, -18, 0], body: [-22, -38, -3], blade: [-46, 0, 0], legL: [58, 0, -6], shinL: [-80, 0, 0] } },
@@ -243,6 +243,23 @@ export function greats(bones: BoneDef[], hip: number): AnimDef[] {
     { at: FA.len, pose: AIM, ease: "io", up: 0 },
   ]);
 
+  // 스킬2 (샤세, 밀어차기): 검을 오른쪽 뒤로 내려 두고, 갑옷을 두른 왼팔을 앞에 세운 채 오른 무릎을 높이 접었다가 발바닥으로 곧게 밀어 찬다. 다 뻗은 채 잠깐 멈췄다가 거둔다
+  const KK = RENE.TRANS, KQ = KK.hits[0];
+  const SHIELD: Pose = { armL: [62, -30, -6], foreL: [96, 0, 0] };
+  const CHAMBER: Pose = { tumble: [6, -8, 0], body: [10, -16, -2], head: [-6, 16, 0], ...TRAIL, armR: [-24, -6, 18], ...SHIELD, legR: [96, 0, 2], shinR: [-112, 0, 0], legL: [-6, 0, -4], shinL: [-10, 0, 0], cloakA: [-8, 0, 0], cloakB: [6, 0, 0] };
+  const THRUSTK: Pose = { tumble: [14, -4, 0], body: [18, -10, -2], head: [-14, 10, 0], ...TRAIL, armR: [-40, -8, 22], armL: [40, -20, -10], foreL: [70, 0, 0], legR: [93, 0, 0], shinR: [-5, 0, 0], legL: [8, 0, -4], shinL: [-12, 0, 0], cloakA: [-30, 0, 0], cloakB: [-16, 0, 0] };
+  const kick = A("trans", KK.len, "hold", [
+    { at: 0, pose: { ...AIM, ...TRAIL, armR: [-12, -4, 14], ...SHIELD } },
+    { at: KQ - 2.5, pose: CHAMBER, ease: "out" },
+    { at: KQ - 1, pose: { ...CHAMBER, tumble: [10, -6, 0], body: [14, -14, -2], legR: [100, 0, 0], shinR: [-70, 0, 0] }, ease: "in" },
+    { at: KQ, pose: THRUSTK, ease: "lin" },
+    { at: KQ + 5, pose: { ...THRUSTK, tumble: [15, -4, 0], body: [19, -10, -2], legR: [95, 0, 0], shinR: [-3, 0, 0], cloakA: [-10, 0, 0], cloakB: [-26, 0, 0] } },
+    // 무릎을 다시 접어 거두고 내려 딛는다
+    { at: KQ + 9, pose: { ...CHAMBER, legR: [80, 0, 2], shinR: [-100, 0, 0] }, ease: "io" },
+    { at: KK.chain, pose: { ...AIM, armR: [10, 8, 10], foreR: [30, 0, 0], blade: [-66, 0, 0], armL: [30, -34, 0], foreL: [80, 0, 0] }, ease: "io" },
+    { at: KK.len, pose: AIM, ease: "io" },
+  ]);
+
   // 연계 스킬 (를레): 검을 끌며 낮게 달려들어, 칼끝으로 땅을 긁으며 왼쪽 위로 올려 친다. 그 기세로 떠올라 검을 머리 위로 넘기고, 떨어지며 땅까지 내리찍는다
   const CN = RENE.CHAIN, K1 = CN.hits[0], K2 = CN.hits[1];
   const relay = A("chain", CN.len, "hold", [
@@ -263,5 +280,5 @@ export function greats(bones: BoneDef[], hip: number): AnimDef[] {
     { at: CN.len, pose: AIM, ease: "io", up: 0 },
   ]);
 
-  return drape(bones, [guard, walkArmed, runArmed, cut1, cut2, rise, slam, heavyCharge, heavy, skill, trans, burst, rush, counter, fatal, relay]);
+  return drape(bones, [guard, walkArmed, runArmed, cut1, cut2, rise, slam, heavyCharge, heavy, skill, kick, lance, burst, rush, counter, fatal, relay]);
 }

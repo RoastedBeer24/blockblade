@@ -49,7 +49,7 @@ export const NO_INPUT: Input = { mx: 0, mz: 0, run: false, attack: false, dodge:
 /** dash는 회피, plunge는 공중에서 내려찍기, hurt는 맞고 밀리는 중, down은 쓰러짐. */
 export type Mode = "free" | "attack" | "dash" | "parry" | "plunge" | "hurt" | "down" | "charge";
 /** 공격의 종류: 이어 베기, 강공격, 스킬1, 대시 공격, 반격 스킬, 치명 스킬, 스킬2, 버스트, 무기 스킬의 1단(풀어 내쏘기)과 2단(되모아 베기). */
-export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal" | "trans" | "burst" | "solve" | "coagula" | "chain";
+export type Move = "combo" | "heavy" | "skill" | "rush" | "counter" | "fatal" | "trans" | "burst" | "solve" | "coagula" | "chain" | "lance";
 /** 교대해 물러나 있는 동안 간직하는 것: 체력, 다시 쓰기까지의 시간, 버스트의 게이지, 강화. */
 export type Kept = Pick<Fighter, "hp" | "cool" | "cool2" | "cool3" | "burst" | "buffs" | "infuse">;
 /** 풀려 나가 박혀 있는 칼날의 조각 (무기 스킬). on은 박힌 상대의 차례 (targets의 번호, 바닥이면 -1), life는 저절로 돌아오기까지 남은 틱, el은 조각의 속성. */
@@ -155,6 +155,8 @@ export interface Foe {
   /** 균열이 쌓인 수와, 사라지기까지 남은 틱 (르네). */
   crack: number;
   crackT: number;
+  /** 걷어차여 밀려가는 중이면, 더 밀려갈 거리 (칸). 밀려가는 쪽은 pushX, pushZ다. */
+  kick: number;
   mode: FoeMode;
   t: number;
   /** 지금 하는 공격의 번호와, 다음 공격까지 남은 틱. */
@@ -181,6 +183,8 @@ export type Event =
   /** 균열이 쌓였다 (n은 쌓인 수), 균열이 터졌다. */
   | { kind: "crack"; foe: number; n: number; x: number; z: number }
   | { kind: "shatter"; foe: number; n: number; dmg: number; x: number; z: number }
+  /** 걷어차여 밀려가던 상대가 벽이나 상자나 다른 상대에 부딪혔다. */
+  | { kind: "crash"; foe: number; x: number; z: number }
   /** move는 어느 공격인가 (내려찍기는 plunge), n은 그 공격의 몇 번째 타격인가, heavy는 묵직한 타격인가, last는 그 공격의 마지막 타격인가. */
   | { kind: "hit"; move: Move | "plunge"; n: number; heavy: boolean; last: boolean; dummy: number; x: number; z: number; foe: boolean; dmg: number; el: Element | null }
   /** 속성흔이 남았다, 흡수했다. 용해가 걸렸다, 용해의 불 피해가 들어갔다. */
@@ -252,7 +256,8 @@ export interface World {
   /** 주인공의 성장: 레벨, 다음 레벨까지 쌓은 경험치, 승급의 단계 (0이 니그레도). */
   grow: { level: number; xp: number; stage: number };
   /** 든 무기의 성장: 레벨과 승급의 단계. 승급은 최대 레벨만 올린다. */
-  arm: { level: number; stage: number };
+  /** 무기의 성장. 무기는 사람마다 따로다 (프리마의 마테리아, 르네의 플랑베르주). */
+  arms: Record<Who, { level: number; stage: number }>;
   /** 무기 스킬로 풀려 나가 박혀 있는 칼날의 조각. 없으면 null. 그동안 주인공은 검의 복제본으로 싸운다. */
   shard: Shard | null;
   traces: Trace[];

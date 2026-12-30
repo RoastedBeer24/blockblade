@@ -619,7 +619,7 @@ describe("무기 스킬과 무기의 성장", () => {
     const w = createWorld();
     w.grow.stage = 3;
     setLevel(w, 60);
-    w.arm = { level: 60, stage: 3 };
+    w.arms.prima = { level: 60, stage: 3 };
     setFoeLevel(w, 60);
     w.dummies = [];
     w.emitters = [];
@@ -641,21 +641,21 @@ describe("무기 스킬과 무기의 성장", () => {
     expect(armAtk(60, 3)).toBe(196);
     // 무기만 처음으로 돌리면 그 몫만큼 빠진다. 체력과 방어력은 무기와 상관없다
     const full = heroStats(w);
-    w.arm = { level: 1, stage: 0 };
+    w.arms.prima = { level: 1, stage: 0 };
     expect(heroStats(w)).toMatchObject({ atk: full.atk - 196 + armAtk(1, 0), hp: full.hp, def: full.def });
     expect(armAtk(1, 0)).toBe(40);
   });
   it("무기는 단계마다의 최대 레벨까지만 자라고, 승급은 최대 레벨만 올린다", () => {
     const w = createWorld();
     setArmLevel(w, 99);
-    expect(w.arm).toEqual({ level: 30, stage: 0 });
+    expect(w.arms.prima).toEqual({ level: 30, stage: 0 });
     setArmLevel(w, 29);
     expect(ascendArm(w)).toEqual([]);
     setArmLevel(w, 30);
     expect(ascendArm(w)).toEqual([{ kind: "armAscend", stage: 1 }]);
-    expect(armCap(w.arm.stage)).toBe(40);
+    expect(armCap(w.arms.prima.stage)).toBe(40);
     for (let k = 0; k < 5; k++) (setArmLevel(w, 99), ascendArm(w));
-    expect(w.arm).toEqual({ level: 60, stage: 3 });
+    expect(w.arms.prima).toEqual({ level: 60, stage: 3 });
     // 무기의 승급은 스킬을 열지 않는다 (캐릭터의 단계가 그대로다)
     expect(w.grow.stage).toBe(0);
     expect(unlocked(w.grow.stage, "burst")).toBe(false);
@@ -952,6 +952,63 @@ describe("교대와 르네", () => {
     expect(first.dmg).toBe(damage(RENE.COMBO[0].dmg[0], heroStats(w).atk, foeStats(1).def, 1));
     expect(f.hp).toBeLessThan(hp);
     expect(run(w, 5, { weapon: true }).some((e) => e.kind === "swing" && e.move === "solve")).toBe(false);
+  });
+  it("르네의 무기 스킬은 플랑베르주의 것이다: 돌진해 꿰뚫고, 균열을 쌓지 않고, 승급 없이도 쓴다", () => {
+    const { w, f } = near();
+    w.hero.x -= 2.5;
+    expect(w.grow.stage).toBe(0);
+    const ev = [...step(w, { ...NO_INPUT, weapon: true }), ...run(w, RENE.LANCE.len)];
+    expect(ev.find((e) => e.kind === "swing")).toMatchObject({ move: "lance" });
+    const hits = ev.filter((e) => e.kind === "hit") as { move: string; el: string; dmg: number }[];
+    expect(hits).toHaveLength(2);
+    expect(hits[0]).toMatchObject({ move: "lance", el: "earth" });
+    expect(hits[0].dmg).toBe(damage(RENE.LANCE.dmg[0], heroStats(w).atk, foeStats(1).def, 1));
+    expect(f.crack).toBe(0);
+    expect(w.hero.cool3).toBeGreaterThan(RENE.LANCE.cool - RENE.LANCE.len - 20);
+    // 다시 쓰기까지는 나가지 않는다
+    expect(run(w, 5, { weapon: true }).some((e) => e.kind === "swing")).toBe(false);
+  });
+  it("무기는 사람마다 따로 자란다", () => {
+    const w = createWorld();
+    setArmLevel(w, 30);
+    expect(w.arms).toEqual({ prima: { level: 30, stage: 0 }, rene: { level: 1, stage: 0 } });
+    const before = heroStats(w, "rene").atk;
+    step(w, { ...NO_INPUT, swap: 2 });
+    expect(heroStats(w).atk).toBe(before);
+    setArmLevel(w, 30);
+    expect(w.arms.rene.level).toBe(30);
+    expect(heroStats(w).atk).toBeGreaterThan(before);
+    expect(ascendArm(w).some((e) => e.kind === "armAscend")).toBe(true);
+    expect(w.arms).toEqual({ prima: { level: 30, stage: 0 }, rene: { level: 30, stage: 1 } });
+  });
+  it("르네의 밀어차기는 상대를 멀리 밀어내고, 벽에 부딪히면 강인도를 더 깎고 굳힌다", () => {
+    const kick = (wall: boolean) => {
+      const { w, f } = near();
+      setLevel(w, 60);
+      for (let k = 0; k < 4; k++) (setLevel(w, 60), ascend(w));
+      // 벽을 등진 상대와, 뒤가 트인 상대
+      if (wall) (Object.assign(f, { x: w.bounds.x1 - 1.2, z: 0, homeX: w.bounds.x1 - 1.2 }), Object.assign(w.hero, { x: w.bounds.x1 - 2.8, z: 0 }));
+      else (Object.assign(f, { x: 0, z: 6 }), Object.assign(w.hero, { x: -1.6, z: 6 }));
+      // (밀려난 뒤에는 기계가 다시 다가오므로, 가장 멀리 간 데를 잰다. 강인도는 맞은 직후의 것을 잰다)
+      const x0 = f.x, ev = step(w, { ...NO_INPUT, skill2: true });
+      let far = 0, poise = FOE.poise;
+      for (let k = 0; k < RENE.TRANS.len; k++) (ev.push(...step(w, NO_INPUT)), (far = Math.max(far, f.x - x0)), (poise = Math.min(poise, f.poise)));
+      return { w, f, ev, moved: far, poise };
+    };
+    const open = kick(false);
+    expect(open.ev.find((e) => e.kind === "swing")).toMatchObject({ move: "trans" });
+    expect(open.ev.find((e) => e.kind === "hit")).toMatchObject({ move: "trans", el: "earth", heavy: true });
+    expect(open.moved).toBeGreaterThan(RENE.TRANS.push - 0.3);
+    expect(open.moved).toBeLessThanOrEqual(RENE.TRANS.push + 0.01);
+    expect(open.ev.some((e) => e.kind === "crash")).toBe(false);
+    expect(open.f.crack).toBe(1);
+    expect(FOE.poise - open.poise).toBeCloseTo(RENE.TRANS.poise[0], 3);
+    const shut = kick(true);
+    expect(shut.ev.some((e) => e.kind === "crash")).toBe(true);
+    expect(shut.moved).toBeLessThan(1.3);
+    expect(shut.f.crack).toBe(2);
+    expect(shut.f.mode).toBe("stun");
+    expect(FOE.poise - shut.poise).toBeCloseTo(RENE.TRANS.poise[0] + RENE.TRANS.crash * (1 + CRACK.per), 3);
   });
   it("르네의 강공격은 누르는 동안 모으고, 번쩍일 때 떼면 강인도를 더 깎고 균열을 둘 쌓는다", () => {
     const blow = (hold: number) => {

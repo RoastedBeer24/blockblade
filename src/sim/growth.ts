@@ -35,7 +35,7 @@ export const armAtk = (level: number, stage: number): number => grown({ hp: 0, a
 export const BASE: Record<Who, Stats> = { prima: PRIMA, rene: { hp: 1150, atk: 94, def: 76 } };
 /** 나와 있는 캐릭터의 능력치 (who를 주면 그 캐릭터의 것). 레벨과 무기의 성장은 지금은 팀이 함께 쓴다. */
 export const heroStats = (w: World, who: Who = w.hero?.who ?? "prima"): Stats => {
-  const base = BASE[who], s = grown({ ...base, atk: base.atk * (1 - ARM_SHARE) }, w.grow.level, w.grow.stage), arm = w.arm ?? { level: 1, stage: 0 };
+  const base = BASE[who], s = grown({ ...base, atk: base.atk * (1 - ARM_SHARE) }, w.grow.level, w.grow.stage), arm = w.arms?.[who] ?? { level: 1, stage: 0 };
   return { ...s, atk: s.atk + armAtk(arm.level, arm.stage) };
 };
 export const foeStats = (level: number): Stats => grown(SPARBOT, level);

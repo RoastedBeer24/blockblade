@@ -31,7 +31,7 @@ export interface HudState {
   /** locked는 열리는 단계의 이름 (열렸으면 null). */
   skill2: { left: number; of: number; locked: string | null };
   /** 무기 스킬. out은 조각이 나가 있는 동안 남은 정도 (0..1, 나가 있지 않으면 -1). 무기 스킬이 없는 사람이면 null. */
-  weapon: { left: number; of: number; out: number } | null;
+  weapon: { left: number; of: number; out: number; name: string } | null;
   /** 나와 있는 사람의 스킬 이름들 (버스트의 이름에는 지닌 속성이 붙어 온다). */
   names: { skill1: string; skill2: string; burst: string; fatal: string; counter: string };
   /** 팀: 숫자 글쇠, 이름, 체력(0..1), 나와 있는가, 속성. wait는 다시 교대할 수 있기까지 남은 정도 (0..1). */
@@ -311,7 +311,7 @@ export class Hud {
     wp.classList.toggle("none", !s.weapon);
     wp.classList.toggle("live", live);
     pct(wp, "--o", live ? s.weapon!.out : 0);
-    text(wp.querySelector("label")!, live ? "코아굴라" : "솔베");
+    text(wp.querySelector("label")!, s.weapon?.name ?? "");
     if (live) (wp.classList.remove("wait"), pct(wp, "--c", 0), text(wp.querySelector(".cd")!, ""), (this.wasCool.weapon = false));
     else if (s.weapon) cool("weapon", s.weapon.left, s.weapon.of);
     const d = slot("dash"), pips = d.querySelectorAll<HTMLElement>(".pips i");

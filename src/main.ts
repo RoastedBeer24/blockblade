@@ -14,7 +14,7 @@ import { FoeActor } from "./render/foe";
 import { ascend, ascendArm, createWorld, facing, fatalTarget, setArmLevel, setFoeLevel, setLevel, standing, step, targets, turn, yawOf, doorNear, travel } from "./sim/game";
 import { mountTouch, type Pad } from "./touch";
 import { Hud, icon, type Tone } from "./hud";
-import { ARM_COMMON, ARM_STEPS, CAST, rowsOf, tagsOf } from "./skills";
+import { CAST, rowsOf, tagsOf } from "./skills";
 import { Waves } from "./render/wave";
 import { buildDistrict, type District } from "./render/district";
 import { Sky } from "./render/sky";
@@ -32,7 +32,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), chase = new Chase(), fx = new FxLayer(), world = createWorld(), hud = new Hud();
 // 훈련장의 시험 기준은 최대 단계다 (사용자): 60레벨 루베도, 훈련 기계도 60레벨로 시작한다. 성장의 창에서 낮출 수 있다
-const toMax = (): void => { world.grow.stage = STAGES.length - 1; world.arm = { level: MAX_LEVEL, stage: STAGES.length - 1 }; setLevel(world, MAX_LEVEL); setFoeLevel(world, MAX_LEVEL); };
+const toMax = (): void => { world.grow.stage = STAGES.length - 1; world.arms = { prima: { level: MAX_LEVEL, stage: STAGES.length - 1 }, rene: { level: MAX_LEVEL, stage: STAGES.length - 1 } }; setLevel(world, MAX_LEVEL); setFoeLevel(world, MAX_LEVEL); };
 toMax();
 // 장소마다 제 묶음과 제 빛이 있다. 있는 곳의 것만 보인다
 const hallLights = addLights(scene), hall = new THREE.Group(), sky = new Sky(), CENTER = new THREE.Vector3(0, 0, 0), SEEN = new THREE.Vector3(), INDOOR = new THREE.Color("#151a26"), fog = new THREE.Fog("#c8e6fa", 110, 400);
@@ -336,6 +336,8 @@ function fly(from: THREE.Vector3, to: () => THREE.Vector3, sec: number, el: Elem
 /** 교대해 물러난 사람이 선 자리에 남는 빛의 허물들 (남은 초), 연계 스킬로 들어올 때 화면을 가로지르는 띠 (지난 초). */
 const shells: { g: THREE.Group; life: number }[] = [], SHELL = 0.55, CUT = 0.85;
 let cut: { who: Who; t: number } | null = null;
+/** 주인공 곁에 세워 두는 사람들 (소개 영상의 함께 선 장면에만 쓴다). 규칙에는 없고 그림만 있다. */
+const extras: { a: Actor; h: typeof world.hero }[] = [];
 /** 르네가 강공격을 모으는 동안 검에 붙어 있는 이펙트를 거두는 손잡이. */
 let coil: (() => void) | null = null;
 /** 검이 나타나고 빛이 모일 때의 빛깔: 프리마는 본디의 하늘빛, 르네는 호박빛. */
@@ -355,6 +357,8 @@ function onEvents(events: Event[]): void {
       // (르네의 스킬은 불꽃이 흙의 색이다)
       const hot = e.move === "skill", big = e.move === "heavy" || hot || e.move === "trans" || e.move === "chain" || ((e.move === "fatal" || e.move === "burst") && e.last);
       fx.spawn(e.heavy ? "impacts/crit-hit" : "impacts/hit-spark", at(e.heavy ? 0.55 : 0.66), { seed: hits * 7 + 1, flip: e.n % 2 === 1, scale: big ? 1.15 : e.heavy ? 0.8 : 0.7, with: !prima && e.el ? { palette: palOf(e.el) } : hot ? { palette: PAL.fire } : undefined });
+      // 르네의 밀어차기: 발바닥이 닿은 자리에서 둔탁하게 튄다
+      if (e.move === "trans" && !prima) fx.spawn("impacts/blunt-hit", at(0.6), { seed: hits * 3 + 7, scale: 1.0 });
       // 연계 스킬: 프리마는 두 줄이 엇갈린 벤 자국이 남고, 르네는 올려 칠 때와 내리찍을 때 상대의 발밑에서 흙빛 기둥이 솟는다
       if (e.move === "chain" && prima && e.last) fx.spawn("melee/double-slash", new THREE.Vector3(e.x, 0.75, e.z), { seed: hits * 3 + 5, scale: 1.45, with: { palette: ETHER } });
       if (e.move === "chain" && !prima) fx.spawn("erupt", new THREE.Vector3(e.x, 0.02, e.z), { seed: hits * 5 + 1, scale: e.last ? 1.15 : 0.8, with: { big: e.last ? 1 : 0, ...tones("earth") } });
@@ -417,6 +421,14 @@ function onEvents(events: Event[]): void {
     }
     else if (e.kind === "swing" && e.move === "rush") (toast(cast.rush, "skill"), fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.8 }));
     else if (e.kind === "swing" && e.move === "solve") toast("솔베", "skill");
+    else if (e.kind === "swing" && e.move === "lance") (toast(cast.armSkill, "skill"), fx.spawn("dust-puff", feet(), { seed: world.tick, scale: 0.9, with: { power: 1.5 } }));
+    else if (e.kind === "crash") {
+      // 걷어차여 밀려가던 상대가 부딪혔다: 그 자리에서 크게 튀고 먼지가 인다
+      fx.spawn("impacts/crit-hit", new THREE.Vector3(e.x, 0.7, e.z), { seed: world.tick + 3, scale: 1.2, with: { palette: palOf("earth") } });
+      fx.spawn("dust-puff", new THREE.Vector3(e.x, 0.02, e.z), { seed: world.tick + 5, scale: 1.1, with: { power: 1.8 } });
+      chase.jolt(0.2, true);
+      toast("충돌!", "good");
+    }
     else if (e.kind === "swing" && e.move === "coagula" && world.shard) {
       // 되모으기: 박혀 있던 조각이 먼저 떠나, 내리긋는 순간에 손으로 돌아온다
       toast("코아굴라", "skill");
@@ -562,11 +574,9 @@ function paintGrow(): void {
   const who = world.hero.who, cast = CAST[who], prima = who === "prima";
   byId("g-name").textContent = nameOf();
   byId("g-role").textContent = cast.role;
-  // 무기의 갈피: 든 사람의 무기. 무기의 레벨과 승급은 지금은 팀이 함께 쓴다 (르네의 무기는 아직 제 성장이 없다)
+  // 무기의 갈피: 든 사람의 무기. 무기마다 레벨과 승급이 따로다
   byId("g-armname").textContent = cast.arm;
   byId("g-armkind").textContent = cast.armKind;
-  byId("g-armskill").style.display = prima ? "" : "none";
-  byId("g-armnone").style.display = prima ? "none" : "";
   byId("g-lv").textContent = `Lv.${g.level} / ${cap}`;
   byId("g-stage").textContent = STAGES[g.stage].name;
   (growEl.querySelector("aside .xp i") as HTMLElement).style.width = `${top ? 100 : (g.xp / xpNeed(g.level)) * 100}%`;
@@ -574,7 +584,7 @@ function paintGrow(): void {
   byId("g-hp").textContent = n(me.hp);
   byId("g-atk").textContent = n(me.atk);
   // 공격력의 속: 캐릭터의 몫과 무기의 몫
-  const arm = world.arm, mine = armAtk(arm.level, arm.stage), capA = armCap(arm.stage), topA = arm.level >= capA;
+  const arm = world.arms[world.hero.who], mine = armAtk(arm.level, arm.stage), capA = armCap(arm.stage), topA = arm.level >= capA;
   byId("g-atk2").textContent = `(캐릭터 ${n(me.atk - mine)} + 무기 ${n(mine)})`;
   byId("g-armlv").textContent = `Lv.${arm.level} / ${capA}`;
   byId("g-armstage").textContent = ARM_STAGES[arm.stage];
@@ -593,8 +603,11 @@ function paintGrow(): void {
       return `<li class="${open && q.made ? "" : "off"}"><div class="pic"></div><div class="head"><b>${q.name}</b><em>${q.kind}</em>${tagsOf(q.tags)}<span class="state">${state}</span><span class="how">${q.keys.map((k) => `<kbd>${k}</kbd>`).join("+")}</span></div><div class="desc">${q.sum}</div>${rowsOf(q.rows(g.stage))}</li>`;
     }).join("");
     [...list.querySelectorAll(".pic")].forEach((pic, k) => pic.append(icon(cast.skills[k].ico, 48)));
-    byId("g-armsteps").innerHTML = ARM_STEPS.map((q) => `<li><b>${q.name}</b><span class="desc">${q.sum}</span>${rowsOf(q.rows())}</li>`).join("");
-    byId("g-armcommon").innerHTML = rowsOf(ARM_COMMON());
+    byId("g-armnote").textContent = cast.armNotes[0];
+    byId("g-armhead").innerHTML = `무기 스킬 · ${cast.armSkill} <kbd>Alt</kbd>+<kbd>우클릭</kbd>${tagsOf(cast.armTags)}`;
+    byId("g-armnote2").textContent = cast.armNotes[1];
+    byId("g-armsteps").innerHTML = cast.armSteps().map((q) => `<li><b>${q.name}</b><span class="desc">${q.sum}</span>${rowsOf(q.rows())}</li>`).join("");
+    byId("g-armcommon").innerHTML = rowsOf(cast.armCommon());
   }
   byId("g-foe").innerHTML = `<b>훈련 기계</b> · Lv.${f?.level ?? 1} · 체력 ${n(them.hp)} · 공격력 ${n(them.atk)} · 방어력 ${n(them.def)}`;
   (byId("g-ascend") as HTMLButtonElement).disabled = !(top && g.stage < 3);
@@ -630,10 +643,11 @@ growEl.addEventListener("click", (e) => {
   if (act === "max") toMax();
   if (act === "burst") world.hero.burst = BURST.max;
   if (act.startsWith("clock")) world.clock = Number(act.slice(5));
-  if (act === "arm+1") setArmLevel(world, world.arm.level + 1);
-  if (act === "arm+10") setArmLevel(world, world.arm.level + 10);
+  // (무기의 단추는 나와 있는 사람의 무기에 듣는다)
+  if (act === "arm+1") setArmLevel(world, world.arms[world.hero.who].level + 1);
+  if (act === "arm+10") setArmLevel(world, world.arms[world.hero.who].level + 10);
   if (act === "armcap") setArmLevel(world, 99);
-  if (act === "armreset") world.arm = { level: 1, stage: 0 };
+  if (act === "armreset") world.arms[world.hero.who] = { level: 1, stage: 0 };
   if (act === "arm-ascend") onEvents(ascendArm(world));
   if (act === "foe-1") setFoeLevel(world, (f?.level ?? 1) - 1);
   if (act === "foe+1") setFoeLevel(world, (f?.level ?? 1) + 1);
@@ -705,6 +719,8 @@ function draw(dt: number, alpha: number): void {
   if (cut && (cut.t += dt) >= CUT) cut = null;
   pad?.paint({ cool: world.hero.cool * DT, dashes: world.hero.dashes, charges: DASH.charges, fatal: fatalTarget(world) !== null, counter: world.hero.counter > 0, locked: world.lock >= 0, cool2: has2 ? world.hero.cool2 * DT : -1, burst: hasB ? world.hero.burst / BURST.max : -1 });
   hero?.draw(world.hero, dt, alpha, world.stop > 0);
+  // 영상에서 곁에 세워 두는 사람 (찍는 도구가 올린다)
+  for (const e of extras) e.a.draw(e.h, dt, 1, false);
   world.foes.forEach((f, k) => foes[k]?.draw(f, dt, alpha, world.stop > 0));
   // 허수아비: 맞은 쪽으로 기울었다가 몇 번 흔들리며 돌아온다
   world.dummies.forEach((d, i) => {
@@ -769,7 +785,7 @@ function draw(dt: number, alpha: number): void {
     dash: { have: world.hero.dashes, max: DASH.charges, fill: 1 - Math.max(0, world.hero.dashFill) / DASH.fill },
     skill1: { left: world.hero.cool * DT, of: kit.skill.cool * DT },
     skill2: { left: world.hero.cool2 * DT, of: kit.trans.cool * DT, locked: has2 ? null : STAGES[UNLOCK.skill2].name },
-    weapon: who === "prima" ? { left: world.hero.cool3 * DT, of: SOLVE.cool * DT, out: world.shard ? world.shard.life / SOLVE.stay : -1 } : null,
+    weapon: who === "prima" ? { left: world.hero.cool3 * DT, of: SOLVE.cool * DT, out: world.shard ? world.shard.life / SOLVE.stay : -1, name: world.shard ? "코아굴라" : "솔베" } : { left: world.hero.cool3 * DT, of: RENE.LANCE.cool * DT, out: -1, name: cast.armSkill },
     counter: world.hero.counter > 0,
     fatal: fatal !== null,
     door: hint ? { text: hint, open: !!door!.to } : null,
@@ -881,6 +897,18 @@ if (shot) {
       look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, camBounds(), true, camBlocks()); draw(0, 1); },
       go: (zone: "hall" | "district", x?: number, z?: number, yaw?: number) => { onEvents(travel(world, zone)); if (x !== undefined) (Object.assign(world.hero, { x, z, yaw: yaw ?? world.hero.yaw }), (chase.yaw = world.hero.yaw)); hero?.tick(world.hero, true); hero?.tick(world.hero, true); },
       info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+      // 영상에서 주인공 곁에 한 사람을 더 세운다 (kind가 없으면 모두 거둔다). arm은 세워 둔 사람들이 검을 꺼내게 한다
+      extra: (k: Kind | null, x = 0, z = 0, yaw = 0) => {
+        if (!k) return void extras.splice(0).forEach((e) => scene.remove(e.a.root, ...e.a.trails, e.a.ghosts));
+        const a = actors.get(k)!;
+        if (a === hero || extras.some((e) => e.a === a)) return;
+        const h = { ...world.hero, who: k === "rene" ? "rene" : "prima", x, z, y: 0, yaw, mode: "free", t: 0, speed: 0, air: false, armed: 0, move: "combo", combo: 0 } as typeof world.hero;
+        a.tick(h, true);
+        a.tick(h, true);
+        scene.add(a.root, ...a.trails, a.ghosts);
+        extras.push({ a, h });
+      },
+      extraArm: () => extras.forEach((e) => { e.h.armed = 9999; e.a.summon(); fx.spawn("summon", e.a.root.position.clone().setY(0.6), { seed: world.tick + 2, scale: 0.6, follow: () => e.a.bladeAt()?.mid ?? e.a.root.position.clone().setY(0.6) }); }),
       // 영상을 찍는 도구(tools/intro.mjs)가 쓴다: 입력을 주면 한 틱을 돌리고(없으면 틱 사이를 이어 그린다), 카메라를 붙박아 한 장 그린다
       // (snap이면 자리를 옮긴 직후라, 모델이 옛 자리에서 미끄러져 오지 않게 곧바로 새 자리에 세운다)
       film: (o: { input?: Partial<Input> | null; dt: number; alpha: number; cam?: { p: number[]; t: number[]; fov: number } | null; snap?: boolean }) => {
