@@ -235,7 +235,9 @@ export class Actor {
     else if (this.deflectT < 14 * DT && h.speed < 0.6) (clip = "deflect"), (at = this.deflectT);
     else if (h.speed > 0.3) clip = (h.speed > 3.6 ? "run" : "walk") + (h.armed > 0 && this.actions.has("runArmed") ? "Armed" : "");
     else if (this.landT < 7 * DT) (clip = "land"), (at = this.landT);
-    this.fallT = clip === "fall" ? this.fallT + (frozen ? 0 : dt) : 0;
+    // 무기를 든 몸놀림이 따로 있는 인물(대검의 르네)은 검을 들고 있는 동안 그것을 튼다
+    if (h.armed > 0 && this.actions.has(clip + "Armed")) clip += "Armed";
+    this.fallT = clip.startsWith("fall") ? this.fallT + (frozen ? 0 : dt) : 0;
     if (!frozen) this.loopT += dt * (clip.startsWith("run") ? h.speed / PACE.run : clip.startsWith("walk") ? h.speed / PACE.walk : 1);
     for (const [name, a] of this.actions) {
       const want = name === clip ? 1 : 0, rate = at === null ? 10 : 26;

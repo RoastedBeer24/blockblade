@@ -56,6 +56,7 @@
   컷은 `RENE`와 `PRIMA`에 적는다: 찍기 전의 코드(`setup`), 차례(`beats`: [틱, 입력, 빠르기, 그 앞에 돌릴 코드]), 카메라(`cam`: 자리와 보는 곳과 화각), 글(`text`). 초안은 차례의 끝마다 주인공의 상태를 적어 주므로, 느려지는 때를 그것에 맞춘다.
   기계가 휘두르는 컷은 `foe: true`로 적고 `beats`를 닿기까지 남은 틱을 받는 함수로 쓴다. 곁에 한 사람을 더 세우는 것은 `g.extra("lifir", x, z, yaw)`이고, 그 사람이 검을 꺼내는 것은 `g.extraArm()`이다.
   게임 쪽에는 찍는 모드의 손잡이(`__game.film`, `extra`, `extraArm`)와 카메라를 붙박는 `chase.fixed`만 더했다. **찍는 동안에는 `src`를 고치지 않는다.**
+- 르네의 대검 몸놀림은 `node tools/play.mjs rene-parry`, `rene-hurt`, `rene-down`, `rene-plunge`, `rene-dash`, `rene-backstep`, `rene-jump`, `rene-dismiss`로 찍는다. 장면의 `pre`는 기계를 깨우기 전에 돌리는 코드다 (르네로 바꾸고 검을 들려 둔다).
 - 르네와 교대의 장면은 `node tools/play.mjs rene-`와 `swap-`이다. 르네의 장면은 `js`에서 `g.step(1, { swap: 2 })`로 불러 낸 뒤에 찍는다. 강공격을 모으는 것은 입력에 `heavyHeld: true`를 넣고 있는 동안이다.
 - 무기 스킬의 장면은 `node tools/play.mjs solve`(멀리서 전체), `replica`(앞에서 가까이), `replica-back`(게임의 카메라처럼 뒤에서), `solve-fire`(속성이 깃든 때)다. 스킬 칸과 "무기" 갈피는 `node tools/hud.mjs arm-live`, `arm-cool`, `sheet-arm`, `sheet-arm-detail`.
 - 동작이 서로 닮았는지는 한 장에 모아 놓고 본다: `node tools/shot.mjs strip-<동작>`으로 하나씩 찍은 뒤 옆모습 줄만 잘라 세로로 쌓는다. 게임 안에서는 `node tools/play.mjs rush`(옆), `rush-back`(뒤), `foe-counter`(옆), `foe-counter-back`(뒤), `foe-counter-front`(앞), `trans`(옆), `trans-back`(뒤). 카메라의 yaw는 주인공의 yaw와 같을 때 뒤다.

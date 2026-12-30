@@ -5,7 +5,8 @@
 // 검이 길다 (손에서 칼끝까지 24단위쯤). 손을 내린 채 칼끝을 아래로 두면 땅을 뚫으므로, 낮은 자세에서는 칼끝이 땅에 닿는 각도(앞에서 35도 아래)까지만 내린다.
 // 공격의 길이와 닿는 순간은 src/sim/rules.ts의 RENE에서 읽는다.
 
-import { RENE } from "../../sim/rules";
+import { DASH, DISMISS, HERO, PARRY, PLUNGE, RENE } from "../../sim/rules";
+import { TICK_HZ } from "../../sim/types";
 import { act, type Beat, drape, type Pose } from "./arts";
 import type { AnimDef, BoneDef } from "./types";
 
@@ -280,5 +281,112 @@ export function greats(bones: BoneDef[], hip: number): AnimDef[] {
     { at: CN.len, pose: AIM, ease: "io", up: 0 },
   ]);
 
-  return drape(bones, [guard, walkArmed, runArmed, cut1, cut2, rise, slam, heavyCharge, heavy, skill, kick, lance, burst, rush, counter, fatal, relay]);
+  // ---- 대검을 든 몸놀림. 받아치기, 내려찍기, 검 거두기는 프리마의 것을 덮어쓰고, 이름 끝에 Armed가 붙은 것은 검을 들고 있을 때만 튼다 (맨손일 때는 프리마와 같은 동작이다)
+  // 받아치기 자세: 검을 몸 한가운데에 곧게 세우고 왼손바닥으로 칼의 넓은 면을 받친다. 무릎을 굽혀 무게를 싣는다. 반격 스킬(BRACE)이 이 자세에서 그대로 이어진다
+  const WARD: Pose = { ...BRACE, body: [-6, 10, 0], head: [4, -8, 0], legL: [28, 0, -6], shinL: [-40, 0, 0], legR: [-20, 0, 7], shinR: [-28, 0, 0] };
+  const parry = A("parry", PARRY.ticks, "hold", [
+    { at: 0, pose: AIM },
+    { at: 3, pose: WARD, ease: "out" },
+    { at: PARRY.window, pose: { ...WARD, body: [-10, 12, 0], head: [7, -10, 0], armR: [44, 34, 0], armL: [68, -30, 0], legL: [34, 0, -6], shinL: [-52, 0, 0], legR: [-24, 0, 7], shinR: [-36, 0, 0], cloakA: [-4, 0, 0], cloakB: [-10, 0, 0] } },
+    { at: PARRY.ticks, pose: AIM, ease: "io" },
+  ]);
+  // 받아친 직후: 받은 힘에 검이 얼굴 쪽으로 밀리고 무릎이 깊이 꺾인다. 버틴 다리를 펴며 넓은 면으로 상대의 무기를 왼쪽 바깥으로 밀어내고 겨눔세로 돌아온다
+  const deflect = A("deflect", 14, "hold", [
+    { at: 0, pose: WARD },
+    { at: 2, pose: { ...WARD, tumble: [3, 6, 0], body: [2, 12, 0], head: [-2, -10, 0], armR: [30, 34, 0], foreR: [100, 0, 0], blade: [-38, 0, 0], armL: [56, -30, 0], foreL: [98, 0, 0], legL: [40, 0, -6], shinL: [-66, 0, 0], legR: [-30, 0, 7], shinR: [-48, 0, 0], cloakA: [14, 0, 0], cloakB: [8, 0, 0] }, ease: "out" },
+    { at: 6, pose: { tumble: [-3, 16, 0], body: [-10, 28, 2], head: [6, -26, 0], armR: [70, 46, 0], foreR: [34, 0, 0], blade: [-44, 0, 0], armL: [76, -6, 0], foreL: [40, 0, 0], legL: [32, 0, -6], shinL: [-40, 0, 0], legR: [-28, 0, 7], shinR: [-14, 0, 0], cloakA: [-16, 0, -6], cloakB: [-8, 0, 0] }, ease: "io" },
+    { at: 14, pose: AIM, ease: "io" },
+  ]);
+
+  // 공중 내려찍기: 검을 머리 뒤로 넘겨 등에 닿도록 젖혔다가, 떨어지며 온몸으로 앞에 내리친다. 칼이 땅에 박히고, 한쪽 무릎으로 무게를 받은 뒤 검을 뽑아 들며 일어선다
+  const HG = PLUNGE.hang, LAND = HG + 4;
+  const ARCH: Pose = { tumble: [14, 0, 0], body: [24, 0, 0], head: [-18, 0, 0], armR: [176, 10, 6], foreR: [70, 0, 0], blade: [-70, 0, 0], armL: [172, -20, -4], foreL: [78, 0, 0], legL: [40, 0, -5], shinL: [-96, 0, 0], legR: [-6, 0, 5], shinR: [-74, 0, 0], cloakA: [16, 0, 0], cloakB: [14, 0, 0] };
+  const CHOP: Pose = { tumble: [-24, 0, 0], body: [-22, 0, 0], head: [30, 0, 0], armR: [76, 16, 0], foreR: [8, 0, 0], blade: [-86, 0, 0], armL: [68, -30, 0], foreL: [18, 0, 0], legL: [-20, 0, -5], shinL: [-50, 0, 0], legR: [30, 0, 5], shinR: [-76, 0, 0], cloakA: [-110, 0, 0], cloakB: [-30, 0, 0] };
+  const plunge = A("plunge", LAND + PLUNGE.rise, "hold", [
+    { at: 0, pose: { ...ARCH, tumble: [6, 0, 0], body: [12, 0, 0], head: [-8, 0, 0], armR: [150, 12, 4], foreR: [50, 0, 0], armL: [146, -22, -4], foreL: [58, 0, 0] } },
+    { at: HG - 1, pose: ARCH },
+    { at: HG + 2, pose: CHOP, ease: "in" },
+    { at: LAND - 1, pose: CHOP },
+    { at: LAND, pose: DROP, ease: "lin" },
+    { at: LAND + 2, pose: { ...DROP, tumble: [-10, 0, 0], body: [-36, 0, 0], head: [26, 0, 0], cloakA: [-10, 0, 0], cloakB: [-26, 0, 0] } },
+    { at: LAND + 8, pose: { ...DROP, body: [-30, 0, 0], cloakA: [-4, 0, 0], cloakB: [-6, 0, 0] }, ease: "io" },
+    { at: LAND + PLUNGE.rise, pose: AIM, ease: "io" },
+  ], { plant: false });
+  // 꿇은 높이는 닿은 뒤에만 쓴다 (공중에서의 높이는 규칙이 정한다)
+  const low = (pose: Pose): number => act("k", 1, "hold", [{ at: 0, pose }], hip).tracks.tumble.pos![0][2], kneel = low(DROP), stand = low(AIM);
+  plunge.tracks.tumble.pos = [[0, 0, 0, 0], [(LAND - 1) / TICK_HZ, 0, 0, 0], [LAND / TICK_HZ, 0, kneel, 0], [(LAND + 8) / TICK_HZ, 0, kneel, 0], [(LAND + PLUNGE.rise) / TICK_HZ, 0, stand, 0]];
+
+  // 뛰어오르기: 검을 오른쪽 뒤로 끌어 둔 채(달릴 때처럼) 왼팔로 몸을 끌어올린다. 검의 무게로 오른 어깨가 처진다
+  const jumpArmed = A("jumpArmed", 9, "hold", [
+    { at: 0, pose: { ...TRAIL, tumble: [0, 0, 0], body: [-18, -10, 0], head: [12, 10, 0], armL: [-16, 0, -12], foreL: [40, 0, 0], legL: [30, 0, -4], shinL: [-60, 0, 0], legR: [10, 0, 4], shinR: [-40, 0, 0], cloakA: [0, 0, 0], cloakB: [0, 0, 0] } },
+    { at: 3, pose: { ...TRAIL, tumble: [-6, -6, 0], body: [-8, -16, 3], head: [2, 14, 0], armR: [-38, -8, 18], armL: [96, 0, -16], foreL: [44, 0, 0], legL: [54, 0, -4], shinL: [-92, 0, 0], legR: [-18, 0, 4], shinR: [-12, 0, 0], cloakA: [6, 0, 0], cloakB: [16, 0, 0] } },
+    { at: 9, pose: { ...TRAIL, tumble: [-4, -6, 0], body: [-4, -16, 3], head: [0, 14, 0], armR: [-34, -8, 20], armL: [70, 0, -22], foreL: [40, 0, 0], legL: [44, 0, -4], shinL: [-80, 0, 0], legR: [-12, 0, 4], shinR: [-20, 0, 0], cloakA: [0, 0, 0], cloakB: [8, 0, 0] } },
+  ], { plant: false });
+  // 떨어지기: 검은 오른쪽 뒤에 둔 채다 (몸 앞으로 돌리면 검이 다리를 지나간다). 무거운 검이 늦게 따라와 팔이 뒤로 들리고, 왼팔을 벌려 균형을 잡는다
+  const FALLING: Pose = { ...TRAIL, tumble: [4, -6, 0], body: [4, -14, 3], head: [10, 12, 0], armR: [-66, -8, 26], armL: [24, 0, -50], foreL: [34, 0, 0], legL: [24, 0, -6], shinL: [-42, 0, 0], legR: [2, 0, 6], shinR: [-30, 0, 0], cloakA: [-80, 0, 0], cloakB: [-44, 0, 0] };
+  const fallArmed = A("fallArmed", 9, "hold", [
+    { at: 0, pose: { ...TRAIL, tumble: [-4, -6, 0], body: [-4, -16, 3], head: [0, 14, 0], armR: [-34, -8, 20], armL: [70, 0, -22], foreL: [40, 0, 0], legL: [44, 0, -4], shinL: [-80, 0, 0], legR: [-12, 0, 4], shinR: [-20, 0, 0], cloakA: [0, 0, 0], cloakB: [8, 0, 0] } },
+    { at: 6, pose: FALLING, ease: "io" },
+    { at: 9, pose: { ...FALLING, armR: [-72, -8, 28], legL: [20, 0, -6], shinL: [-38, 0, 0], cloakA: [-92, 0, 0], cloakB: [-48, 0, 0] } },
+  ], { plant: false });
+  // 내려선 순간: 무릎을 깊이 굽히고 왼손으로 바닥을 짚는다. 늦게 따라온 검이 등 뒤의 땅을 친다. 일어서며 검을 앞으로 가져온다
+  const landArmed = A("landArmed", 7, "hold", [
+    { at: 0, pose: { ...TRAIL, tumble: [-6, -8, 0], body: [-28, -14, 0], head: [18, 14, 0], armR: [-22, -8, 18], armL: [40, -10, -14], foreL: [10, 0, 0], legL: [52, 0, -6], shinL: [-90, 0, 0], legR: [22, 0, 6], shinR: [-72, 0, 0], cloakA: [-40, 0, 0], cloakB: [-30, 0, 0] } },
+    { at: 3, pose: { ...TRAIL, tumble: [-5, -8, 0], body: [-22, -14, 0], head: [14, 14, 0], armR: [-26, -8, 18], armL: [30, -16, -10], foreL: [30, 0, 0], legL: [44, 0, -6], shinL: [-74, 0, 0], legR: [10, 0, 6], shinR: [-58, 0, 0], cloakA: [-14, 0, 0], cloakB: [-20, 0, 0] }, ease: "io" },
+    { at: 7, pose: { tumble: [-2, -4, 0], body: [-10, -14, 0], head: [6, 13, 0], armR: [10, 10, 10], foreR: [34, 0, 0], blade: [-70, 0, 0], armL: [16, -30, 0], foreL: [56, 0, 0], legL: [28, 0, -6], shinL: [-40, 0, 0], legR: [-10, 0, 7], shinR: [-24, 0, 0], cloakA: [0, 0, 0], cloakB: [0, 0, 0] }, ease: "io" },
+  ]);
+
+  // 대시: 검을 뒤로 끌어 두고, 갑옷을 두른 왼쪽 어깨를 앞세워 낮게 파고든다. 대시 스킬(어깨로 들이받기)이 이 자세에서 이어진다
+  const DT_ = DASH.ticks;
+  const SHOULDER: Pose = { ...TRAIL, tumble: [-20, -24, 0], body: [-26, -30, -4], head: [30, 52, 0], armR: [-44, -10, 20], armL: [34, -30, -8], foreL: [96, 0, 0], legR: [62, 0, 0], shinR: [-40, 0, 0], legL: [-48, 0, 0], shinL: [-30, 0, 0], cloakA: [-46, 0, -6], cloakB: [16, 0, 0] };
+  const dashArmed = A("dashArmed", DT_, "hold", [
+    { at: 0, pose: SHOULDER, up: 0.5 },
+    { at: DT_ - 3, pose: { ...SHOULDER, tumble: [-22, -26, 0], body: [-28, -32, -4], armR: [-50, -10, 22], legR: [66, 0, 0], shinR: [-46, 0, 0], legL: [-54, 0, 0], shinL: [-24, 0, 0], cloakA: [-52, 0, -6], cloakB: [4, 0, 0] }, up: 0.6 },
+    { at: DT_, pose: { ...TRAIL, tumble: [-6, -8, 0], body: [-20, -16, 0], head: [14, 16, 0], armL: [30, 0, -10], foreL: [60, 0, 0], legR: [30, 0, 0], shinR: [-50, 0, 0], legL: [-20, 0, 0], shinL: [-40, 0, 0], cloakA: [-30, 0, -5], cloakB: [-30, 0, 0] }, ease: "io", up: 0 },
+  ]);
+  // 뒤로 물러나는 대시: 칼끝을 상대에게 겨눈 채 낮게 미끄러져 물러난다. 프리마처럼 높이 뛰지 않는다 (검이 무겁다)
+  const backstepArmed = A("backstepArmed", DT_, "hold", [
+    { at: 0, pose: { tumble: [12, 0, 0], body: [-26, -14, 0], head: [12, 13, 0], armR: [50, 22, 4], foreR: [26, 0, 0], blade: [-74, 0, 0], armL: [42, -36, 0], foreL: [42, 0, 0], legR: [-6, 0, 5], shinR: [-74, 0, 0], legL: [58, 0, -5], shinL: [-30, 0, 0], cloakA: [28, 0, 0], cloakB: [18, 0, 0] }, up: 0.9 },
+    { at: DT_ - 3, pose: { tumble: [12, 0, 0], body: [-30, -16, 0], head: [16, 15, 0], armR: [54, 22, 4], foreR: [22, 0, 0], blade: [-76, 0, 0], armL: [46, -36, 0], foreL: [38, 0, 0], legR: [-12, 0, 5], shinR: [-86, 0, 0], legL: [62, 0, -5], shinL: [-22, 0, 0], cloakA: [38, 0, 0], cloakB: [24, 0, 0] }, up: 0.3 },
+    { at: DT_, pose: { ...AIM, body: [-12, -16, 0], head: [9, 15, 0], legL: [34, 0, -6], shinL: [-50, 0, 0], legR: [-30, 0, 7], shinR: [-22, 0, 0], cloakA: [10, 0, 0], cloakB: [14, 0, 0] }, ease: "io", up: 0 },
+  ]);
+
+  // 맞았다: 두 손은 자루를 놓지 않는다. 윗몸이 젖혀지며 검의 무게에 칼끝이 땅으로 떨어지고, 한 발 밀려났다가 검을 끌어올려 겨눔세로 돌아온다
+  const HH_ = HERO.hurt;
+  const hurtArmed = A("hurtArmed", HH_, "hold", [
+    { at: 0, pose: { ...AIM, body: [0, -10, 0], head: [0, 10, 0] } },
+    { at: 2, pose: { tumble: [16, -8, 0], body: [26, -16, -7], head: [-28, 20, 9], armR: [26, 20, 6], foreR: [22, 0, 0], blade: [-82, 0, 0], armL: [16, -34, 0], foreL: [44, 0, 0], legL: [-26, 0, -6], shinL: [-22, 0, 0], legR: [32, 0, 6], shinR: [-40, 0, 0], cloakA: [36, 0, 0], cloakB: [28, 0, 0] }, ease: "out" },
+    { at: 6, pose: { tumble: [6, -6, 0], body: [10, -14, -4], head: [-8, 14, 4], armR: [28, 20, 6], foreR: [26, 0, 0], blade: [-84, 0, 0], armL: [18, -34, 0], foreL: [46, 0, 0], legL: [-28, 0, -6], shinL: [-28, 0, 0], legR: [22, 0, 6], shinR: [-34, 0, 0], cloakA: [10, 0, 0], cloakB: [20, 0, 0] }, ease: "io" },
+    { at: HH_, pose: { ...AIM, body: [-10, -18, 0], head: [8, 16, 0] }, ease: "io" },
+  ]);
+
+  // 쓰러졌다: 뒤로 넘어가며 왼손이 자루에서 떨어지고, 검은 오른손에 쥔 채 옆에 눕는다. 일어날 때는 칼끝을 땅에 짚고 검에 기대어 몸을 세운다
+  const DN = HERO.down, LIE = -(hip - 2.6), sit = -(hip - 5.4);
+  const FLAT: Pose = { tumble: [86, 0, 0], body: [4, 0, 0], head: [-6, 10, 0], armR: [-20, 0, 70], foreR: [10, 0, 0], blade: [-88, 0, 0], armL: [-24, 0, -58], foreL: [26, 0, 0], legL: [-8, 0, -12], shinL: [-10, 0, 0], legR: [-2, 0, 10], shinR: [-22, 0, 0], cloakA: [0, 0, 0], cloakB: [0, 0, 0] };
+  const PROP: Pose = { tumble: [0, 0, 0], body: [-30, -6, 0], head: [22, 6, 0], armR: [52, 18, 0], foreR: [8, 0, 0], blade: [-85, 0, 0], armL: [44, -34, 0], foreL: [22, 0, 0], legL: [84, 0, -5], shinL: [-98, 0, 0], legR: [-30, 0, 6], shinR: [-76, 0, 0], cloakA: [-20, 0, 0], cloakB: [-20, 0, 0] };
+  const downArmed = A("downArmed", DN, "hold", [
+    { at: 0, pose: { tumble: [10, 0, 0], body: [20, -8, 0], head: [-20, 8, 0], armR: [20, 10, 20], foreR: [24, 0, 0], blade: [-80, 0, 0], armL: [-10, 0, -44], foreL: [40, 0, 0], legL: [-20, 0, -6], shinL: [-20, 0, 0], legR: [30, 0, 6], shinR: [-40, 0, 0], cloakA: [30, 0, 0], cloakB: [20, 0, 0] } },
+    { at: 5, pose: { tumble: [56, 0, 0], body: [10, 0, 0], head: [-30, 0, 0], armR: [30, 0, 56], foreR: [14, 0, 0], blade: [-86, 0, 0], armL: [70, 0, -50], foreL: [20, 0, 0], legL: [50, 0, -8], shinL: [-50, 0, 0], legR: [70, 0, 8], shinR: [-60, 0, 0], cloakA: [60, 0, 0], cloakB: [30, 0, 0] }, ease: "lin" },
+    { at: 9, pose: { ...FLAT, tumble: [92, 0, 0], body: [-6, 0, 0], head: [-20, 0, 0], legL: [20, 0, -12], shinL: [-30, 0, 0], legR: [34, 0, 10], shinR: [-40, 0, 0] }, ease: "in" },
+    { at: 13, pose: { ...FLAT, tumble: [84, 0, 0], legL: [4, 0, -12], legR: [10, 0, 10] } },
+    { at: 17, pose: FLAT, ease: "io" },
+    { at: DN - 28, pose: { ...FLAT, head: [-4, 14, 0] }, ease: "io" },
+    // 몸을 일으켜 앉으며 검을 몸 앞으로 끌어온다
+    { at: DN - 19, pose: { tumble: [40, 0, 0], body: [-30, 0, 0], head: [-4, 0, 0], armR: [10, 10, 30], foreR: [20, 0, 0], blade: [-86, 0, 0], armL: [-56, 0, -30], foreL: [16, 0, 0], legL: [40, 0, -10], shinL: [-70, 0, 0], legR: [20, 0, 10], shinR: [-30, 0, 0], cloakA: [0, 0, 0], cloakB: [0, 0, 0] }, ease: "io" },
+    // 칼끝을 땅에 짚고 한쪽 무릎을 세운다. 두 손으로 자루를 누르며 버틴다
+    { at: DN - 11, pose: PROP, ease: "io" },
+    { at: DN - 6, pose: { ...PROP, body: [-34, -6, 0], head: [26, 6, 0], armR: [56, 18, 0], armL: [48, -34, 0] } },
+    { at: DN, pose: AIM, ease: "io" },
+  ], { plant: false });
+  downArmed.tracks.tumble.pos = ([[0, 0], [5, 2.5], [9, LIE], [11, LIE + 1.2], [13, LIE], [DN - 28, LIE], [DN - 19, sit], [DN - 11, low(PROP)], [DN - 6, low(PROP)], [DN, stand]] as [number, number][]).map(([t, y]) => [t / TICK_HZ, 0, y, 0]);
+
+  // 검을 거둔다: 한 손으로 검을 몸 앞에 곧게 세워 들고, 잠깐 본 뒤에 손을 편다. 검은 선 채로 흩어진다 (오른팔에만 걸린다)
+  const dismiss = A("dismiss", DISMISS, "hold", [
+    { at: 0, pose: { armR: [26, 22, 4], foreR: [54, 0, 0], blade: [-46, 0, 0] } },
+    { at: 5, pose: { armR: [52, 16, 2], foreR: [78, 0, 0], blade: [-40, 0, 0] }, ease: "io" },
+    { at: 11, pose: { armR: [54, 16, 2], foreR: [80, 0, 0], blade: [-42, 0, 0] } },
+    { at: DISMISS, pose: { armR: [0, 0, 5], foreR: [14, 0, 0], blade: [-80, 0, 0] }, ease: "io" },
+  ], { plant: false });
+
+  return drape(bones, [guard, walkArmed, runArmed, cut1, cut2, rise, slam, heavyCharge, heavy, skill, kick, lance, burst, rush, counter, fatal, relay, parry, deflect, plunge, jumpArmed, fallArmed, landArmed, dashArmed, backstepArmed, hurtArmed, downArmed, dismiss]);
 }
