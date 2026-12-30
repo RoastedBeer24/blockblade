@@ -80,6 +80,18 @@ export const RENE = {
     { len: 46, hits: [19], chain: 34, lunge: 1.2, step: [14, 19], stop: 8, reach: 2.6, arc: 1.3, trail: [15, 22], slam: true, dmg: [30], poise: [28] },
   ] as Blow[],
   HEAVY: { len: 44, hits: [12], chain: 30, lunge: 1.1, step: [8, 12], stop: 9, reach: 2.7, arc: 1.9, trail: [8, 18], dmg: [40], poise: [34], hold: 45, flash: 24, window: 4, exact: 1.5 } as Blow & { hold: number; flash: number; window: number; exact: number },
+  /** 스킬1: 검을 곧게 세워 들었다가 한 점에 정확히 떨어뜨린다. */
+  SKILL: { len: 40, hits: [16], chain: 28, lunge: 0.5, step: [13, 16], stop: 9, reach: 2.4, arc: 0.7, trail: [13, 19], slam: true, el: "earth", dmg: [46], poise: [30], cool: 240 } as Blow & { cool: number },
+  /** 스킬2: 검을 창처럼 옆구리에 끼고 돌진해 꿰뚫고, 그대로 치켜올린다. */
+  TRANS: { len: 48, hits: [18, 26], chain: 36, lunge: 4.2, step: [10, 18], stop: 6, reach: 2.6, arc: 0.8, trail: [16, 31], el: "earth", dmg: [24, 30], poise: [18, 22], cool: 360 } as Blow & { cool: number },
+  /** 버스트: 떠올라 검을 아래로 돌려 쥐고 떨어져 땅에 자루까지 박는다. 바위가 세 번 솟고, 검을 뽑아 올리며 크게 터진다. */
+  BURST: { len: 92, hits: [40, 46, 52, 64], chain: 78, lunge: 0, step: [0, 0], stop: 12, reach: 5, arc: Math.PI, trail: [36, 41], slam: true, el: "earth", dmg: [24, 12, 12, 84], poise: [20, 10, 10, 50] } as Blow,
+  /** 대시 스킬: 갑옷을 두른 왼쪽 어깨로 받고, 몸을 풀며 칼자루로 친다. */
+  RUSH: { len: 28, hits: [5, 12], chain: 16, lunge: 1.6, step: [1, 5], stop: 4, reach: 1.8, arc: 1.3, trail: [0, -1], el: "earth", dmg: [8, 12], poise: [10, 12] } as Blow,
+  /** 반격 스킬: 세운 칼의 넓은 면으로 받아 낸 뒤, 그대로 밀어 올려 친다. */
+  COUNTER: { len: 36, hits: [10], chain: 22, lunge: 1.2, step: [6, 10], stop: 8, reach: 2.3, arc: 1.4, trail: [8, 15], el: "earth", dmg: [34], poise: [34], window: 60 } as Blow & { window: number },
+  /** 치명 스킬: 흐트러진 상대를 세 번 무겁게 내리친다 (오른쪽 위에서, 왼쪽 위에서, 뛰어올라 한가운데로). */
+  FATAL: { len: 84, hits: [10, 26, 52], chain: 70, lunge: 1.0, step: [1, 6], stop: 12, reach: 2.8, arc: Math.PI, trail: [6, 55], slam: true, el: "earth", dmg: [18, 22, 72], poise: [0, 0, 0], range: 5 } as Blow & { range: number },
 };
 export const BURST: Blow & { max: number; gain: { hit: number; heavy: number; art: number; parry: number; dodge: number; absorb: number; ether: number } } = {
   len: 82, hits: [28, 32, 36, 48], chain: 68, lunge: 0.9, step: [25, 28], stop: 12, reach: 6.2, arc: 0.75, trail: [24, 31], el: "ether", dmg: [14, 14, 14, 90], poise: [8, 8, 8, 40],
