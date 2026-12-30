@@ -855,6 +855,16 @@ if (shot) {
       look: (yaw?: number, pitch?: number, dist?: number) => { if (yaw !== undefined) chase.yaw = yaw; if (pitch !== undefined) chase.pitch = pitch; if (dist) chase.dist = dist; chase.update(world.hero.x, world.hero.y, world.hero.z, 0, camBounds(), true, camBlocks()); draw(0, 1); },
       go: (zone: "hall" | "district", x?: number, z?: number, yaw?: number) => { onEvents(travel(world, zone)); if (x !== undefined) (Object.assign(world.hero, { x, z, yaw: yaw ?? world.hero.yaw }), (chase.yaw = world.hero.yaw)); hero?.tick(world.hero, true); hero?.tick(world.hero, true); },
       info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+      // 영상을 찍는 도구(tools/intro.mjs)가 쓴다: 입력을 주면 한 틱을 돌리고(없으면 틱 사이를 이어 그린다), 카메라를 붙박아 한 장 그린다
+      // (snap이면 자리를 옮긴 직후라, 모델이 옛 자리에서 미끄러져 오지 않게 곧바로 새 자리에 세운다)
+      film: (o: { input?: Partial<Input> | null; dt: number; alpha: number; cam?: { p: number[]; t: number[]; fov: number } | null; snap?: boolean }) => {
+        if (o.input) tick({ ...NO_INPUT, ...o.input });
+        if (o.snap) (hero?.tick(world.hero, true), world.foes.forEach((f, k) => foes[k]?.tick(f, true)));
+        chase.fixed = o.cam ?? null;
+        draw(o.dt, o.alpha);
+        const h = world.hero, f = world.foes[0];
+        return { x: h.x, y: h.y, z: h.z, yaw: h.yaw, who: h.who, mode: h.mode, move: h.move, combo: h.combo, t: h.t, stop: world.stop, fx: f.x, fz: f.z, fmode: f.mode };
+      },
       clock: (h: number) => void (world.clock = h),
     },
   });

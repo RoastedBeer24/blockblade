@@ -11,6 +11,8 @@ export class Chase {
   yaw = 0;
   pitch = 0.26;
   dist = 5.4;
+  /** 카메라를 붙박아 둘 자리와 보는 곳, 화각 (영상을 찍을 때만 쓴다. 없으면 주인공을 따라간다). */
+  fixed: { p: number[]; t: number[]; fov: number } | null = null;
   private at = new THREE.Vector3();
   private shake = 0;
   private punch = 0;
@@ -77,6 +79,8 @@ export class Chase {
     aim.y += squeeze * 0.38;
     // 머리 위의 덮개(차양) 밑에 섰을 때는 덮개 위로 올라가지 않는다
     for (const b of blocks) if (b.base > this.at.y && Math.abs(eye.x - b.x) < b.hw + 0.3 && Math.abs(eye.z - b.z) < b.hd + 0.3 && eye.y > b.base - 0.3 && eye.y < b.top + 0.3) eye.y = b.base - 0.3;
+    // 영상을 찍을 때(tools/intro.mjs)는 정해 준 자리에서 정해 준 곳을 본다. 흔들림과 당김은 그대로 얹힌다
+    if (this.fixed) (eye.set(this.fixed.p[0], this.fixed.p[1], this.fixed.p[2]), aim.set(this.fixed.t[0], this.fixed.t[1], this.fixed.t[2]));
     this.clock += dt;
     this.shake *= Math.exp(-dt * 12);
     this.punch *= Math.exp(-dt * 7);
@@ -86,7 +90,7 @@ export class Chase {
     // 흔들림은 화면의 옆과 위아래로만. 앞뒤로 흔들면 멀미가 난다
     this.camera.translateX(Math.sin(t * 1.3) * s);
     this.camera.translateY(Math.cos(t * 1.7) * s * 0.8);
-    const fov = this.base - this.punch * 5;
+    const fov = (this.fixed?.fov ?? this.base) - this.punch * (this.fixed ? 2.5 : 5);
     if (Math.abs(fov - this.camera.fov) > 0.01) (this.camera.fov = fov), this.camera.updateProjectionMatrix();
   }
 }

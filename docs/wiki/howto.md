@@ -51,6 +51,9 @@
 - `npm run dev`로 열어 직접 해 본다. 규칙은 `src/sim/`(화면을 모르는 순수 로직, 1초에 30틱), 화면은 `src/render/`와 `src/main.ts`다.
 - `npm test`가 규칙을 시험한다 (`tests/game.test.ts`).
 - `npm run play`가 `?shot`으로 열어 규칙을 한 틱씩 돌리며 `records/play/*.png`로 찍는다. 장면은 `tools/play.mjs`의 `SCENES`에 적는다: 누구로, 어디서 어디를 보며, 무엇을 누르고, 몇 틱마다 찍는가. 동작은 이어지는 여러 장으로 본다.
+- 소개 영상은 `node tools/intro.mjs`로 찍는다 (`records/intro/rene.mp4`. 1080p 60장으로 다 찍는 데 십여 분이 걸린다). 고칠 때는 `INTRO_DRAFT=1 node tools/intro.mjs combo,heavy`처럼 초안(540p 30장)으로 그 컷만 찍고, `records/intro/sheet-<컷>.png`에 모인 장면으로 구도와 때를 본다.
+  컷은 `SHOTS`에 적는다: 찍기 전의 코드(`setup`), 차례(`beats`: [틱, 입력, 빠르기]), 카메라(`cam`: 자리와 보는 곳과 화각), 글(`text`). 초안은 차례의 끝마다 주인공의 상태를 적어 주므로, 느려지는 때를 그것에 맞춘다.
+  게임 쪽에는 찍는 모드의 손잡이 `__game.film`과 카메라를 붙박는 `chase.fixed`만 더했다.
 - 르네와 교대의 장면은 `node tools/play.mjs rene-`와 `swap-`이다. 르네의 장면은 `js`에서 `g.step(1, { swap: 2 })`로 불러 낸 뒤에 찍는다. 강공격을 모으는 것은 입력에 `heavyHeld: true`를 넣고 있는 동안이다.
 - 무기 스킬의 장면은 `node tools/play.mjs solve`(멀리서 전체), `replica`(앞에서 가까이), `replica-back`(게임의 카메라처럼 뒤에서), `solve-fire`(속성이 깃든 때)다. 스킬 칸과 "무기" 갈피는 `node tools/hud.mjs arm-live`, `arm-cool`, `sheet-arm`, `sheet-arm-detail`.
 - 동작이 서로 닮았는지는 한 장에 모아 놓고 본다: `node tools/shot.mjs strip-<동작>`으로 하나씩 찍은 뒤 옆모습 줄만 잘라 세로로 쌓는다. 게임 안에서는 `node tools/play.mjs rush`(옆), `rush-back`(뒤), `foe-counter`(옆), `foe-counter-back`(뒤), `foe-counter-front`(앞), `trans`(옆), `trans-back`(뒤). 카메라의 yaw는 주인공의 yaw와 같을 때 뒤다.
