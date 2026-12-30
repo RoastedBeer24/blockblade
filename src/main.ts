@@ -367,7 +367,7 @@ function showResult(won: boolean): void {
   const t = world.trial!, sec = t.t * DT, n = (v: number) => Math.round(v).toLocaleString("en-US"), all = TRIAL.waves.flat().length;
   resultEl.classList.toggle("lost", !won);
   resultEl.querySelector("h2")!.textContent = won ? "과제 완료" : "과제 실패";
-  resultEl.querySelector("p")!.textContent = won ? `세 차례의 기계 ${all}대를 모두 쓰러뜨렸다.` : `차례 ${t.wave + 1} / ${TRIAL.waves.length}에서 쓰러졌다.`;
+  resultEl.querySelector("p")!.textContent = won ? `${TRIAL.waves.length}차례의 기계 ${all}대를 모두 쓰러뜨렸다.` : `차례 ${t.wave + 1} / ${TRIAL.waves.length}에서 쓰러졌다.`;
   resultEl.querySelector("dl")!.innerHTML = ([["걸린 시간", `${Math.floor(sec / 60)}:${(sec % 60).toFixed(1).padStart(4, "0")}`, true], ["쓰러뜨린 기계", `${t.downs} / ${all}`], ["받은 피해", n(t.taken)], ["받아치기", `${t.parries}번`], ["대시로 흘리기", `${t.dodges}번`], ["연계 스킬", `${t.chains}번`], ["가장 큰 한 방", n(t.best)]] as [string, string, boolean?][]).map(([k, v, big]) => `<dt>${k}</dt><dd${big ? ' class="big"' : ""}>${v}</dd>`).join("");
   resultEl.classList.add("on");
   document.exitPointerLock?.();
@@ -723,7 +723,7 @@ function paintGrow(): void {
     byId("g-armsteps").innerHTML = cast.armSteps().map((q) => `<li><b>${q.name}</b><span class="desc">${q.sum}</span>${rowsOf(q.rows())}</li>`).join("");
     byId("g-armcommon").innerHTML = rowsOf(cast.armCommon());
   }
-  byId("g-foe").innerHTML = `<b>${world.foes.map((x) => FOE_NAME[x.sort]).join(", ")}</b> · Lv.${f?.level ?? 1} · 체력 ${n(them.hp)}${world.foes.some((x) => x.sort === "shield") ? ` (방패 기계 ${n(them.hp * SORTS.shield.hp)})` : ""} · 공격력 ${n(them.atk)} · 방어력 ${n(them.def)}`;
+  byId("g-foe").innerHTML = `<b>${world.foes.map((x) => FOE_NAME[x.sort]).join(", ")}</b> · Lv.${f?.level ?? 1} · 체력 ${[...new Set(world.foes.map((x) => x.sort))].map((q) => `${FOE_NAME[q].replace(" 기계", "")} ${n(them.hp * SORTS[q].hp)}`).join(" / ")} · 공격력 ${n(them.atk)} · 방어력 ${n(them.def)}`;
   byId("g-packshield").textContent = pack.shield ? "방패 기계 빼기" : "방패 기계 넣기";
   byId("g-packgun").textContent = pack.gun ? "사격 기계 빼기" : "사격 기계 넣기";
   // 지금의 짜임을 단추에 켜 둔다. 훈련 과제를 하는 동안에는 짜임을 바꿀 수 없다

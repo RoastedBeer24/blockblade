@@ -58,7 +58,7 @@ export const standing = (t: Dummy | Foe): boolean => !isFoe(t) || (t.mode !== "d
 
 export function createWorld(): World {
   const dummy = (x: number, z: number): Dummy => ({ x, z, r: 0.24, flinch: 0, pushX: 0, pushZ: 0, power: 1, hits: 0 });
-  const foe = (x: number, z: number): Foe => ({ sort: "sword", x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
+  const foe = (x: number, z: number): Foe => ({ sort: "sword", x, z, yaw: Math.PI / 2, r: FOE.r, hp: foeStats(1).hp, level: 1, poise: FOE.poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, steady: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 });
   return {
     tick: 0,
     zone: "hall",
@@ -118,7 +118,7 @@ export const foeHp = (f: Foe): number => Math.round(foeStats(f.level).hp * SORTS
 export function setFoes(w: World, sorts: FoeSort[]): void {
   const level = w.foes[0]?.level ?? 1;
   w.foes = sorts.slice(0, PACK.spots.length).map((sort, k) => {
-    const [x, z] = PACK.spots[k], f: Foe = { sort, x, z, yaw: Math.PI / 2, r: SORTS[sort].r, hp: 0, level, poise: SORTS[sort].poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 };
+    const [x, z] = PACK.spots[k], f: Foe = { sort, x, z, yaw: Math.PI / 2, r: SORTS[sort].r, hp: 0, level, poise: SORTS[sort].poise, calm: FOE.calm, melt: 0, burn: 0, hold: 0, crack: 0, crackT: 0, kick: 0, mode: "idle", t: 0, kind: 0, rest: 0, keen: 0, steady: 0, homeX: x, homeZ: z, flinch: 0, power: 1, pushX: 0, pushZ: 0, slide: 0 };
     f.hp = foeHp(f);
     return f;
   });
@@ -428,7 +428,8 @@ function strike(w: World, h: Fighter, kind: Move | "plunge", n: number, heavy: b
         else if (d.mode === "stun") d.slide = heavy ? 1.6 : 0.5;
         // 신호가 뜬 뒤의 공격은 가벼운 베기로는 끊기지 않는다. 묵직한 타격은 무엇이든 끊는다
         else if (blocked) d.slide = 0.4;
-        else if (heavy || d.mode !== "attack" || d.t < a.cue) Object.assign(d, { mode: "hurt", t: 0, slide: heavy ? 3.4 : 1.3 });
+        // 가벼운 베기에 한 번 휘청인 기계는 한동안 가벼운 베기에 다시 휘청이지 않는다 (이어 베기만으로 묶어 둘 수 없다)
+        else if (heavy || (d.steady === 0 && (d.mode !== "attack" || d.t < a.cue))) (Object.assign(d, { mode: "hurt", t: 0, slide: heavy ? 3.4 : 1.3 }), heavy || (d.steady = FOE.hurt + FOE.steady));
       }
     }
     // 디솔루티오는 용해를 건다. 불을 태운 트란스무타티오와, 불의 프로이엑티오의 마지막 폭발도 건다 (걸려 있던 상태를 터뜨린 뒤에 새로 건다)
@@ -589,6 +590,7 @@ function stepFoe(w: World, f: Foe, k: number, out: Event[]): void {
     }
   } else f.melt = 0;
   // 맞은 틱(calm이 0으로 돌아간 틱)부터 한동안은 주인공을 놓지 않는다
+  if (f.steady > 0) f.steady--;
   const struck = f.calm === 0 && f.mode !== "idle";
   if (struck) f.keen = DEN.keen;
   else if (f.keen > 0) f.keen--;

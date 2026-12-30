@@ -378,7 +378,7 @@ describe("훈련 기계", () => {
     let rose = false;
     for (let k = 0; k < FOE.down + 10 && !rose; k++) rose = step(w, NO_INPUT).some((e) => e.kind === "foeRise");
     expect(rose).toBe(true);
-    expect(f.hp).toBe(foeStats(f.level).hp);
+    expect(f.hp).toBe(foeHp(f));
     expect([f.x, f.z]).toEqual([f.homeX, f.homeZ]);
   });
   it("주인공이 쓰러지면 잠시 뒤 체력을 되찾고 일어난다", () => {
@@ -443,7 +443,7 @@ describe("레벨과 승급", () => {
     // 상대의 레벨이 오르면 덜 아프다
     const w = createWorld();
     setFoeLevel(w, 40);
-    expect(w.foes[0].hp).toBe(foeStats(40).hp);
+    expect(w.foes[0].hp).toBe(foeStats(40).hp * SORTS.sword.hp);
     expect(damage(10, 100, foeStats(40).def)).toBeLessThan(damage(10, 100, foeStats(1).def));
   });
   it("승급하면 스킬이 강해진다: 용해가 길어지고, 픽사티오가 오래 굳히고, 루베도에서는 검에 속성이 깃든다", () => {
@@ -1437,7 +1437,7 @@ describe("훈련 과제", () => {
       seen.push(...ev.filter((e) => e.kind === "trial").map((e) => (e as { state: string }).state));
       if (n === 0) expect(ev.some((e) => e.kind === "foeRise")).toBe(false);
     }
-    expect(seen).toEqual(["clear", "wave", "clear", "wave", "won"]);
+    expect(seen).toEqual([...TRIAL.waves.slice(1).flatMap(() => ["clear", "wave"]), "won"]);
     expect(w.trial?.state).toBe("won");
     // 끝난 뒤에는 시간이 더 흐르지 않는다
     const t = w.trial!.t;
@@ -1544,6 +1544,36 @@ describe("전투 상태와 기계의 구역", () => {
     expect(heavy.lost).toBeGreaterThan(0);
     expect(heavy.ev.some((e) => e.kind === "braced")).toBe(false);
     expect(heavy.w.hero.mode).toBe("hurt");
+  });
+});
+
+describe("기계의 버팀", () => {
+  it("가벼운 베기에 한 번 휘청인 기계는 한동안 가벼운 베기에 다시 휘청이지 않는다. 묵직한 타격에는 휘청인다", () => {
+    const w = createWorld();
+    w.dummies = [];
+    const f = w.foes[0];
+    setFoeLevel(w, 60);
+    Object.assign(f, { mode: "idle", rest: 99999 });
+    Object.assign(w.hero, { x: f.x - 1.5, z: f.z, yaw: -Math.PI / 2, safe: 999999 });
+    // 첫 베기: 휘청인다
+    step(w, { ...NO_INPUT, attack: true });
+    run(w, COMBO[0].hits[0] + 1);
+    expect(f.mode).toBe("hurt");
+    expect(f.steady).toBeGreaterThan(FOE.steady);
+    // 휘청임이 끝난 뒤의 가벼운 베기: 피해는 들어가지만 휘청이지 않는다
+    run(w, FOE.hurt + COMBO[0].len);
+    Object.assign(f, { mode: "chase", rest: 99999, x: w.hero.x + 1.5, z: w.hero.z });
+    const hp = f.hp;
+    step(w, { ...NO_INPUT, attack: true });
+    run(w, COMBO[0].hits[0] + 1);
+    expect(f.hp).toBeLessThan(hp);
+    expect(f.mode).not.toBe("hurt");
+    // 강공격에는 휘청인다
+    run(w, COMBO[0].len);
+    Object.assign(f, { mode: "chase", rest: 99999, x: w.hero.x + 1.5, z: w.hero.z });
+    step(w, { ...NO_INPUT, heavy: true });
+    run(w, HEAVY.hits[0] + 1);
+    expect(f.mode).toBe("hurt");
   });
 });
 

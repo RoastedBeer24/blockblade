@@ -10,6 +10,7 @@
     "shot": "node tools/shot.mjs",
     "test": "vitest run",
     "play": "node tools/play.mjs",
+    "bot": "tsx tools/bot.ts",
     "touch": "node tools/touch.mjs"
   },
   "dependencies": {

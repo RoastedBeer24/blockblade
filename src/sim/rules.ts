@@ -130,14 +130,15 @@ export const HERO = { hurt: 12, safe: 26, down: 70 };
 export interface FoeBlow { wind: number; cue: number; len: number; reach: number; arc: number; dmg: number; lunge: number }
 /** 훈련 기계 (임시): 몸의 반지름, 다가오는 빠르기, 알아채는 거리, 서는 거리, 공격 사이에 쉬는 틱의 범위, 맞고 휘청이는 틱, 받아치기에 당해 멈추는 틱, 쓰러져 있는 틱, 다시 켜지는 틱.
  *  강인도(poise): 맞을 때마다 깎이고, 받아치기에 당하면 parried만큼 깎인다. 다 깎이면 broken틱 동안 흐트러져서 아무것도 못 하고 피해를 weak배로 받는다. 흐트러짐이 끝나면 다 찬다.
- *  calm틱 동안 깎이지 않으면 한 틱에 regen씩 되찬다. */
+ *  calm틱 동안 깎이지 않으면 한 틱에 regen씩 되찬다.
+ *  steady: 가벼운 베기에 한 번 휘청인 뒤 이 틱 동안은 가벼운 베기에 다시 휘청이지 않는다 (이어 베기만으로 묶어 둘 수 없다. 묵직한 타격은 언제나 휘청이게 한다). */
 export const FOE = {
-  r: 0.34, speed: 2.1, sight: 6.5, range: 1.5, rest: [34, 64] as [number, number], hurt: 14, stun: 45, down: 110, rise: 26,
+  r: 0.34, speed: 2.1, sight: 6.5, range: 1.5, rest: [20, 38] as [number, number], hurt: 14, steady: 60, stun: 45, down: 110, rise: 26,
   poise: 100, parried: 40, broken: 170, weak: 1.5, calm: 150, regen: 0.12,
   // 가로로 휘두르기와, 준비가 길고 아픈 내려치기
   attacks: [
-    { wind: 22, cue: 10, len: 48, reach: 1.9, arc: 1.0, dmg: 12, lunge: 0.5 },
-    { wind: 32, cue: 18, len: 64, reach: 2.1, arc: 0.7, dmg: 22, lunge: 0.9 },
+    { wind: 22, cue: 10, len: 48, reach: 1.9, arc: 1.0, dmg: 23, lunge: 0.5 },
+    { wind: 32, cue: 18, len: 64, reach: 2.1, arc: 0.7, dmg: 43, lunge: 0.9 },
   ] as FoeBlow[],
 };
 /** 훈련 기계의 종류. 검 기계는 기준이고, 방패 기계는 느리고 단단하다.
@@ -149,24 +150,25 @@ export type FoeSort = "sword" | "shield" | "gun";
  *  받아쳐져 되돌아온 탄이 주는 피해의 배수(back)와 깎는 강인도(wear), 쏘고 나서 쉬는 틱의 범위(rest). */
 export interface Shot { keep: [number, number]; lock: number; speed: number; life: number; r: number; back: number; wear: number; rest: [number, number] }
 export const SORTS: Record<FoeSort, { name: string; poise: number; speed: number; hp: number; r: number; guard: number; block: { dmg: number; wear: number }; attacks: FoeBlow[]; shot?: Shot }> = {
-  sword: { name: "훈련 기계", poise: FOE.poise, speed: FOE.speed, hp: 1, r: FOE.r, guard: 0, block: { dmg: 1, wear: 1 }, attacks: FOE.attacks },
+  sword: { name: "훈련 기계", poise: FOE.poise, speed: FOE.speed, hp: 3, r: FOE.r, guard: 0, block: { dmg: 1, wear: 1 }, attacks: FOE.attacks },
   // 방패로 밀치기(신호가 짧다)와, 방패를 젖히고 곤봉으로 내려치기
   shield: {
-    name: "방패 기계", poise: 180, speed: 1.5, hp: 1.4, r: 0.5, guard: 1.05, block: { dmg: 0.35, wear: 0.15 },
+    name: "방패 기계", poise: 180, speed: 1.5, hp: 4.2, r: 0.5, guard: 1.05, block: { dmg: 0.35, wear: 0.15 },
     attacks: [
-      { wind: 15, cue: 7, len: 42, reach: 1.7, arc: 1.1, dmg: 9, lunge: 1.1 },
-      { wind: 34, cue: 20, len: 68, reach: 2.0, arc: 0.7, dmg: 24, lunge: 0.6 },
+      { wind: 15, cue: 7, len: 42, reach: 1.7, arc: 1.1, dmg: 17, lunge: 1.1 },
+      { wind: 34, cue: 20, len: 68, reach: 2.0, arc: 0.7, dmg: 47, lunge: 0.6 },
     ],
   },
   // 사격 기계: 거리를 두고 겨눈 뒤 쏜다. 다가가면 물러난다. 몸이 약해서 붙으면 금방 무너진다. 탄은 받아치면 쏜 기계에게 되돌아간다
   gun: {
-    name: "사격 기계", poise: 70, speed: 1.8, hp: 0.7, r: 0.32, guard: 0, block: { dmg: 1, wear: 1 },
-    attacks: [{ wind: 28, cue: 8, len: 54, reach: 14, arc: 0.3, dmg: 14, lunge: 0 }],
-    shot: { keep: [5.2, 7.6], lock: 6, speed: 13, life: 60, r: 0.3, back: 2.5, wear: 60, rest: [56, 86] },
+    name: "사격 기계", poise: 70, speed: 1.8, hp: 2.1, r: 0.32, guard: 0, block: { dmg: 1, wear: 1 },
+    attacks: [{ wind: 28, cue: 8, len: 54, reach: 14, arc: 0.3, dmg: 27, lunge: 0 }],
+    shot: { keep: [5.2, 7.6], lock: 6, speed: 13, life: 60, r: 0.3, back: 2.5, wear: 60, rest: [34, 52] },
   },
 };
 /** 훈련 과제: 차례마다 나오는 기계의 짜임, 차례 사이에 쉬는 틱. 기계는 다시 켜지지 않고, 차례 사이에 체력은 차지 않는다. 쓰러지면 진다. */
-export const TRIAL = { waves: [["sword", "sword"], ["sword", "shield", "gun"], ["sword", "sword", "shield", "gun"]] as FoeSort[][], gap: 75 };
+/** (차례의 짜임과 기계의 숫자는 봇으로 재서 맞췄다: tools/bot.ts. 둘이 교대하는 보통 솜씨의 봇이 열 판에 여섯 판쯤 이기고 3분 남짓 걸린다.) */
+export const TRIAL = { waves: [["sword", "sword"], ["sword", "shield", "gun"], ["sword", "sword", "gun"], ["sword", "sword", "shield", "gun"]] as FoeSort[][], gap: 75 };
 /** 여러 대가 있을 때: 한 번에 한 대만 덤빈다. 기다리는 기계는 wait칸 더 떨어져서 둘레를 돈다 (1초에 strafe칸). 서로 gap칸보다 가까이 붙지 않는다.
  *  spots는 훈련장에서 기계가 서는 자리다. */
 /** 기계의 구역(den): 주인공이 이 원을 벗어나면 기계는 쫓기를 그만두고 제자리로 돌아간다. 맞은 뒤 keen틱 동안은 벗어나도 놓지 않는다. 훈련 과제에서는 구역이 없다. */
