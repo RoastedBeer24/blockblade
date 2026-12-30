@@ -712,7 +712,7 @@ function paintGrow(): void {
   if (slotsFor !== `${who}${g.stage}`) {
     slotsFor = `${who}${g.stage}`;
     const list = byId("g-slots");
-    list.innerHTML = (prima ? "" : `<li class="memo">르네의 스킬 이름과 수치는 모두 임시다.</li>`) + cast.skills.map((q) => {
+    list.innerHTML = (prima ? "" : `<li class="memo">르네의 수치는 모두 임시다.</li>`) + cast.skills.map((q) => {
       const open = q.slot ? unlocked(g.stage, q.slot) : true, state = !q.made ? "아직 만들지 않았다" : open ? "" : `${STAGES[UNLOCK[q.slot!]].name}에서 열린다`;
       return `<li class="${open && q.made ? "" : "off"}"><div class="pic"></div><div class="head"><b>${q.name}</b><em>${q.kind}</em>${tagsOf(q.tags)}<span class="state">${state}</span><span class="how">${q.keys.map((k) => `<kbd>${k}</kbd>`).join("+")}</span></div><div class="desc">${q.sum}</div>${rowsOf(q.rows(g.stage))}</li>`;
     }).join("");

@@ -189,7 +189,7 @@ export const SKILLS: SkillText[] = [
   },
 ];
 
-/** 르네의 스킬. 이름과 숫자는 모두 임시다 (이름은 르노 드 몽토방의 이야기의 프랑스어에서 가져와 보았다. 사용자와 정한다). */
+/** 르네의 스킬. 숫자는 모두 임시다. 이름은 르노 드 몽토방의 이야기와 프랑스어에서 가져왔고, 사용자가 그대로 두기로 했다. */
 const R = RENE, last = <T>(a: T[]): T => a[a.length - 1];
 export const RENE_SKILLS: SkillText[] = [
   {
