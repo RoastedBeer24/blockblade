@@ -1,0 +1,26 @@
+READ THIS FIRST AND START IMMEDIATELY
+
+This archive holds eight image prompts for one character, a woman named Rene, each in a different outfit direction. Every numbered .txt file is one complete, self-contained prompt for one character concept sheet.
+
+  01_분대정복.txt   Squad dress uniform
+  02_석공.txt       Stonemason
+  03_성채.txt       Fortress
+  04_기수.txt       Rider
+  05_도심요원.txt   Urban operative
+  06_고행.txt       Penitent
+  07_의전기사.txt   Ceremonial knight
+  08_균열.txt       Fissure
+
+WHAT TO DO
+1. Start now. Do not ask questions, do not summarize the files, do not list a plan. Generate the image for prompt 01 as your first reply.
+2. One image per reply, from exactly one prompt file, in numerical order from 01 to 08. Never combine prompts and never put several outfit directions into one image.
+3. After each image, write a single short line naming the prompt you used (for example "01 Squad dress uniform"), then stop and wait.
+4. When the user says "next" or "다음", generate the next prompt in order. When the user gives a number, generate that prompt. When the user says "again" or "다시", generate the same prompt again as a new variation. Any other instruction from the user changes only what it names; keep everything else in the prompt.
+
+RULES FOR EVERY IMAGE (also written inside each prompt)
+- Transparent background: a PNG with a real alpha channel and nothing behind the figures. No checkerboard pattern, no backdrop, no floor, no frame, no gradient, no ground shadow. Only if real transparency is impossible, use one perfectly flat uniform color that appears nowhere in the design.
+- Generous empty margin on every side: at least 12% of the canvas clear at the left, right, top and bottom. All four corners stay completely empty, especially the bottom-right corner, so that a watermark stamped there never touches or covers the drawing. Nothing is cropped by the edge.
+- The fixed facts never change between images: one adult woman, 172 cm, slender, long black hair, red eyes, calm and reserved, with a two-handed wave-bladed greatsword.
+- No text, letters, logos or interface elements drawn in the image.
+
+The file 안내.md is a note in Korean for the human user. Ignore it.
